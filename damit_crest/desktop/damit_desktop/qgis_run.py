@@ -1984,8 +1984,10 @@ def run_classify(
     rail_lookup = _file(dam.get("railTrainsLookup") or os.environ.get("DAMIT_RAIL_TRAINS_LOOKUP"))
     if written["counts"].get("RAIL") and not rail_lookup:
         log(f"Rail: {written['counts']['RAIL']} line(s) in the area. The national rail network has no trains per day, so "
-            "M9a can call an impacted line Medium at most. For the High test (10+ freight trains a day), give a "
-            "trains-per-day lookup (the Rail trains lookup field, or DAMIT_RAIL_TRAINS_LOOKUP). DamIT ships no default.")
+            "M9a can call an impacted line Medium at most unless DamIT Hazard's shipped lookup covers it (BNSF KO "
+            "subdivision only: 15 trains a day, PierreD's ruling 2026-11-10). For the High test on any other line "
+            "(10+ freight trains a day), give a trains-per-day lookup (the Rail trains lookup field, or "
+            "DAMIT_RAIL_TRAINS_LOOKUP); it replaces the shipped row.")
     if written["placement"].get("desk valley"):
         log("Desk-valley receptors sit where the desk's straight valley puts them from the breach (schematic); map "
             "them (lon/lat) for a placement the depth raster can be trusted at.")
@@ -2027,12 +2029,13 @@ def run_classify(
         "DOMAIN": written["domain"],
         "DAM_JSON": str(record),
         "DAM_NAME": dam.get("name") or None,
-        # DamIT Hazard 0.1.2: trains per day for rail layers without the field (NARN); no default, user-given only
+        # DamIT Hazard 0.9.0: trains per day for rail layers without the field (NARN); an explicit file replaces Hazard's
+        # shipped default (BNSF KO = 15/day, PierreD's ruling 2026-11-10); nothing is sent when none is given
         "RAIL_TRAINS_LOOKUP": rail_lookup,
         "OUTPUT": str(out_dir),
     }
     if values["RAIL_TRAINS_LOOKUP"]:
-        log(f"Rail trains per day lookup: {values['RAIL_TRAINS_LOOKUP']} (values from it are flagged as needing a ruling).")
+        log(f"Rail trains per day lookup: {values['RAIL_TRAINS_LOOKUP']} (it replaces DamIT Hazard's default; rows without a ruling are flagged).")
     unsent = [k for k in written["layers"] if accepted and k not in accepted]
     if unsent:
         log(f"{alg} does not list {', '.join(unsent)}; those receptors were not sent.")

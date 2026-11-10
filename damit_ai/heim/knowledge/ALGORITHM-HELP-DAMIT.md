@@ -1314,7 +1314,7 @@ Suggests a dam hazard class from EXISTING depth / velocity rasters and receptor 
 | `EXTRA_RUNS` | More runs (JSON list: scenario, model_dim, depth, velocity, ...) | file | - | optional |
 | `DAM_JSON` | Dam record (JSON: dam_id = NID ID, nid_id, storage_acft, current_class, is_new, ...; a dam.json with nested "fields" is read as it is; left empty, the dam.json above the depth raster or the run watcher's dam_record_hazard.json is used when one is found) | file | - | optional |
 | `CHARTS_JSON` | Extra digitized TM-11 charts (JSON) | file | - | optional |
-| `RAIL_TRAINS_LOOKUP` | Rail trains per day lookup (CSV: field, value, trains_per_day, source; no default; values used are flagged as needing a ruling) | file | - | optional |
+| `RAIL_TRAINS_LOOKUP` | Rail trains per day lookup (CSV: field, value, trains_per_day, source[, ruling]; empty = the shipped default, BNSF KO 15/day; rows without a ruling are flagged) | file | - | optional |
 | `USA_STRUCTURES` | USA Structures building footprints (FEMA / ORNL; optional): each structure point is checked against them (inside / near / none, OCC_CLS vs the NSI occtype). Advisory: it feeds the engineer's review and never makes a structure habitable | source | - | optional |
 | `USA_TOLERANCE_M` | USA Structures: a point within this distance (m) of a footprint is 'near' | number | 12 | - |
 | `HABITABLE_REVIEW` | Engineer's habitability review (habitable_review.json; empty = the one in the depth raster's folder or up to two folders above it). Written only by damit:reviewhabitable, never by this tool | file | - | optional |

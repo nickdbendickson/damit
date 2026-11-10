@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.8.0
+version=0.9.0
 icon=icon.svg
 author=PierreD
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,8 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.9.0 - 2026-12-13
+      * Rail trains per day: DamIT Hazard ships a default lookup, data/rail_trains_lookup.csv, with one row: NARN RROWNER1 = BNSF and SUBDIV = KO -> 15 trains a day (DamSafety value, PierreD's ruling 2026-11-10). It is used when no RAIL_TRAINS_LOOKUP is given; an explicit RAIL_TRAINS_LOOKUP replaces it. The BNSF KO line then scores M9a High as DamSafety scored DWR-2801 (INFO trains_lookup_ruled). Lookup rows may match several fields ('RROWNER1&SUBDIV', 'BNSF&KO') and carry a ruling column; rows without a ruling are still flagged trains_lookup (needs PierreD's ruling), and lines no row matches keep trains_unknown. RESULT CHANGE: a classify with a BNSF KO rail line in the impacted area and no RAIL_TRAINS_LOOKUP now scores that line High (it stayed Medium before). Reapplied after an evaluation-cache hit like the explicit lookup, so a cache saved by 0.8.0 is not reused (new plugin version).
     0.8.0 - 2026-12-05
       * North Dakota M8a: an overtopped county, city or other public road with no AADT is Low pending
         a real count (flag m8a_no_count), the same rule as DamSafety (its PR 614). It used to be left
