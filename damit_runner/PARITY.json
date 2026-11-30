@@ -251,6 +251,11 @@
    "diff": "",
    "from": "DamSafety_Runner/core/dem_zunit.py"
   },
+  "damit_runner/core/eap_bands.py": {
+   "diff": "08aa6a7ca33e4d0ef2181c9e65e2263fd7c56f2b4b496cceba06696c46fa4ddd",
+   "from": "DamSafety_Runner/core/eap_bands.py",
+   "note": "DamIT Runner 0.18.0 port of DWR Runner 3.110.0 (#558): DamIT tool name and band.json format only"
+  },
   "damit_runner/core/estimate.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/estimate.py"
@@ -498,5 +503,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "0ac377512502fb9613637d20c3aaba6e018a1cf6"
+ "synced_to": "13b184df6cfcbbad2031540f26c6e56a71a4b1ef"
 }
