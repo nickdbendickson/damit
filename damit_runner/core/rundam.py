@@ -292,6 +292,11 @@ SCENARIO_VALUES = {"START_WSE_FT": "start_wse_ft", "NORMAL_POOL_FT": "normal_poo
                    "TRIGGER_VALUE": "trigger_value", "AUX_CREST_FT": "aux_crest_ft",
                    "AUX_LENGTH_FT": "aux_length_ft", "AUX_C": "aux_c"}
 SCENARIO_FILES = {"INFLOW_CSV": "inflow_csv", "SPILLWAY_CSV": "spillway_csv"}
+# 0.20.0: the reservoir bed check (flood/reservoir_us.py; the same order as its BEDS / TARGET_LABELS)
+RESERVOIR_BEDS = ["off", "bowl", "valley"]
+RESERVOIR_TARGETS = ["max", "normal"]
+RESERVOIR_TARGET_LABELS = ["NID maximum storage at the top of dam",
+                           "NID normal storage below the LiDAR water surface"]
 DEM_Z_UNITS = ["auto", "ft", "us_ft", "m"]
 DEM_Z_LABELS = ["Detect from the raster", "Feet", "US survey feet", "Meters"]
 
@@ -416,6 +421,20 @@ def model_params(values, pkg, dam_dir_info=None):
     if p["scenario"] == model.SCENARIO_SUNNY and p["start_pool"] != "top":
         notes.append("the sunny-day breach starts at the {} (START_POOL), not at the top of dam".format(
             "normal pool" if p["start_pool"] == "normal" else "elevation given"))
+    # 0.20.0: the reservoir bed check (flood/reservoir_us.py)
+    rb = v.get("RESERVOIR_BED")
+    p["reservoir_bed"] = (RESERVOIR_BEDS[int(rb)] if isinstance(rb, int) and 0 <= rb < 3 else
+                          str(rb).strip().lower() if rb not in (None, "") else None)
+    rt = v.get("RESERVOIR_TARGET")
+    p["reservoir_target"] = (RESERVOIR_TARGETS[int(rt)] if isinstance(rt, int) and 0 <= rt < 2 else
+                             str(rt).strip().lower() if rt not in (None, "") else None)
+    p["normal_storage_acft"] = pick("NORMAL_STORAGE_ACFT", dam.get("normal_storage_acft"),
+                                    rec.get("normal_storage_acft"))
+    p["max_storage_acft"] = pick("MAX_STORAGE_ACFT", dam.get("max_storage_acft"), rec.get("max_storage_acft"))
+    p["nid_area_ac"] = pick("NID_AREA_AC", dam.get("nid_surface_area_ac"), rec.get("surface_area_ac"))
+    for name, key in (("RESERVOIR_CURVE", "reservoir_curve"), ("RESERVOIR_GLOBATHY", "reservoir_globathy"),
+                      ("RESERVOIR_WATER", "reservoir_water")):
+        p[key] = v.get(name) or None
     p["user_csv"] = v.get("USER_CSV") or None
     if p["method"] == br.METHOD_USER and not p["user_csv"]:
         p["user_csv"] = v.get("HYDROGRAPH") or ((pkg or {}).get("inputs") or {}).get("hydrograph_csv")

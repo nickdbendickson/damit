@@ -111,9 +111,9 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "5cbee88bfc893e8143b78e816f3c68e6f6e04deb627e8aac656b50e10480da17",
+   "diff": "efca9220be1b94ee6cd38ae4e9f6000f869c5f9064f116aeff46c4dd580ba3eb",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "Runner 0.10.0 catch-up to DWR_Plugins c86ba915 (Runner 3.93.0 / Boann 6.0.0). DamIT keeps its own FLOOD_ENGINES order (index 2 = gpu-sgc since 0.8.0; DamSafety's other Boann solvers, auto and gpu-subli appended), SGC_CURVE help says Bieger 2015 is the default, no prebuilt CPU libraries in the engine help. Not ported (ND only): USE_DWR_LINES / DAM_LINES-from-pack / F_STRUCTURE batch parameters, _dwr_line_sources, _dwr_line, the CREST_LINE dwr_lines guard (_own_crest_lines, CREST_REFUSED), _feature_attrs and structure ids in the batch. DAM_POINT_CHECK stays warn."
+   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -408,9 +408,15 @@
    "diff": "44e4b9e61c5defbafde3ef3411336429bb690b1a9d5f2c7e90a60edc5e5057a1",
    "from": "DamSafety_Runner/core/report_metrics.py"
   },
+  "damit_runner/core/reservoir_bed.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/reservoir_bed.py",
+   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+  },
   "damit_runner/core/reservoir_carve.py": {
-   "diff": "78dce0da20638c8068f3a3800421f18fe0c9e08e9e59955fe71b7f0d2a1cbdbe",
-   "from": "DamSafety_Runner/core/reservoir_carve.py"
+   "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
+   "from": "DamSafety_Runner/core/reservoir_carve.py",
+   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
   },
   "damit_runner/core/results_info.py": {
    "diff": "acd2dfceba670fbefb1866a1e7a62f25b62dcd26c99cdcd1bf26dfcdfae44e37",

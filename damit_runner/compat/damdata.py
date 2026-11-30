@@ -305,6 +305,9 @@ def dam_values(props):
                                             _num(g("normal_storage"))) if v] or [None],
                                key=lambda v: v or 0),
            "surface_area_ac": _num(g("surface_area", "surface_area_ac", "surfacearea")),
+           # Runner 0.20.0: the two NID storages apart, for the reservoir bed check (flood/reservoir_us.py)
+           "normal_storage_acft": _num(g("normal_storage", "normal_storage_acft", "normalstorage")),
+           "max_storage_acft": _num(g("max_storage", "max_storage_acft", "maxstorage", "nid_storage")),
            "dam_length_ft": _num(g("dam_length", "dam_length_ft", "crest_length")),
            "existing_hazard_class": g("hazard_potential", "hazard", "hazard_class",
                                       "haz_class", "hazardclass")}

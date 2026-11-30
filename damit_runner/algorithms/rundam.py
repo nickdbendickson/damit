@@ -272,6 +272,24 @@ class RunDam(_Base):
                                             "separated", defaultValue="0.25, 0.5, 1, 2, 4, 8", optional=True)))
         P(_adv(QgsProcessingParameterEnum("ENGINE", "Model engine (0.1.0 compatibility; 'From Models' = TIER)",
                                           RD.ENGINE_LABELS, defaultValue=0)))
+        # 0.20.0: the reservoir bed under the LiDAR water, a storage check (flood/reservoir_us.py)
+        P(_adv(QgsProcessingParameterEnum("RESERVOIR_BED", "Reservoir bed under the water, a storage check (Off; "
+                                          "Bowl from the shoreline; Valley: thalweg to the dam invert + spline "
+                                          "sections). The flood model is unchanged: the breach enters at the toe",
+                                          ["Off", "Bowl", "Valley"], defaultValue=0, optional=True)))
+        P(_adv(QgsProcessingParameterEnum("RESERVOIR_TARGET", "Reservoir bed scaled to", list(RD.RESERVOIR_TARGET_LABELS),
+                                          defaultValue=0, optional=True)))
+        P(_adv(QgsProcessingParameterNumber("NORMAL_STORAGE_ACFT", "NID normal storage (ac-ft; empty = dam.json)",
+                                            type=_DOUBLE, optional=True)))
+        P(_adv(QgsProcessingParameterFile("RESERVOIR_CURVE", "Stage-storage table (CSV: elevation_ft, "
+                                          "storage_acft; wins over the NID storage)", behavior=FILE_FILE,
+                                          fileFilter="CSV (*.csv)", optional=True)))
+        P(_adv(QgsProcessingParameterFile("RESERVOIR_GLOBATHY", "GLOBathy h-A-V curve for the lake (CSV; used when "
+                                          "the NID storage is missing or implausible)", behavior=FILE_FILE,
+                                          fileFilter="CSV (*.csv)", optional=True)))
+        P(_adv(QgsProcessingParameterString("RESERVOIR_WATER", "Water masks for the shoreline when the DEM shows no "
+                                            "flat water, in order, ';;'-separated (NHD waterbodies, then Global "
+                                            "Surface Water)", defaultValue="", optional=True)))
         self.addOutput(QgsProcessingOutputFolder("RUN_FOLDER", "Run folder"))
         self.addOutput(QgsProcessingOutputString("STATUS", "Status"))
         self.addOutput(QgsProcessingOutputBoolean("READY_TO_RUN", "Ready to run"))
@@ -373,6 +391,14 @@ class RunDam(_Base):
             v[n] = self.parameterAsInt(params, n, context)
         for n in ("METHOD", "TIER", "DEM_Z", "ENGINE", "SCENARIO", "START_POOL", "TRIGGER"):
             v[n] = self.parameterAsEnum(params, n, context)
+        for n in ("RESERVOIR_BED", "RESERVOIR_TARGET"):                 # 0.20.0
+            if params.get(n) not in (None, ""):
+                v[n] = self.parameterAsEnum(params, n, context)
+        if params.get("NORMAL_STORAGE_ACFT") not in (None, ""):
+            v["NORMAL_STORAGE_ACFT"] = self.parameterAsDouble(params, "NORMAL_STORAGE_ACFT", context)
+        for n in ("RESERVOIR_CURVE", "RESERVOIR_GLOBATHY"):
+            v[n] = self.parameterAsFile(params, n, context) or None
+        v["RESERVOIR_WATER"] = self.parameterAsString(params, "RESERVOIR_WATER", context).strip() or None
         for n in ("FORCE_ANUGA", "GRID_REFINE", "KEEP_FILES", "PRODUCTS"):
             v[n] = self.parameterAsBool(params, n, context)
         for n in ("LISFLOOD_EXE", "ANUGA_PYTHON", "CONTOURS_HR", "CRS", "DAM_ID"):
