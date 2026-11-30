@@ -841,5 +841,74 @@ class TestMiniforgeFolder(unittest.TestCase):
             self.assertNotIn("Missing (", out)
 
 
+
+class TestWindowsEnvBuild(unittest.TestCase):
+    """Install test 2026-11-30 (Windows 11 PC, long paths off), runs 3 and 4: mamba unpacked each file:/// package
+    into <cache>\file\<the offline folder>\..., files reached 283 characters, and mamba stopped with "Package cache
+    error" after 38 minutes. Make-Env returned mamba's output along with its result, so the failed ndqgis never
+    stopped the install; it crashed later on ndanuga's missing python.exe."""
+
+    def test_make_env_returns_only_its_result(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        a = ps.index("function Make-Env")
+        fn = ps[a:ps.index("\n}\n", a)]
+        self.assertIn("--file $tmp | Out-Host; $code = $LASTEXITCODE", fn)
+        self.assertNotIn("return $okc", fn)
+        self.assertIn("if ($code -eq 0) { return $true }", fn)
+        self.assertIn("mamba could not build conda env $name", fn)
+        # a half-built env is removed, so the next run does not keep it as 'already exists'
+        self.assertIn("Remove-Item -Recurse -Force (EnvPrefix $name)", fn)
+        # every other line that writes output in Make-Env goes to the host (Say/Ok/Warn) or is discarded
+        for line in fn.splitlines():
+            if "New-Item" in line:
+                self.assertIn("$null = New-Item", line)
+
+    def test_a_failed_qgis_env_stops_the_install(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        self.assertIn("if (-not (Make-Env 'ndqgis' 'ndqgis')) { Die 'the QGIS env could not be built' }", ps)
+        self.assertLess(ps.index("$PkgRoute = PkgRoute $PkgCache $CondaPkgs $LongOn"),
+                        ps.index("if (-not (Make-Env 'ndqgis' 'ndqgis'))"))
+
+    def test_the_cache_route_installs_by_the_conda_forge_url(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        a = ps.index("function Make-Env")
+        fn = ps[a:ps.index("\n}\n", a)]
+        self.assertIn("$c = Join-Path $PkgCache (Split-Path $f -Leaf)", fn)
+        self.assertIn('$spec.Add("$($l[0])#$($l[2])")', fn)        # https://conda.anaconda.org/... #md5
+        self.assertIn("([Uri]$f).AbsoluteUri", fn)                  # the file route is kept for short paths
+        self.assertIn("--offline", fn)
+
+    def test_too_long_a_cache_stops_before_anything_is_built(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        a = ps.index("$PkgRoute = PkgRoute $PkgCache $CondaPkgs $LongOn")
+        block = ps[a:a + 700]
+        self.assertIn("(CacheRouteLength $PkgCache) -gt 258", block)
+        self.assertIn("Nothing was built", block)
+        self.assertIn("-Sandbox C:\\ds\\s", block)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "no pwsh")
+    def test_route_rule(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        a = ps.index("$PkgOwnMax = ")
+        fns = ps[a:ps.index("function SeedPkg", a)]
+        offline_run4 = "C:\\dsuite-test-20261130\\pkg\\dam-suite-desk-2026-11-30\\offline\\conda\\win-64"
+        cases = [
+            # (cache, offline folder, long paths on, DAMSUITE_PKG_ROUTE, route, file-route length)
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "", "cache", 286),  # run 4: 283 seen
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$true", "", "file", 286),
+            ("C:\\ds\\s\\conda-pkgs", "C:\\ds\\p\\offline\\conda\\win-64", "$false", "", "file", 220),
+            ("C:\\Users\\jdoe\\miniforge3\\pkgs",
+             "C:\\Users\\jdoe\\Downloads\\dam-suite-2026-11-30\\offline\\conda\\win-64", "$false", "", "cache", 268),
+            ("C:\\ds\\s\\conda-pkgs", "C:\\ds\\p\\offline\\conda\\win-64", "$false", "cache", "cache", 220),
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "file", "file", 286),
+        ]
+        for cache, offline, longon, forced, want, length in cases:
+            cmd = (fns + "\n$env:DAMSUITE_PKG_ROUTE = '" + forced + "'\n"
+                   "Write-Output ((PkgRoute '" + cache + "' '" + offline + "' " + longon + ") + ' ' + "
+                   "(FileRouteLength '" + cache + "' '" + offline + "'))")
+            r = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "{} {}".format(want, length), (cache, offline, longon, forced))
+
 if __name__ == "__main__":
     unittest.main()
