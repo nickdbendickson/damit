@@ -1010,7 +1010,7 @@ DEM_Z 'Detect from the raster' reads the band unit or vertical CRS; if neither i
 | `RESERVOIR_TARGET` | Reservoir bed scaled to | enum | 0 | optional; advanced; options: 0=NID maximum storage at the top of dam; 1=NID normal storage below the LiDAR water surface |
 | `NORMAL_STORAGE_ACFT` | NID normal storage (ac-ft; empty = dam.json) | number | - | optional; advanced |
 | `RESERVOIR_CURVE` | Stage-storage table (CSV: elevation_ft, storage_acft; wins over the NID storage) | file | - | optional; advanced |
-| `RESERVOIR_GLOBATHY` | GLOBathy h-A-V curve for the lake (CSV; used when the NID storage is missing or implausible) | file | - | optional; advanced |
+| `RESERVOIR_GLOBATHY` | GLOBathy h-A-V curve for the lake (CSV; a cross-check, used only with no NID surface area or height) | file | - | optional; advanced |
 | `RESERVOIR_WATER` | Water masks for the shoreline when the DEM shows no flat water, in order, ';;'-separated (NHD waterbodies, then Global Surface Water) | string | - | optional; advanced |
 
 Outputs: `RUN_FOLDER`, `STATUS`, `READY_TO_RUN`, `MODEL_LAUNCHED`, `ENGINE_USED`, `ENGINE_FALLBACK`, `ENGINE_NOTE`, `DEPTH`, `VELOCITY`, `ARRIVAL`, `WSE`, `HMAX`, `FLOOD_POLYGONS`, `REPORT`, `FOLDER`

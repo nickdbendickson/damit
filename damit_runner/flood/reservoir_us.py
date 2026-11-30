@@ -9,10 +9,12 @@ comes from, because DamIT has the NID and not a state stage-storage table:
               saw is usually near the normal pool). The volume banner says which.
               A stage-storage table the user gives (RESERVOIR_CURVE, CSV elevation_ft, storage_acft) wins:
               the bed is scaled to its storage at the top of dam and reported beside it.
-              With no plausible NID storage for the chosen level: a GLOBathy curve for the lake
-              (RESERVOIR_GLOBATHY, CSV with a volume column; its largest volume is the storage at the
-              water surface), else the lake area x AREA_DEPTH_FACTOR x the NID dam height, also at the
-              water surface. Implausible = missing, more than area x height, or under 2 % of it.
+              With no plausible NID storage for the chosen level: the NID surface area x AREA_DEPTH_FACTOR
+              x the NID dam height, at the water surface; only without an area or a height, a GLOBathy curve
+              for the lake (RESERVOIR_GLOBATHY, CSV with a volume column; its largest volume is the storage
+              at the water surface). A GLOBathy curve given beside a usable area x height is a cross-check:
+              its volume is written in the note. Implausible = missing, more than area x height, or under
+              2 % of it.
   shoreline   the 3DEP hydro-flattened water (the DEM's flat sheet) first; without one, the water masks
               in RESERVOIR_WATER in order (";;"-separated: an NHD waterbody file, then Global Surface
               Water, ...): reservoir_carve.WATER_DEM_FIRST.
@@ -22,7 +24,11 @@ comes from, because DamIT has the NID and not a state stage-storage table:
   small dams  under MIN_STORAGE_ACFT (50 ac-ft) the bed is not built: a stock pond's bed does not change
               its breach, and the NID figures for one are often rounded.
 
-AREA_DEPTH_FACTOR (0.4) and the 30 % area flag are untuned first guesses.
+AREA_DEPTH_FACTOR 0.30 (0.20.0 had an untuned 0.4) is the median of NID normal storage / (NID surface area x
+dam height) over 8,721 U.S. dams matched to a HydroLAKES / GLOBathy lake (2026-11-30): 0.28-0.34 in every size
+class; area x 0.30 x height is within 30 % of the NID normal storage for 49 % of them, the GLOBathy volume for 23 %
+(about 2x high under 1,000 ac-ft, 0.6x over 10,000), so GLOBathy is the last resort. Lakes under ~10 ha are not
+in GLOBathy at all. The 30 % area flag is still an untuned first guess.
 
 DamIT's one-dam run (flood/model.py) puts the breach hydrograph in at the toe of the dam: the reservoir
 is not in its model grid, so the bed changes no flood result. It is a storage check: the fitted
@@ -43,7 +49,7 @@ TARGET_MAX, TARGET_NORMAL = "max", "normal"
 TARGETS = (TARGET_MAX, TARGET_NORMAL)
 TARGET_LABELS = ("NID maximum storage at the top of dam", "NID normal storage below the LiDAR water surface")
 MIN_STORAGE_ACFT = 50.0
-AREA_DEPTH_FACTOR = 0.4            # untuned: lake area x this x dam height when no storage is usable
+AREA_DEPTH_FACTOR = 0.30           # median NID normal / (area x height), 8,721 U.S. dams (docstring)
 PLAUSIBLE_MIN_FRAC = 0.02          # a storage under 2 % of area x height is not believed
 ENV_BED = "DAMIT_RESERVOIR_BED"
 ENV_TARGET = "DAMIT_RESERVOIR_TARGET"
@@ -154,20 +160,27 @@ def resolve_target(p, notes=None):
     if ok:
         return dict(base, acft=want, at=at, source=label)
     notes.append("{} {}; ".format(label, why))
+    gv, gerr = None, None
     if p.get("reservoir_globathy"):
         try:
-            v = globathy_volume_acft(p["reservoir_globathy"])
-            notes[-1] += "the GLOBathy curve's {:,.0f} ac-ft below the water surface was used".format(v)
-            return dict(base, acft=v, at="water", source="the GLOBathy curve {}".format(
-                os.path.basename(str(p["reservoir_globathy"]))))
+            gv = globathy_volume_acft(p["reservoir_globathy"])
         except (OSError, ValueError) as e:
-            notes[-1] += "the GLOBathy curve was not read ({}); ".format(e)
+            gerr = str(e)
     if area and h:
         v = area * AREA_DEPTH_FACTOR * h
         notes[-1] += "the lake area x {:g} x the dam height ({:,.0f} ac-ft) below the water surface was used " \
-                     "(an untuned estimate)".format(AREA_DEPTH_FACTOR, v)
-        return dict(base, acft=v, at="water",
+                     "(median ratio for U.S. dams; half are within 30 %)".format(AREA_DEPTH_FACTOR, v)
+        if gv is not None:
+            notes[-1] += "; the GLOBathy curve gives {:,.0f} ac-ft ({:.2f}x), a cross-check only".format(gv, gv / v)
+        return dict(base, acft=v, at="water", globathy_acft=gv,
                     source="lake area x {:g} x dam height".format(AREA_DEPTH_FACTOR))
+    if gv is not None:
+        notes[-1] += "no NID surface area or height; the GLOBathy curve's {:,.0f} ac-ft below the water surface " \
+                     "was used".format(gv)
+        return dict(base, acft=gv, at="water", source="the GLOBathy curve {}".format(
+            os.path.basename(str(p["reservoir_globathy"]))))
+    if gerr:
+        notes[-1] += "the GLOBathy curve was not read ({}); ".format(gerr)
     notes[-1] += "no storage to scale the bed to"
     return None
 
