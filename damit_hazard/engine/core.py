@@ -91,6 +91,8 @@ def habitable_basis(r, habitable_types):
     """(habitable?, basis): the receptor's habitability as Hazard decides it. No type: habitable, a home
     (basis "type_unknown"; the engine flags it); a type in the catalog's habitable_types; else only a
     habitable occupancy (overnight, regular, daytime, regular_daytime). basis None when not habitable."""
+    if r.get("review_occupancy") in OCCUPANCY_NOT_OCCUPIED:
+        return False, None                   # 0.7.0: an engineer ruled it vacant / unoccupied / occasional
     t = r.get("type")
     if t is None:
         return True, BASIS_UNKNOWN
