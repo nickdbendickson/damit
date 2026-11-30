@@ -141,6 +141,16 @@ deleting `DIR` removes the install completely (stop its Ollama first: `kill $(ca
   from that window), or use `--sandbox` / `-Sandbox` (or `--root` / `-Root`) with such a folder, e.g.
   `install-all-windows.cmd -Sandbox C:\dsuite-sb`. If Miniforge still fails, the Windows installer shows its exit
   code and message. (Install test 2026-11-30 on a Windows PC whose user name has a space.)
+- **Windows paths are limited to 260 characters** unless long paths are turned on (`LongPathsEnabled = 1`, set by
+  an administrator). mamba unpacks a package given as a `file:///` URL into
+  `<package cache>\file\<the offline folder's whole path>\...`, so a package folder under `C:\Users\<name>\Downloads`
+  passed 260 and the env build stopped with only "Package cache error". When that route would pass 250 characters,
+  the Windows installer now puts the packages in the cache under their own file names (a hard link, else a copy) and
+  installs them by their conda-forge URLs, still offline, so mamba unpacks them into `<package cache>\<package>`. If
+  even that is too long (a very long `-Sandbox` folder), it stops before building anything and says to use a shorter
+  folder such as `-Sandbox C:\ds\s`. `DAMSUITE_PKG_ROUTE=file` or `cache` forces one route. A conda env that fails
+  now stops the install (ndqgis) or turns its tier off (ndanuga), and its half-built folder is removed.
+  (Install test 2026-11-30, runs 3 and 4: files reached 283 characters.)
 - The envs always live in `<conda base>/envs` (e.g. `~/miniforge3/envs/ndqgis`), made by path, even
   when `MAMBA_ROOT_PREFIX` points elsewhere. Installs before 2026-11-16 could land them in
   `~/micromamba/envs` instead, which broke the launchers and the ANUGA setting.
