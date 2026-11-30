@@ -344,9 +344,9 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "1bf83553fba33ceff23a44039073011bbec4cf48245486b2b28096e13767efe9",
+   "diff": "dd47b5ec104b7372b7c336cfeb39d4207ed053fe85b24c63e50f69396aede025",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "ACC_CFL 0.6 / acc_default_cfl ported from DWR Runner 3.105.0 (DWR #552, 01113cb4) with Boann 8.0.0"
+   "note": "ACC_CFL (DWR 3.105.0) and the ACC fast-flow check fast_flow_check / fast_flow_warning (DWR 3.106.0, #553 cbceccc1) ported"
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -482,9 +482,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "f239c79671b87447db1409c44be400fe4f45e3782a627d4a04f679e17438da5b",
+   "diff": "51cfaad8979e8cf1887d49799af30487326c7fe10b3c68fb3fb897e4b4ca40cd",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "cfl 0.6 for an external LISFLOOD-FP ACC exe and acc_default_cfl in the checkerboard rerun, ported from DWR Runner 3.105.0 (DWR #552)"
+   "note": "CFL 0.6 for an external LISFLOOD-FP ACC exe (DWR 3.105.0) and the ACC fast-flow warning after the final pass (DWR 3.106.0, #553) ported"
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
