@@ -226,6 +226,24 @@ def merge_real(layers: dict, placement: dict, real: dict | None) -> tuple[dict, 
     return out, placement, sources, missing
 
 
+def _advisory_usa(out_dir: Path, real: dict | None) -> str | None:
+    """USA Structures footprints for damit:classify's structure check (real_receptors ADVISORY_LAYERS): a data-folder
+    File Geodatabase path as it is, or the footprints found for the area written to usa_structures.geojson. None
+    when there are none."""
+    got = ((real or {}).get("advisory") or {}).get("USA_STRUCTURES") if isinstance(real, dict) else None
+    if isinstance(got, str) and got:
+        return got
+    if not isinstance(got, list) or not got:
+        return None
+    feats = [{"type": "Feature", "geometry": f["geometry"], "properties": _props(f.get("properties"))}
+             for f in got if isinstance(f, dict) and isinstance(f.get("geometry"), dict)]
+    if not feats:
+        return None
+    path = out_dir / "usa_structures.geojson"
+    path.write_text(json.dumps(_collection(feats)) + "\n", encoding="utf-8")
+    return str(path)
+
+
 def write_receptor_layers(folder: Path, dam: dict, payload=None, real: dict | None = None) -> dict:
     """Write the classify receptor layers and DOMAIN into <folder>/classify_inputs/. Returns
     {"layers": {KEY: path}, "counts": {KEY: n}, "domain": path | None, "skipped": [...], "placement": {...},
@@ -255,11 +273,12 @@ def write_receptor_layers(folder: Path, dam: dict, payload=None, real: dict | No
         domain_path = out_dir / "domain.geojson"
         feat = {"type": "Feature", "geometry": domain["geometry"], "properties": {"name": "drawn downstream area"}}
         domain_path.write_text(json.dumps(_collection([feat])) + "\n", encoding="utf-8")
+    usa = _advisory_usa(out_dir, real)
     manifest = out_dir / "receptors_manifest.json"
     info = {"format": "damit_crest/classify_receptors_manifest", "crs": "EPSG:4326", "source": source,
             "counts": counts, "domain": bool(domain_path), "placement": placement, "direction": direction,
-            "layerSources": sources, "notChecked": missing, "skipped": skipped}
+            "layerSources": sources, "notChecked": missing, "skipped": skipped, "usaStructures": usa}
     manifest.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     return {"layers": paths, "counts": counts, "domain": str(domain_path) if domain_path else None,
             "skipped": skipped, "placement": placement, "direction": direction, "source": source,
-            "manifest": str(manifest), "sources": sources, "missing": missing}
+            "manifest": str(manifest), "sources": sources, "missing": missing, "usa_structures": usa}

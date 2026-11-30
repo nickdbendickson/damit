@@ -19,7 +19,12 @@ Order, per layer:
   2. the same public services online, one bounding-box query each (paged), unless DAMIT_OFFLINE=1.
 
 A layer that neither gives is reported as NOT CHECKED, and the classification is marked incomplete: the desk then
-does not lead with that class as if it were complete. E911 address points are read by damit:classify itself from a
+does not lead with that class as if it were complete.
+
+USA_STRUCTURES (FEMA / ORNL USA Structures building footprints) is advisory, not a receptor layer: damit:classify uses
+it to check the structure points (a point off its building, a wet address point with no building, "receptors needing
+review"). It comes from the data folder (usa_structures.geojson, or the state's USA Structures File Geodatabase that
+DamIT Data downloads) or the public FeatureServer; when neither gives it, the class is NOT marked incomplete. E911 address points are read by damit:classify itself from a
 configured offline pack (ADDRESS_POINTS); the desk does not fetch them here.
 
 Nothing here starts QGIS. The area comes from the depth raster's own GeoTIFF tags (EPSG:4326 / 4269, 5070 CONUS
@@ -39,6 +44,11 @@ from pathlib import Path
 #: The layers a complete consequence screen needs; FACILITIES / LIFELINES / ENVIRONMENT have no national source here.
 CORE_LAYERS = ("STRUCTURES", "ROADS", "RAIL")
 
+#: Advisory layers: looked up the same way, but a miss never makes the class incomplete.
+ADVISORY_LAYERS = ("USA_STRUCTURES",)
+USA_STRUCTURES_SERVER = ("https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/"
+                         "FeatureServer/0")
+
 NSI_API = "https://nsi.sec.usace.army.mil/nsiapi/structures"
 HPMS_FEATURE_SERVER = "https://geo.dot.gov/server/rest/services/Hosted/{state_name}_2018_PR/FeatureServer/0"
 #: FRA's service first (DamIT Data's source); BTS's copy of the same network (same fields) when FRA is down.
@@ -54,11 +64,13 @@ DATA_FILES = {
     "STRUCTURES": (("nsi", "nsi.geojson"),),
     "ROADS": (("hpms", "hpms.geojson"),),
     "RAIL": (("fra_rail", "fra_rail.geojson"),),
+    "USA_STRUCTURES": (("usa_structures", "usa_structures.geojson"),),
 }
 SOURCE_LABEL = {
     "STRUCTURES": "USACE NSI structures",
     "ROADS": "FHWA HPMS roads",
     "RAIL": "FRA / BTS rail lines",
+    "USA_STRUCTURES": "USA Structures footprints",
 }
 #: Biggest local layer file clipped here (a statewide NSI GeoJSON is a few hundred MB at most).
 MAX_LOCAL_BYTES = 600 * 1024 * 1024
@@ -386,6 +398,9 @@ def _online(layer: str, bbox, state: str | None, opener=None, cancel=None) -> tu
                     raise
                 errors.append(f"{base.split('/')[2]}: {exc}")
         raise ReceptorFetchError("; ".join(errors))
+    if layer == "USA_STRUCTURES":
+        # outFields=* only: the view answers HTTP 400 to a field list
+        return _arcgis(USA_STRUCTURES_SERVER, bbox, "*", opener, cancel), "USA Structures (online)"
     raise ReceptorFetchError(f"no source for {layer}")
 
 
@@ -413,10 +428,24 @@ def _local(layer: str, data_folder: str | None, state: str | None, bbox) -> tupl
     return None
 
 
+def _local_gdb(data_folder: str | None, state: str | None) -> str | None:
+    """The state's USA Structures File Geodatabase as DamIT Data unpacks it (<data>/<STATE>/usa_structures/.../
+    *.gdb); damit:classify opens it itself (QGIS reads a File Geodatabase), so nothing is clipped here."""
+    if not data_folder or not state:
+        return None
+    root = Path(data_folder) / state.upper() / "usa_structures"
+    if not root.is_dir():
+        return None
+    gdbs = sorted(p for p in root.rglob("*.gdb") if p.is_dir())
+    return str(gdbs[0]) if gdbs else None
+
+
 def find_receptors(bbox, state: str | None, data_folder: str | None, log, offline: bool | None = None, opener=None,
                    cancel: threading.Event | None = None) -> dict:
     """Real receptor layers for bbox (lon/lat). Returns {"layers": {KEY: [features]}, "sources": {KEY: text},
-    "missing": {KEY: why}}. A layer found with no feature in the area is found (the area has none), not missing."""
+    "missing": {KEY: why}, "advisory": {KEY: path or [features]}, "advisoryMissing": {KEY: why}}. A layer found with
+    no feature in the area is found (the area has none), not missing. Advisory layers (ADVISORY_LAYERS) never go in
+    "missing"."""
     if offline is None:
         offline = (os.environ.get("DAMIT_OFFLINE") or "").strip().lower() in ("1", "true", "yes")
     layers, sources, missing = {}, {}, {}
@@ -442,4 +471,31 @@ def find_receptors(bbox, state: str | None, data_folder: str | None, log, offlin
         feats, where = got
         layers[layer] = [f for f in feats if isinstance(f, dict) and isinstance(f.get("geometry"), dict)]
         sources[layer] = where
-    return {"layers": layers, "sources": sources, "missing": missing}
+    advisory, adv_missing = {}, {}
+    for layer in ADVISORY_LAYERS:
+        if cancel is not None and cancel.is_set():
+            break
+        got = None
+        try:
+            gdb = _local_gdb(data_folder, state) if layer == "USA_STRUCTURES" else None
+            if gdb:
+                advisory[layer], sources[layer] = gdb, f"DamIT data folder {gdb}"
+                continue
+            got = _local(layer, data_folder, state, bbox)
+        except OSError as exc:
+            log(f"{SOURCE_LABEL[layer]}: the DamIT data folder could not be read ({exc}).")
+        if got is None and not offline:
+            try:
+                got = _online(layer, bbox, state, opener, cancel)
+            except (OSError, ReceptorFetchError, ValueError) as exc:
+                adv_missing[layer] = f"the online service failed: {exc}"
+                continue
+        if got is None:
+            adv_missing[layer] = "not in the DamIT data folder" + (", and online lookups are off" if offline else "")
+            continue
+        feats, where = got
+        advisory[layer] = [f for f in feats if isinstance(f, dict) and isinstance(f.get("geometry"), dict)
+                           and (f["geometry"].get("type") or "").endswith("Polygon")]
+        sources[layer] = where
+    return {"layers": layers, "sources": sources, "missing": missing, "advisory": advisory,
+            "advisoryMissing": adv_missing}

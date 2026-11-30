@@ -11,6 +11,11 @@ never write it (a test checks this). Names follow the DamSafety Hazard decisions
                                      "decided_on": "2026-11-12", "note": "occupied farmhouse (site visit)"}},
      "history": [{"key": ..., "reviewed_habitable": true, "decided_by": ..., "decided_on": ..., "note": ...}]}
 
+0.7.0: an entry may also hold "occupancy" (overnight / regular / daytime / regular_daytime / occasional / unoccupied /
+vacant) and "vintage" (free text, e.g. "pad vacated 2024 (2025 NAIP)"). A reviewed occupancy of occasional /
+unoccupied / vacant makes the structure not habitable under either habitable rule (core.habitable_basis), so a vacated
+mobile-home pad can be ruled on; an occupancy alone sets reviewed_habitable to match it.
+
 The structure key is "field:value" of a stable attribute of the layer (NSI bid / fd_id, nguid, crest_id ...;
 receptors.review_key), else the receptor id of that run (the layer's feature id; only stable for the same layer).
 Pure Python and the standard library.
@@ -24,6 +29,9 @@ REVIEW_FILE = "habitable_review.json"
 SCHEMA = "damit-habitable-review-v1"
 MAX_BYTES = 32 * 1024 * 1024
 LEVELS_UP = 2                       # folders above the depth raster that are searched
+OCCUPANCY_LIVED = ("overnight", "regular", "daytime", "regular_daytime")
+OCCUPANCY_NOT = ("occasional", "unoccupied", "vacant")
+OCCUPANCIES = OCCUPANCY_LIVED + OCCUPANCY_NOT
 
 
 def _text(v):
@@ -80,14 +88,35 @@ def apply(receptors, reviews):
         if e is not None:
             r["reviewed_habitable"] = e["reviewed_habitable"]
             r["review_by"], r["review_on"], r["review_note"] = e.get("decided_by"), e.get("decided_on"), e.get("note")
+            occ = e.get("occupancy") if e.get("occupancy") in OCCUPANCIES else None
+            r["review_occupancy"] = occ
+            if occ:
+                r["occupancy"] = occ
+            if _text(e.get("vintage")):
+                r["vintage"] = _text(e.get("vintage"))
             n += 1
     return n
 
 
-def sign_off(path, keys, habitable, decided_by, note="", decided_on=None):
+def sign_off(path, keys, habitable, decided_by, note="", decided_on=None, occupancy=None, vintage=None):
     """ENGINEER ACTION ONLY (never call it from run / classify / chart code). Save reviewed_habitable = habitable
     (True / False) for each structure key; habitable None removes the review of those keys. The file is rewritten
-    atomically and every change is appended to its history. Returns the path."""
+    atomically and every change is appended to its history. Returns the path.
+
+    0.7.0: occupancy (one of OCCUPANCIES) and vintage (text) are saved with the decision. With habitable None, an
+    occupancy decides it (occasional / unoccupied / vacant -> False, the others -> True); an occupancy that
+    contradicts the decision is refused."""
+    occ = _text(occupancy)
+    occ = occ.lower() if occ else None
+    if occ is not None and occ not in OCCUPANCIES:
+        raise ValueError("occupancy must be one of {}".format(", ".join(OCCUPANCIES)))
+    if occ is not None:
+        lived = occ in OCCUPANCY_LIVED
+        if habitable is None:
+            habitable = lived
+        elif habitable is not lived:
+            raise ValueError("occupancy {} contradicts the decision ({})".format(
+                occ, "habitable" if habitable else "not habitable"))
     keys = [str(k).strip() for k in keys if str(k).strip()]
     if not keys:
         raise ValueError("no structure keys given")
@@ -112,11 +141,16 @@ def sign_off(path, keys, habitable, decided_by, note="", decided_on=None):
     for k in keys:
         entry = {"key": k, "reviewed_habitable": habitable, "decided_by": by, "decided_on": on,
                  "note": _text(note) or ""}
+        if occ:
+            entry["occupancy"] = occ
+        if _text(vintage):
+            entry["vintage"] = _text(vintage)
         data["history"].append(entry)
         if habitable is None:
             data["reviews"].pop(k, None)
         else:
-            data["reviews"][k] = {x: entry[x] for x in ("reviewed_habitable", "decided_by", "decided_on", "note")}
+            data["reviews"][k] = {x: entry[x] for x in ("reviewed_habitable", "decided_by", "decided_on", "note",
+                                                        "occupancy", "vintage") if x in entry}
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as fh:

@@ -190,6 +190,52 @@ class FindReceptorsTests(unittest.TestCase):
         self.assertIn("DAMIT_OFFLINE", found["missing"]["ROADS"])
 
 
+FOOTPRINT = {"type": "Feature", "properties": {"BUILD_ID": 9, "OCC_CLS": "Residential"},
+             "geometry": {"type": "Polygon", "coordinates": [[[-97.3, 46.95], [-97.2999, 46.95], [-97.2999, 46.9501],
+                                                              [-97.3, 46.9501], [-97.3, 46.95]]]}}
+
+
+class UsaStructuresTests(unittest.TestCase):
+    """USA Structures footprints (Hazard 0.7.0 receptors needing review): advisory, never a reason for incomplete."""
+
+    routes = FindReceptorsTests.routes
+
+    def test_online_footprints_are_advisory(self):
+        opener = opener_for(self.routes(USA_Structures_View={"type": "FeatureCollection", "features": [FOOTPRINT]}))
+        found = rr.find_receptors(BBOX, "ND", None, lambda s: None, offline=False, opener=opener)
+        self.assertEqual(found["missing"], {})
+        self.assertEqual(len(found["advisory"]["USA_STRUCTURES"]), 1)
+        self.assertIn("USA Structures", found["sources"]["USA_STRUCTURES"])
+        usa = [u for u in opener.asked if "USA_Structures_View" in u][0]
+        self.assertIn("outFields=%2A", usa)                  # a field list is an HTTP 400 there
+
+    def test_a_failed_footprint_lookup_is_not_missing(self):
+        opener = opener_for(self.routes(USA_Structures_View=OSError("timed out")))
+        found = rr.find_receptors(BBOX, "ND", None, lambda s: None, offline=False, opener=opener)
+        self.assertEqual(found["missing"], {})
+        self.assertIn("timed out", found["advisoryMissing"]["USA_STRUCTURES"])
+        self.assertNotIn("USA_STRUCTURES", found["advisory"])
+
+    def test_the_data_folder_geodatabase_is_handed_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            gdb = Path(d) / "ND" / "usa_structures" / "Deliverable20230526ND" / "ND_Structures.gdb"
+            gdb.mkdir(parents=True)
+            found = rr.find_receptors(BBOX, "ND", d, lambda s: None, offline=True, opener=opener_for({}))
+            self.assertEqual(found["advisory"]["USA_STRUCTURES"], str(gdb))
+        self.assertNotIn("USA_STRUCTURES", found["missing"])
+
+    def test_footprints_are_written_beside_the_receptor_layers(self):
+        real = {"layers": {"STRUCTURES": [point(-97.3, 46.95, fd_id=7)]}, "sources": {"STRUCTURES": "NSI"},
+                "missing": {}, "advisory": {"USA_STRUCTURES": [FOOTPRINT]}}
+        with tempfile.TemporaryDirectory() as d:
+            written = write_receptor_layers(Path(d), DAM, PAYLOAD, real=real)
+            fc = json.loads(Path(written["usa_structures"]).read_text())
+            manifest = json.loads(Path(written["manifest"]).read_text())
+        self.assertEqual(len(fc["features"]), 1)
+        self.assertNotIn("USA_STRUCTURES", written["layers"])  # not a receptor layer
+        self.assertEqual(manifest["usaStructures"], written["usa_structures"])
+
+
 class MergeTests(unittest.TestCase):
     def test_real_layers_replace_desk_valley_seeds_and_keep_mapped_ones(self):
         real = {"layers": {"RAIL": [BNSF], "STRUCTURES": [point(-97.3, 46.95, fd_id=7)], "ROADS": []},
@@ -271,6 +317,34 @@ class ClassifyRealReceptorTests(Base):
         text = "\n".join(self.lines)
         self.assertIn("rail NOT CHECKED", text)
         self.assertIn("INCOMPLETE: Significant is at least the class", text)
+
+    def test_footprints_go_to_classify_and_the_review_list_comes_back(self):
+        found = {"layers": {"RAIL": [BNSF], "STRUCTURES": [point(-97.3, 46.95)], "ROADS": []},
+                 "sources": {"RAIL": "x", "STRUCTURES": "x", "ROADS": "x", "USA_STRUCTURES": "USA Structures (online)"},
+                 "missing": {}, "advisory": {"USA_STRUCTURES": [FOOTPRINT]}}
+        result, _ = self.run_with(found)
+        self.assertTrue(result["ok"], self.lines)
+        self.assertIn("--USA_STRUCTURES=", self.classify_run())
+        c = result["classification"]
+        self.assertTrue(c["complete"])
+        self.assertEqual(c["needsReviewTotal"], 1)
+        self.assertEqual(c["needsReview"][0]["codes"], ["footprint_offset", "footprint_offset_class"])
+        self.assertEqual(c["needsReview"][0]["offsetM"], 14.7)
+        self.assertEqual(c["footprintClass"], "High")
+        text = "\n".join(self.lines)
+        self.assertIn("USA Structures: 1 footprint(s)", text)
+        self.assertIn("Receptors needing review: 1", text)
+        self.assertIn("the class would be High", text)
+
+    def test_without_footprints_there_is_no_review_list(self):
+        found = {"layers": {"RAIL": [BNSF]}, "sources": {"RAIL": "x", "STRUCTURES": "x", "ROADS": "x"}, "missing": {},
+                 "advisoryMissing": {"USA_STRUCTURES": "the online service failed: timed out"}}
+        result, _ = self.run_with(found)
+        self.assertNotIn("--USA_STRUCTURES=", self.classify_run())
+        c = result["classification"]
+        self.assertEqual((c["needsReview"], c["needsReviewTotal"], c["footprintClass"]), ([], 0, None))
+        self.assertTrue(c["complete"])
+        self.assertIn("USA Structures footprints not used", "\n".join(self.lines))
 
     def test_offline_without_a_data_folder_is_incomplete(self):
         dam = {**DAM, "depthRaster": self.depth(),

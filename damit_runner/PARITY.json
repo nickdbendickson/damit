@@ -251,6 +251,11 @@
    "diff": "",
    "from": "DamSafety_Runner/core/dem_zunit.py"
   },
+  "damit_runner/core/eap_bands.py": {
+   "diff": "08aa6a7ca33e4d0ef2181c9e65e2263fd7c56f2b4b496cceba06696c46fa4ddd",
+   "from": "DamSafety_Runner/core/eap_bands.py",
+   "note": "DamIT Runner 0.18.0 port of DWR Runner 3.110.0 (#558): DamIT tool name and band.json format only"
+  },
   "damit_runner/core/estimate.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/estimate.py"
@@ -420,9 +425,9 @@
    "from": "DamSafety_Runner/core/road_profile.py"
   },
   "damit_runner/core/run_health.py": {
-   "diff": "33c9f7a4f22d6d19237c42dd1efc90585c1367a53e1d7f50550667a4cd2baae9",
+   "diff": "637c853eff2afd60b1cfd022a5bc2015497451c3a97a61bd98b812a2c8f084a9",
    "from": "DamSafety_Runner/core/run_health.py",
-   "note": "ported ahead of synced_to from DWR_Plugins PR 557 (Runner 3.109.0: run health volume balance + edge depth, report banner, manifest run_health); re-record when DWR merges"
+   "note": "ported ahead of synced_to from DWR_Plugins PR 557 (Runner 3.111.0: run health volume balance + edge depth, report banner, manifest run_health); re-record when DWR merges"
   },
   "damit_runner/core/run_params.py": {
    "diff": "a6965d3eff8c916bdf29f2757b616e8ae09dd830a696a4fd8319ae1991f8844f",
@@ -487,9 +492,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "a99851da728aea7f699fb88bda4dc4bac18481580c773bf98a9d8e884813f3de",
+   "diff": "10b60735c21f3983523e75f905831004d9be23ed5272629bd60ce8a56c566436",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only; ported ahead of synced_to from DWR_Plugins PR 557 (Runner 3.109.0: run health volume balance + edge depth, report banner, manifest run_health); re-record when DWR merges"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only; ported ahead of synced_to from DWR_Plugins PR 557 (Runner 3.111.0: run health volume balance + edge depth, report banner, manifest run_health); re-record when DWR merges"
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -499,5 +504,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "0ac377512502fb9613637d20c3aaba6e018a1cf6"
+ "synced_to": "13b184df6cfcbbad2031540f26c6e56a71a4b1ef"
 }
