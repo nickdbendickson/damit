@@ -210,7 +210,7 @@ def _sqlite_has_dataset(path, name):
         return False
 
 
-def _extent_4326(layer, context=None):
+def _extent_4326(layer, context=None, pad=0.01):
     """(xmin, ymin, xmax, ymax) of a raster or vector layer in EPSG:4326, or None."""
     try:
         from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRectangle
@@ -230,7 +230,7 @@ def _extent_4326(layer, context=None):
             ext = xf.transformBoundingBox(ext)
         except Exception:
             return None
-    pad = 0.01  # ~1 km; keeps edge receptors if the raster CRS transform is slightly off
+    # pad 0.01 deg (~1 km) keeps edge receptors if the raster CRS transform is slightly off
     return (ext.xMinimum() - pad, ext.yMinimum() - pad, ext.xMaximum() + pad, ext.yMaximum() + pad)
 
 

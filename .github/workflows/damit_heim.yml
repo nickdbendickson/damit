@@ -8,6 +8,10 @@ on:
   pull_request:
     paths: ["damit_ai/**", "damit_runner/**", ".github/workflows/damit_heim.yml"]
 
+env:
+  # DamIT Hazard 0.6.0: tests never look address points up online
+  DAMIT_ADDRESS_POINTS_OFFLINE: "1"
+
 jobs:
   pure:
     name: Run digest, watcher, knowledge pack (no QGIS)

@@ -6,6 +6,10 @@ on:
   pull_request:
     paths: ["damit_runner/**", ".github/workflows/damit_runner.yml"]
 
+env:
+  # DamIT Hazard 0.6.0: tests never look address points up online
+  DAMIT_ADDRESS_POINTS_OFFLINE: "1"
+
 jobs:
   syntax:
     name: Syntax check (all .py files parse)

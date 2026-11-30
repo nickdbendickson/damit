@@ -110,7 +110,7 @@ def _damit_catalog():
 def test_no_second_catalog_in_hazard():
     """Presets and thresholds come from DamIT Catalog only: no catalog file ships with Hazard."""
     data = os.path.join(ROOT, "damit_hazard", "data")
-    assert sorted(os.listdir(data)) == ["tm11_charts.json"]
+    assert sorted(os.listdir(data)) == ["address_point_sources.json", "tm11_charts.json"]
     cp = configparser.ConfigParser(interpolation=None)
     cp.read(os.path.join(ROOT, "damit_hazard", "metadata.txt"), encoding="utf-8")
     assert cp["general"]["plugin_dependencies"] == "DamIT Catalog"

@@ -11,6 +11,10 @@ on:
     paths: ["damit_screener/**", "damit_runner/**", "damit_catalog/**", "damit_hazard/**", "damit_crest/desktop/**",
             "tests/**", ".github/workflows/damit_models.yml"]
 
+env:
+  # DamIT Hazard 0.6.0: tests never look address points up online
+  DAMIT_ADDRESS_POINTS_OFFLINE: "1"
+
 jobs:
   pure:
     name: Screener, Runner, Catalog (no QGIS, no GDAL)

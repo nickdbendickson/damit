@@ -1,0 +1,893 @@
+{
+ "as_of": "2026-11-30",
+ "nad_layer": "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/Address_Points_from_National_Address_Database_view/FeatureServer/0",
+ "nad_status_layer": "https://services.arcgis.com/xOi1kZaI0eWDREZv/arcgis/rest/services/NAD_County_Participation_Status/FeatureServer/2",
+ "nad_compiled": "2026-09-30",
+ "note": "nad_counties = rows of the NAD County Participation Status layer on 2026-11-30 (some states are split finer than counties). state_layer URLs other than the two NAD layers were not reachable from the build machine and are not live-checked; only state_layer.arcgis is queried by classify.",
+ "states": {
+  "AK": {
+   "name": "Alaska",
+   "nad_counties": {
+    "total": 45,
+    "in_nad": 28,
+    "awaiting": 17,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 62,
+   "nad_coverage": "partial",
+   "prefer_over_nad": false
+  },
+  "AL": {
+   "name": "Alabama",
+   "nad_counties": {
+    "total": 68,
+    "in_nad": 68,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "AR": {
+   "name": "Arkansas",
+   "nad_counties": {
+    "total": 75,
+    "in_nad": 75,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "AS": {
+   "name": "American Samoa",
+   "nad_counties": {
+    "total": 6,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 6,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "prefer_over_nad": false
+  },
+  "AZ": {
+   "name": "Arizona",
+   "nad_counties": {
+    "total": 15,
+    "in_nad": 15,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "CA": {
+   "name": "California",
+   "nad_counties": {
+    "total": 74,
+    "in_nad": 10,
+    "awaiting": 0,
+    "no_statewide_data": 64,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 14,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "County layers only",
+    "agency": "counties (e.g. SanGIS San Diego NG911, LA County CAMS, Tulare NG911)",
+    "url": "https://geo.sandag.org/server/rest/services/Hosted/Address_Points_NG911/FeatureServer/0",
+    "license": "San Diego: ODC PDDL; others per county",
+    "refresh": "per county",
+    "note": "No statewide layer. 10 of 74 counties in the NAD."
+   },
+   "prefer_over_nad": false
+  },
+  "CO": {
+   "name": "Colorado",
+   "nad_counties": {
+    "total": 80,
+    "in_nad": 61,
+    "awaiting": 2,
+    "no_statewide_data": 11,
+    "not_public": 6
+   },
+   "nad_coverage_pct": 76,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "Colorado statewide address points (annual data call)",
+    "agency": "Colorado OIT GIS",
+    "url": "https://geodata.colorado.gov/",
+    "license": "Public for counties that share as Public",
+    "refresh": "annual",
+    "note": "Already in the NAD for 61 counties."
+   },
+   "prefer_over_nad": false
+  },
+  "CT": {
+   "name": "Connecticut",
+   "nad_counties": {
+    "total": 9,
+    "in_nad": 9,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "DC": {
+   "name": "District of Columbia",
+   "nad_counties": {
+    "total": 1,
+    "in_nad": 1,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "DE": {
+   "name": "Delaware",
+   "nad_counties": {
+    "total": 3,
+    "in_nad": 3,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "FL": {
+   "name": "Florida",
+   "nad_counties": {
+    "total": 77,
+    "in_nad": 8,
+    "awaiting": 0,
+    "no_statewide_data": 69,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 10,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "County layers only",
+    "agency": "counties (e.g. Broward, Lake, Citrus)",
+    "license": "per county",
+    "refresh": "per county",
+    "note": "No statewide public layer found."
+   },
+   "prefer_over_nad": false
+  },
+  "GA": {
+   "name": "Georgia",
+   "nad_counties": {
+    "total": 180,
+    "in_nad": 12,
+    "awaiting": 0,
+    "no_statewide_data": 168,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 7,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "GIO NG911 Data Hub",
+    "agency": "Georgia Geospatial Information Office",
+    "url": "https://gio.ga.gov/",
+    "license": "Not confirmed public",
+    "note": "No public statewide download found; 12 counties in the NAD."
+   },
+   "prefer_over_nad": false
+  },
+  "GU": {
+   "name": "Guam",
+   "nad_counties": {
+    "total": 1,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 1,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "prefer_over_nad": false
+  },
+  "HI": {
+   "name": "Hawaii",
+   "nad_counties": {
+    "total": 6,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 6
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "state_layer": {
+    "name": "none public",
+    "agency": "Hawaii Statewide GIS Program",
+    "url": "https://planning.hawaii.gov/gis/",
+    "note": "NAD: not in public domain."
+   },
+   "prefer_over_nad": false
+  },
+  "IA": {
+   "name": "Iowa",
+   "nad_counties": {
+    "total": 99,
+    "in_nad": 99,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "ID": {
+   "name": "Idaho",
+   "nad_counties": {
+    "total": 44,
+    "in_nad": 8,
+    "awaiting": 36,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 18,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "none public",
+    "agency": "Idaho Geospatial Office (S4270 standard)",
+    "url": "https://gis.idaho.gov/",
+    "note": "8 of 44 counties in the NAD; 36 awaiting."
+   },
+   "prefer_over_nad": false
+  },
+  "IL": {
+   "name": "Illinois",
+   "nad_counties": {
+    "total": 102,
+    "in_nad": 100,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 2
+   },
+   "nad_coverage_pct": 98,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "IN": {
+   "name": "Indiana",
+   "nad_counties": {
+    "total": 92,
+    "in_nad": 92,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "KS": {
+   "name": "Kansas",
+   "nad_counties": {
+    "total": 105,
+    "in_nad": 81,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 24
+   },
+   "nad_coverage_pct": 77,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "Kansas NG911 address points",
+    "agency": "Kansas 911 Coordinating Council / DASC",
+    "url": "https://www.kansas911.org/",
+    "license": "Not public (NAD: 24 counties 'not in public domain')"
+   },
+   "prefer_over_nad": false
+  },
+  "KY": {
+   "name": "Kentucky",
+   "nad_counties": {
+    "total": 121,
+    "in_nad": 121,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "LA": {
+   "name": "Louisiana",
+   "nad_counties": {
+    "total": 67,
+    "in_nad": 3,
+    "awaiting": 0,
+    "no_statewide_data": 64,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 4,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "Parish layers only",
+    "agency": "parishes (Ascension, Orleans, East Baton Rouge)",
+    "license": "per parish",
+    "refresh": "per parish",
+    "note": "No statewide layer."
+   },
+   "prefer_over_nad": false
+  },
+  "MA": {
+   "name": "Massachusetts",
+   "nad_counties": {
+    "total": 14,
+    "in_nad": 14,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "MD": {
+   "name": "Maryland",
+   "nad_counties": {
+    "total": 24,
+    "in_nad": 23,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 1
+   },
+   "nad_coverage_pct": 96,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "ME": {
+   "name": "Maine",
+   "nad_counties": {
+    "total": 16,
+    "in_nad": 16,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "MI": {
+   "name": "Michigan",
+   "nad_counties": {
+    "total": 83,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 83
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "state_layer": {
+    "name": "State E911 civic addresses",
+    "agency": "Michigan DTMB",
+    "url": "https://www.michigan.gov/dtmb/services/gis",
+    "license": "Not public (NAD: not in public domain)",
+    "note": "Detroit publishes its own."
+   },
+   "prefer_over_nad": false
+  },
+  "MN": {
+   "name": "Minnesota",
+   "nad_counties": {
+    "total": 87,
+    "in_nad": 53,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 34
+   },
+   "nad_coverage_pct": 61,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "Address Points, Compiled from Opt-In Open Counties",
+    "agency": "MnGeo",
+    "url": "https://gisdata.mn.gov/dataset/loc-addresses-open",
+    "license": "No license stated; see the Commons disclaimer",
+    "refresh": "quarterly",
+    "note": "Download (GeoPackage / FGDB); opt-in counties only. Set it with address_points_by_state."
+   },
+   "prefer_over_nad": false
+  },
+  "MO": {
+   "name": "Missouri",
+   "nad_counties": {
+    "total": 115,
+    "in_nad": 26,
+    "awaiting": 0,
+    "no_statewide_data": 89,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 23,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "MoNAD (feeds the NAD)",
+    "agency": "Missouri GIS Advisory Council / MSDIS",
+    "url": "https://www.msdis.missouri.edu/",
+    "license": "via the NAD",
+    "note": "26 of 115 counties in the NAD."
+   },
+   "prefer_over_nad": false
+  },
+  "MP": {
+   "name": "Commonwealth of the Northern Mariana Islands",
+   "nad_counties": {
+    "total": 15,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 15,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "prefer_over_nad": false
+  },
+  "MS": {
+   "name": "Mississippi",
+   "nad_counties": {
+    "total": 82,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 82,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "state_layer": {
+    "name": "County point addresses",
+    "agency": "MARIS",
+    "url": "https://maris.mississippi.edu/HTML/DATA/data_Cadastral/PointAddressesCounty.html",
+    "license": "MARIS terms",
+    "refresh": "per county",
+    "note": "No statewide public layer; per-county downloads."
+   },
+   "prefer_over_nad": false
+  },
+  "MT": {
+   "name": "Montana",
+   "nad_counties": {
+    "total": 56,
+    "in_nad": 56,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "NC": {
+   "name": "North Carolina",
+   "nad_counties": {
+    "total": 100,
+    "in_nad": 100,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "ND": {
+   "name": "North Dakota",
+   "nad_counties": {
+    "total": 53,
+    "in_nad": 53,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "state_layer": {
+    "name": "NG911 Site/Structure Address Points (NDGISHUB_address_points)",
+    "agency": "ND GIS Hub / ND 911",
+    "url": "https://gishubdata-ndgov.hub.arcgis.com/",
+    "license": "Public, provided as is",
+    "refresh": "continuous (county 911 edits)",
+    "note": "Read from the DamIT offline pack first (e911_pack.py); the NAD copy of ND is older (DateUpdate 2022 at Casselton)."
+   },
+   "prefer_over_nad": false
+  },
+  "NE": {
+   "name": "Nebraska",
+   "nad_counties": {
+    "total": 93,
+    "in_nad": 86,
+    "awaiting": 7,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 92,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "Nebraska Address Points (NG911)",
+    "agency": "Nebraska Public Service Commission / OCIO",
+    "arcgis": "https://giscat.ne.gov/enterprise/rest/services/Address_Points/FeatureServer/0",
+    "license": "Public; acknowledgement of the Nebraska PSC appreciated",
+    "refresh": "as local 911 authorities submit",
+    "note": "Used only where the county is not in the NAD (7 counties awaiting). Layer id 0 not checked from the build machine."
+   },
+   "prefer_over_nad": false
+  },
+  "NH": {
+   "name": "New Hampshire",
+   "nad_counties": {
+    "total": 10,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 10
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "state_layer": {
+    "name": "E911 address points",
+    "agency": "NH Division of Emergency Services and Communications",
+    "url": "https://desc.dos.nh.gov/our-services/data-operations",
+    "license": "Not public (NAD: not in public domain)"
+   },
+   "prefer_over_nad": false
+  },
+  "NJ": {
+   "name": "New Jersey",
+   "nad_counties": {
+    "total": 21,
+    "in_nad": 21,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "NM": {
+   "name": "New Mexico",
+   "nad_counties": {
+    "total": 34,
+    "in_nad": 34,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "NV": {
+   "name": "Nevada",
+   "nad_counties": {
+    "total": 17,
+    "in_nad": 0,
+    "awaiting": 0,
+    "no_statewide_data": 17,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "state_layer": {
+    "name": "none found",
+    "note": "County records only."
+   },
+   "prefer_over_nad": false
+  },
+  "NY": {
+   "name": "New York",
+   "nad_counties": {
+    "total": 62,
+    "in_nad": 62,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "OH": {
+   "name": "Ohio",
+   "nad_counties": {
+    "total": 88,
+    "in_nad": 88,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "OK": {
+   "name": "Oklahoma",
+   "nad_counties": {
+    "total": 77,
+    "in_nad": 63,
+    "awaiting": 14,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 82,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "NG911 statewide address points",
+    "agency": "Oklahoma 911 Management Authority / OKMAPS",
+    "url": "https://okmaps.org/OGI/search.aspx",
+    "license": "Public download",
+    "refresh": "as PSAPs upload",
+    "note": "Also sent to the NAD; address standard v3 mandatory Jan 2027."
+   },
+   "prefer_over_nad": false
+  },
+  "OR": {
+   "name": "Oregon",
+   "nad_counties": {
+    "total": 36,
+    "in_nad": 36,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "PA": {
+   "name": "Pennsylvania",
+   "nad_counties": {
+    "total": 68,
+    "in_nad": 10,
+    "awaiting": 58,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 15,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "County address points on PASDA",
+    "agency": "PASDA (county 911 offices)",
+    "url": "https://www.pasda.psu.edu/",
+    "license": "Per county (public on PASDA)",
+    "refresh": "per county (Allegheny monthly)",
+    "note": "PEMA NG911 statewide set is not public."
+   },
+   "prefer_over_nad": false
+  },
+  "PR": {
+   "name": "Puerto Rico",
+   "nad_counties": {
+    "total": 85,
+    "in_nad": 0,
+    "awaiting": 85,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 0,
+   "nad_coverage": "none",
+   "prefer_over_nad": false
+  },
+  "RI": {
+   "name": "Rhode Island",
+   "nad_counties": {
+    "total": 5,
+    "in_nad": 5,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "SC": {
+   "name": "South Carolina",
+   "nad_counties": {
+    "total": 48,
+    "in_nad": 2,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 46
+   },
+   "nad_coverage_pct": 4,
+   "nad_coverage": "thin",
+   "state_layer": {
+    "name": "Statewide address points",
+    "agency": "SC RFA GIS",
+    "url": "https://rfa.sc.gov/mapping",
+    "license": "Not public (NAD: not in public domain)"
+   },
+   "prefer_over_nad": false
+  },
+  "SD": {
+   "name": "South Dakota",
+   "nad_counties": {
+    "total": 856,
+    "in_nad": 586,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 270
+   },
+   "nad_coverage_pct": 68,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "SD 911 GIS (DIMES)",
+    "agency": "SD Department of Public Safety 911",
+    "url": "https://dps.sd.gov/",
+    "license": "Portal login; not confirmed public",
+    "refresh": "continuous",
+    "note": "Sioux Falls publishes its own (CC BY)."
+   },
+   "prefer_over_nad": false
+  },
+  "TN": {
+   "name": "Tennessee",
+   "nad_counties": {
+    "total": 102,
+    "in_nad": 102,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "TX": {
+   "name": "Texas",
+   "nad_counties": {
+    "total": 254,
+    "in_nad": 254,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "UT": {
+   "name": "Utah",
+   "nad_counties": {
+    "total": 29,
+    "in_nad": 29,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "VA": {
+   "name": "Virginia",
+   "nad_counties": {
+    "total": 138,
+    "in_nad": 138,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "VI": {
+   "name": "United States Virgin Islands",
+   "nad_counties": {
+    "total": 5,
+    "in_nad": 2,
+    "awaiting": 3,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 40,
+   "nad_coverage": "partial",
+   "prefer_over_nad": false
+  },
+  "VT": {
+   "name": "Vermont",
+   "nad_counties": {
+    "total": 15,
+    "in_nad": 15,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "WA": {
+   "name": "Washington",
+   "nad_counties": {
+    "total": 38,
+    "in_nad": 38,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "WI": {
+   "name": "Wisconsin",
+   "nad_counties": {
+    "total": 72,
+    "in_nad": 61,
+    "awaiting": 0,
+    "no_statewide_data": 11,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 85,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "Statewide address integration 2018 (V4 call for data)",
+    "agency": "WI DOA Land Information Program / State Cartographer's Office",
+    "url": "https://web.s3.wisc.edu/rml-gisdata/WI_Addresses_2018.zip",
+    "license": "Public",
+    "refresh": "none (2018 snapshot)",
+    "note": "58 counties, 2018. Stale: prefer a county layer."
+   },
+   "prefer_over_nad": false
+  },
+  "WV": {
+   "name": "West Virginia",
+   "nad_counties": {
+    "total": 55,
+    "in_nad": 55,
+    "awaiting": 0,
+    "no_statewide_data": 0,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 100,
+   "nad_coverage": "full",
+   "prefer_over_nad": false
+  },
+  "WY": {
+   "name": "Wyoming",
+   "nad_counties": {
+    "total": 23,
+    "in_nad": 12,
+    "awaiting": 0,
+    "no_statewide_data": 11,
+    "not_public": 0
+   },
+   "nad_coverage_pct": 52,
+   "nad_coverage": "partial",
+   "state_layer": {
+    "name": "NG911 GIS Data Migration Portal",
+    "agency": "WYDOT Public Safety Communications Commission",
+    "url": "https://www.dot.state.wy.us/home/administration/public-safety-communications-commission/next-generation-911/resources-and-documents.html",
+    "license": "Not confirmed public",
+    "note": "12 of 23 counties in the NAD (county partners)."
+   },
+   "prefer_over_nad": false
+  }
+ }
+}

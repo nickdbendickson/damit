@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.5.0
+version=0.6.0
 icon=icon.svg
 author=N.D. Bendickson
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,28 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.6.0 - 2026-11-30
+      * Address points anywhere in the US. When ADDRESS_POINTS is empty and the offline pack has no ND
+        E911 layer, damit:classify looks address points up online for the depth raster's extent
+        (engine/address_points.py): a layer you set for the dam's state (new DamIT setting
+        address_points_by_state), a built-in state layer where the county is not in the NAD (Nebraska
+        PSC), else the USDOT National Address Database (NAD, ~97 million points, compiled 2026-09-30).
+        North Dakota keeps its NG911 layer from the pack first. New parameter ONLINE_ADDRESS_POINTS
+        (default on; DAMIT_OFFLINE=1 or DAMIT_ADDRESS_POINTS_OFFLINE=1 turns it off). A service that
+        cannot be reached never fails the run.
+      * The NAD County Participation Status layer is read for the dam's county. Where the NAD has no
+        data (e.g. most of CA, FL, GA, LA, MI, MS, NV, NH, PA, SC), an empty answer is flagged
+        address_points_no_coverage: missing data, not "no homes". The report JSON carries
+        address_points {county, state, nad_status, source, points}.
+      * NAD points count like ND E911 points (official address points, habitable unless typed
+        otherwise): Addr_Type Residential / Commercial / Industrial / Educational / Government fills
+        type; Unknown leaves it empty (presumed home). Unit / suite addresses on one spot (< 1 m) are
+        one structure with address_units = their number. RESULT CHANGE: a classify outside ND with no
+        ADDRESS_POINTS now scores these points (it scored none before).
+      * Per-state table data/address_point_sources.json (NAD county coverage on 2026-11-30 and each
+        state's own public layer where one exists); docs/ADDRESS_POINTS_BY_STATE.md.
+      * Evaluation cache: NULL attributes (QVariant) no longer stop the cache from being saved.
+      * Tests: tests/test_address_points.py (fake services, no network).
     0.5.0 - 2026-11-23
       * Evaluation cache (from DamSafety Hazard 2.25.10): damit:classify keeps the sampled
         receptors in OUTPUT/QA/_evaluation_cache.bin (restricted pickle, dates as ISO text, 1 GiB
