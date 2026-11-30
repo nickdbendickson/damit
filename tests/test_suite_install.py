@@ -725,5 +725,121 @@ class TestWindowsCheckoutInstall(unittest.TestCase):
         self.assertLess(a, ps.index("Say $(if ($Fail)"))
 
 
+class TestMiniforgeFolder(unittest.TestCase):
+    """Install test 2026-11-30 (Windows 11 PC, user folder C:\\Users\\<first> <last>): Miniforge's silent installer
+    refused the sandbox's miniforge3 folder for its space (exit 2), and the same folder's 8.3 short name for its ~.
+    install-all-windows.ps1 found out only after downloading all 380 packages, by the missing folder, with
+    "Miniforge did not install to ...". Both installers now check Miniforge's folder before downloading, say what
+    to do, and the Windows one reads Miniforge's exit code and lets its message show."""
+
+    def test_windows_checks_the_folder_before_the_download(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        check = ps.index("$why = CondaDirProblem $MiniforgeDir")
+        self.assertLess(ps.index("$Conda = Find-Conda"), check)
+        self.assertLess(check, ps.index("# 1. offline files"))
+        self.assertLess(check, ps.index("download-all-windows.ps1') @dl"))
+        block = ps[check - 200:check + 800]
+        self.assertIn("if (-not $Conda -and -not $QgisEnv)", block)
+        self.assertIn("Nothing has been downloaded or installed", block)
+        self.assertIn("$(MiniforgeHow)", block)
+        self.assertIn("$CondaDirRefused", block)
+        # the advice names the option that decided the folder
+        a = ps.index("function MiniforgeHow")
+        how = ps[a:ps.index("\n}\n", a)]
+        self.assertIn("-Sandbox C:\\dsuite-sb", how)
+        self.assertIn("-Root C:\\dsuite-root", how)
+        self.assertIn("set DAMSUITE_MINIFORGE=C:\\dsuite\\miniforge3", how)
+        self.assertLess(a, check)
+        # and so does the message after a failed Miniforge install
+        post = ps[ps.index("if ($mfp.ExitCode -ne 0"):]
+        self.assertIn("$(MiniforgeHow)", post[:600])
+
+    def test_windows_reads_miniforge_exit_code(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        self.assertNotIn("Start-Process -Wait -FilePath $exe", ps)
+        self.assertIn('$mfp = Start-Process -FilePath $exe -ArgumentList ($mfArgs + "/D=$MiniforgeDir") -NoNewWindow -PassThru', ps)
+        self.assertIn("$null = $mfp.Handle; $mfp.WaitForExit()", ps)
+        self.assertIn("if ($mfp.ExitCode -ne 0 -or -not (Test-Path $Conda))", ps)
+
+    @unittest.skipUnless(shutil.which("pwsh"), "no pwsh")
+    def test_windows_folder_rule(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        a = ps.index("function CondaDirProblem")
+        fn = ps[a:ps.index("\n}\n", a) + 3]
+        cases = {
+            "C:\\Users\\First Last\\desk-install-test-20261130\\sb\\miniforge3": "it has a space",
+            "C:\\Users\\NICHOL~1\\DESK-I~1\\sb\\miniforge3": "it has the character(s) '~'",
+            "C:\\a(b)\\miniforge3": "it has the character(s) '(' ')'",
+            "C:\\Users\\O'Brien\\miniforge3": "it has the character(s) '''",
+            "C:\\R&D\\miniforge3": "it has the character(s) '&'",
+            "C:\\dsuite#2\\miniforge3": "it has the character(s) '#'",
+            "C:\\dsuite-sb\\miniforge3": "",
+            "C:\\dsuite-test-20261130\\sb\\miniforge3": "",
+            "C:\\Users\\jdoe\\miniforge3": "",
+            "C:\\Users\\Jos\u00e9\\miniforge3": "",     # the ANSI code page: Miniforge takes it
+        }
+        for path, want in cases.items():
+            cmd = fn + "\nWrite-Output ('[' + (CondaDirProblem '" + path.replace("'", "''") + "') + ']')"
+            r = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "[" + want + "]", path)
+
+    def test_mac_linux_checks_the_folder_before_the_download(self):
+        sh = slurp(SI, "install-all.sh")
+        check = sh.index('case "$MINIFORGE_DIR" in')
+        self.assertLess(sh.index("locate_conda\n"), check)
+        self.assertLess(check, sh.index("# 1. offline files"))
+        guard = sh[check - 400:check]
+        # no conda and no --qgis-env, or a conda without mamba (Miniforge is then installed next to it)
+        self.assertIn('if [ -z "$CONDA_EXE" ]; then [ -n "$QGIS_ENV" ] || MF_NEW=1', guard)
+        self.assertIn('elif [ ! -x "$("$CONDA_EXE" info --base)/bin/mamba" ] && [ ! -x "$MINIFORGE_DIR/bin/conda" ]; then MF_NEW=1; fi', guard)
+
+    @unittest.skipUnless(shutil.which("bash"), "no bash")
+    @unittest.skipIf(os.name == "nt", "install-all.sh is the Linux/macOS installer")
+    def test_a_sandbox_with_a_space_stops_first(self):
+        """A fake damit checkout (as TestCheckoutInstall), no --qgis-env and no conda: a sandbox folder with a space
+        stops with exit 1 before step 1; without the space the same run gets to step 1 (where --offline stops it)."""
+        import tempfile
+        names = "damit_core damit_catalog damit_setup damit_data damit_screener damit_runner damit_hazard damit_hazardlite damit_pmp damit_finder"
+        with tempfile.TemporaryDirectory() as t:
+            repo, _env, home = TestCheckoutInstall.make_tree(None, t)
+            shutil.copytree(LOCKS, os.path.join(repo, "suite_install", "locks"))   # step 1 reads them
+            env = {"HOME": home, "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C", "FAKE_PLUGINS": names,
+                   "DAMSUITE_ALLOW_ROOT": "1"}     # a CI or cloud runner may be root
+
+            def run(*place, path=None):
+                e = dict(env, PATH=path) if path else env
+                return subprocess.run(["bash", os.path.join(repo, "suite_install", "install-all.sh"), *place,
+                                       "--no-ai", "--no-damsafety", "--offline"],
+                                      env=e, capture_output=True, text=True, timeout=120)
+            r = run("--sandbox", os.path.join(t, "with space", "sb"))
+            out = r.stdout + r.stderr
+            self.assertEqual(r.returncode, 1, out[-2000:])
+            self.assertIn("cannot be installed to '" + os.path.join(t, "with space", "sb", "miniforge3") + "'", out)
+            self.assertIn("refuses a folder with a space", out)
+            self.assertIn("--sandbox folder that has none", out)
+            self.assertNotIn("Missing (", out)
+            r = run("--sandbox", os.path.join(t, "nospace", "sb"))
+            out = r.stdout + r.stderr
+            self.assertNotIn("cannot be installed to", out)
+            self.assertIn("Missing (", out)                  # step 1, where --offline stops it
+            self.assertIn("file(s) are missing", out)
+            # a conda without mamba next to it (Miniconda, Anaconda): step 2 installs Miniforge next to it, so
+            # its folder (here --root's) is checked as well
+            fake = os.path.join(t, "fakeconda")
+            os.makedirs(os.path.join(fake, "bin"))
+            conda = os.path.join(fake, "bin", "conda")
+            with open(conda, "w") as f:
+                f.write('#!/bin/sh\n[ "$1 $2" = "info --base" ] && echo "' + fake + '"\nexit 0\n')
+            os.chmod(conda, 0o755)
+            r = run("--root", os.path.join(t, "with space", "r"),
+                    path=os.path.join(fake, "bin") + os.pathsep + env["PATH"])
+            out = r.stdout + r.stderr
+            self.assertEqual(r.returncode, 1, out[-2000:])
+            self.assertIn("cannot be installed to '" + os.path.join(t, "with space", "r", "miniforge3") + "'", out)
+            self.assertIn("--root folder that has none", out)
+            self.assertNotIn("Missing (", out)
+
+
 if __name__ == "__main__":
     unittest.main()

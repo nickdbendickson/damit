@@ -47,6 +47,13 @@ EVERYTHING in one folder (a sandbox: nothing outside DIR is written; remove it b
                        is built and no conda package is needed (ANUGA off unless -AnugaEnv DIR)
 -Prefix / DAMSUITE_PREFIX keep their meaning (the suite folder only); only -Sandbox moves everything.
 It never touches your data folders, offline packs, or other QGIS profiles.
+
+Miniforge (conda, with the ndqgis / ndanuga envs inside it) needs a folder with no space and none of
+~ ' & # @ $ { } [ ] ; ` ^ % ! = , ( ): its installer refuses them, so the short 8.3 name (C:\Users\FIRST~1)
+does not help. When your user folder has one (C:\Users\First Last, C:\Users\O'Brien), the installer stops
+before downloading anything and says what to do:
+         set DAMSUITE_MINIFORGE=C:\dsuite\miniforge3   (Miniforge there, everything else as usual), or
+         -Sandbox C:\dsuite-sb                          (everything in that one folder)
 =============================================================================
 #>
 param(
@@ -119,6 +126,30 @@ function HasText($f, $t) { [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBy
 function PkgPath($url) { $parts = $url -split '/'; Join-Path $CondaPkgs "$($parts[-2])\$($parts[-1])" }
 function LockLines($f) { Get-Content -LiteralPath $f | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { ,($_ -split '\s+') } }
 function ExtraLines { LockLines (Join-Path $Here 'locks\extra.lock') | Where-Object { $_[0] -eq $P -and $_[1] -ne 'ollama-pull' } }
+# Install test 2026-11-30 (Windows 11, user folder C:\Users\<first> <last>): Miniforge 26.9.4-2's silent installer
+# refused %USERPROFILE%\...\miniforge3 ("'Destination Folder' contains 1 space ... Please remove the space", exit 2)
+# and the same folder's 8.3 name ("contains the following invalid character: '~'"). The run downloaded all 380
+# packages first, then stopped with only "Miniforge did not install to ...". Its folder is now checked first, for
+# what the installer refuses: a space or any of ^ % ! = , ( ) (conda/constructor nsis/main.nsi.tmpl) and, after the
+# drive letter, any of $ ! & % ^ | { } [ ] < > ~ ` " ' ; ? @ * # : (its UnicodePathTest::SpecialCharPathTest, which
+# also catches the ~ of an 8.3 name). Anything else it refuses still stops the install, with its exit code and message.
+$CondaDirRefused = "a space, or any of ~ ' & # @ `$ { } [ ] ; `` ^ % ! = , ( )"
+function CondaDirProblem($p) {
+  if ($p.Contains(' ')) { return 'it has a space' }
+  $rest = if ($p -match '^[A-Za-z]:') { $p.Substring(2) } else { $p }
+  $bad = @($p.ToCharArray() | Where-Object { '^%!=,()'.Contains([string]$_) }) +
+         @($rest.ToCharArray() | Where-Object { '$!&%^|{}[]<>~`"'';?@*#:'.Contains([string]$_) })
+  $bad = @($bad | Select-Object -Unique)
+  if ($bad.Count) { return ("it has the character(s) {0}" -f (($bad | ForEach-Object { "'$_'" }) -join ' ')) }
+  return ''
+}
+# what to do when Miniforge's folder is refused: the option that decided the folder is the one to change
+function MiniforgeHow {
+  if ($Sandbox -and -not $env:DAMSUITE_MINIFORGE) { return 'run it again with a sandbox folder that has none, e.g.  install-all-windows.cmd -Sandbox C:\dsuite-sb' }
+  if ($Root) { return 'run it again with a -Root folder that has none, e.g.  -Root C:\dsuite-root' }
+  if ($env:DAMSUITE_MINIFORGE) { return 'set DAMSUITE_MINIFORGE to a folder that has none, e.g.  set DAMSUITE_MINIFORGE=C:\dsuite\miniforge3  and run it again from that same window' }
+  return "in a Command Prompt, run  set DAMSUITE_MINIFORGE=C:\dsuite\miniforge3  and then this installer again from that same window (Miniforge goes there, everything else stays in $Prefix), or install everything in one folder with  install-all-windows.cmd -Sandbox C:\dsuite-sb"
+}
 
 if (-not [Environment]::Is64BitOperatingSystem) { Die 'This needs 64-bit Windows.' }
 
@@ -170,6 +201,14 @@ $IsCheckout = (Test-Path (Join-Path $Here '..\scripts\package_plugins.py')) -and
 if ($DoDs) { Assert-Zips (Join-Path $Here 'plugins\damsafety') 'DamSafety' ("They come only in a package made by tools/make_package.sh (from DWR_Plugins)$(if ($IsCheckout) {'; this is a git checkout of damit'}). To install the DamIT plugins only, add -NoDamSafety.") }
 if ($DoDi) { Assert-Zips (Join-Path $Here 'plugins\damit') 'DamIT' 'Use a package made by tools/make_package.sh, or from a git checkout of damit run:  python scripts\package_plugins.py suite_install\plugins\damit' }
 
+# Miniforge's folder, before the download (see CondaDirProblem): only when it is to be installed here
+if (-not $Conda -and -not $QgisEnv) {
+  $why = CondaDirProblem $MiniforgeDir
+  if ($why) {
+    Die "Miniforge (conda) cannot be installed to $MiniforgeDir because $why. Its installer refuses a folder with $CondaDirRefused (so the short 8.3 name, with its ~, does not help). Nothing has been downloaded or installed. To go on, $(MiniforgeHow)."
+  }
+}
+
 # ---------------------------------------------------------------------------
 # 1. offline files: use them, or fetch what is missing (pinned + sha256-checked)
 # ---------------------------------------------------------------------------
@@ -209,9 +248,12 @@ if (-not $Conda) {
   Say "Installing Miniforge (checked) to $MiniforgeDir (just for you, not on PATH)"
   $mfArgs = @('/InstallationType=JustMe','/RegisterPython=0','/AddToPath=0','/S')
   if ($Sandbox) { $mfArgs += @('/NoRegistry=1','/NoShortcuts=1') }   # no uninstall entry or Start-menu items outside it
-  Start-Process -Wait -FilePath $exe -ArgumentList ($mfArgs + "/D=$MiniforgeDir")
+  # 2026-11-30: in this window, so its own error lines show here, and its exit code is read (it was only the folder)
+  $mfp = Start-Process -FilePath $exe -ArgumentList ($mfArgs + "/D=$MiniforgeDir") -NoNewWindow -PassThru
+  $null = $mfp.Handle; $mfp.WaitForExit()
   $Conda = Join-Path $MiniforgeDir 'Scripts\conda.exe'
-  if (-not (Test-Path $Conda)) { Die "Miniforge did not install to $MiniforgeDir" }
+  if ($mfp.ExitCode -ne 0 -or -not (Test-Path $Conda)) {
+    Die "Miniforge's installer ended with exit code $($mfp.ExitCode) and did not install to $MiniforgeDir (its own message, if it gave one, is above in this window). It refuses a folder with $CondaDirRefused. To go on, $(MiniforgeHow)." }
 } else { Ok "conda: $Conda" }
 $CondaBase = (& $Conda info --base).Trim()
 # envs are built with mamba (in every Miniforge): it installs the locked file:/// packages offline,
