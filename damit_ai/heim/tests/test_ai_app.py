@@ -412,7 +412,7 @@ class AppTest(unittest.TestCase):
         for fix in ("vor-ingest", "vor-tables", "vor-ocr", "vor-ocr-all", "heim-compact", "start-ollama",
                     "heim-refresh"):
             self.assertIn('"%s"' % fix, page)
-        self.assertIn('fetch("/api/ping?k="+KEY)', page)
+        self.assertIn('fetch("/api/ping",{headers:{"X-Key":KEY}})', page)
         self.assertIn("Local AI has stopped", page)
 
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""ai_ui.py 1.2.0 - one local page for both assistants (the `ai` command, and the Local AI app).
+"""ai_ui.py 1.2.1 - one local page for both assistants (the `ai` command, and the Local AI app).
 
     ai                 open the page in your browser (http://127.0.0.1:<port>/, this computer only)
     ai --port 8765     a fixed port
-    ai --no-browser    print the address instead of opening it
+    ai --no-browser    print where to open it instead of opening it
     ai --app           the Local AI icon: the page in its own window, one copy running (1.2.0)
 
 What it is: a page served by this script on 127.0.0.1 only, so nothing leaves the machine and
@@ -49,6 +49,13 @@ ai-ui-open.html) that hands the key to the window in the address's #fragment, wh
 over the network, and the page keeps it for that window only. Before the app trusts a running server
 with the key, the server must prove it holds the key (an HMAC of a fresh random number). No cookie.
 Stdlib only. Ctrl+C stops `ai`.
+
+1.2.1 (security audit 2026-11-24): `ai` itself did what the app had stopped doing: it opened the browser
+on http://127.0.0.1:<port>/?k=<key>, so the key sat on the browser's command line (on Linux any user can
+read /proc/<pid>/cmdline) and in its history. Now `ai` opens the same kind of private page (~/local-ai/
+ai-ui-open-<port>.html, 0600; --no-browser prints its file:// address), and the key travels only in
+the X-Key header: ?k= in an address is no longer accepted, PDFs and reports are fetched with the header
+(a PDF is shown from a blob: address), and every answer says Referrer-Policy: no-referrer.
 """
 import argparse
 import hashlib
@@ -70,7 +77,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
 RUN_SECONDS = 3600
@@ -819,8 +826,9 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").lower()
         return host in ("127.0.0.1:%d" % self.port, "localhost:%d" % self.port)
 
-    def _key_ok(self, query):
-        got = self.headers.get("X-Key") or (query.get("k") or [""])[0]
+    def _key_ok(self, query=None):
+        # 1.2.1: the X-Key header only. A key in the address (?k=) ends up in history, logs and Referer.
+        got = self.headers.get("X-Key") or ""
         ok = bool(got) and bool(self.key) and secrets.compare_digest(got, self.key)
         if ok:
             Handler.seen = time.monotonic()
@@ -833,6 +841,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Connection", "close")
         self.close_connection = True
         for k, v in headers:
@@ -850,6 +859,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Transfer-Encoding", "chunked")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Answered-By", who)
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Connection", "close")
         self.close_connection = True
         self.end_headers()
@@ -892,8 +902,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(403, "wrong host")
         if u.path == "/":
-            # the page holds no secret: it takes the key from its own address (#k=... from the app, ?k=...
-            # from the address `ai` prints), keeps it for this window, and sends it with every request
+            # the page holds no secret: it takes the key from its own address's #k=... (the private page that
+            # the app and `ai` open), keeps it for this window, and sends it only in the X-Key header
             return self._send(200, PAGE.replace("__VERSION__", VERSION), "text/html; charset=utf-8")
         if u.path == "/api/hello":
             # proof that this server holds the key, without the key being sent: HMAC(key, the caller's nonce)
@@ -1161,11 +1171,12 @@ def server_python():
     return sys.executable
 
 
-def open_page_file(st):
+def open_page_file(st, name="ai-ui-open.html"):
     """A small page only this user can read that sends the window on to the app with the key in the
     address's #fragment (which never leaves the browser). Its file:// address is what goes on the
     browser's command line, so the key never does."""
-    path = local_ai("ai-ui-open.html")
+    os.makedirs(local_ai(), exist_ok=True)
+    path = local_ai(name)
     url = "http://127.0.0.1:%d/#k=%s" % (int(st["port"]), urllib.parse.quote(str(st["key"]), safe=""))
     tmp = path + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -1268,10 +1279,13 @@ def serve(port=0, open_browser=True, app=False):
         threading.Thread(target=watchdog, args=(httpd,), daemon=True).start()
         print("Local AI %s on 127.0.0.1:%d (pid %d)" % (VERSION, Handler.port, os.getpid()), flush=True)
     else:
-        url = "http://127.0.0.1:%d/?k=%s" % (Handler.port, Handler.key)
-        print("Heim and Vor: %s\n(this computer only; Ctrl+C stops it)" % url, flush=True)
+        # 1.2.1: never the key on the browser's command line or in the printed address (security audit
+        # 2026-11-24): the same private page the app uses, one per `ai` (its port in the name)
+        page = open_page_file({"port": Handler.port, "key": Handler.key}, "ai-ui-open-%d.html" % Handler.port)
+        print("Heim and Vor on http://127.0.0.1:%d/ (this computer only; Ctrl+C stops it)\n"
+              "open it with: %s" % (Handler.port, page), flush=True)
         if open_browser:
-            threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+            threading.Timer(0.5, lambda: webbrowser.open(page)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -1283,12 +1297,18 @@ def serve(port=0, open_browser=True, app=False):
         httpd.server_close()
         if app:
             clear_state()
+        else:
+            try:
+                os.remove(local_ai("ai-ui-open-%d.html" % Handler.port))
+            except OSError:
+                pass
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ai", description="One local page for Heim and Vor (127.0.0.1 only).")
     ap.add_argument("--port", type=int, default=0, help="port (default: any free one)")
-    ap.add_argument("--no-browser", action="store_true", help="print the address instead of opening it")
+    ap.add_argument("--no-browser", action="store_true",
+                    help="print where to open it (a private file:// page) instead of opening it")
     ap.add_argument("--app", action="store_true",
                     help="what the Local AI icon runs: open a window on the running app, starting it if needed")
     ap.add_argument("--serve-app", action="store_true", help=argparse.SUPPRESS)
@@ -1394,9 +1414,9 @@ th{color:var(--muted);font-weight:600}td.n{text-align:right;white-space:nowrap}
 </section>
 </main>
 <script>
-// The key comes in this window's address (#k=... from the Local AI icon, ?k=... from the address `ai`
-// printed), is kept for this window only, and is taken out of the address bar.
-const KEY=(()=>{const m=location.hash.match(/[#&]k=([^&]+)/)||location.search.match(/[?&]k=([^&]+)/);let k="";
+// The key comes in this window's address (#k=... from the private page that the Local AI icon or `ai`
+// opens), is kept for this window only, is taken out of the address bar, and goes only in X-Key.
+const KEY=(()=>{const m=location.hash.match(/[#&]k=([^&]+)/);let k="";
   if(m){k=decodeURIComponent(m[1]);try{sessionStorage.setItem("ai_k",k)}catch(e){}history.replaceState(null,"","/")}
   else{try{k=sessionStorage.getItem("ai_k")||""}catch(e){}}return k})();
 function offline(why){$("offline").innerHTML='<div class="alert PROBLEM"><span><b class="bad">'+esc(why)+'</b></span></div>'}
@@ -1408,12 +1428,18 @@ function show(t){document.querySelectorAll("nav button,section").forEach(x=>x.cl
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.t));
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 async function api(url,body){const o={headers:{"X-Key":KEY}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}
-  let r;try{r=await fetch(url+(body===undefined?(url.includes("?")?"&":"?")+"k="+KEY:""),o)}catch(e){offline(STOPPED);return {error:STOPPED,offline:true}}
+  let r;try{r=await fetch(url,o)}catch(e){offline(STOPPED);return {error:STOPPED,offline:true}}
   if(r.status===403){offline(STOPPED);return {error:STOPPED,offline:true}}
   let d={};try{d=await r.json()}catch(e){}if(!r.ok&&!d.error)d.error="HTTP "+r.status;return d}
+// A PDF is fetched with the key in its header and shown from a blob: address (no key in any link).
+async function openPdf(path,page){const w=window.open("","_blank");let r;
+  try{r=await fetch("/pdf?path="+encodeURIComponent(path),{headers:{"X-Key":KEY}})}catch(e){if(w)w.close();offline(STOPPED);return}
+  if(!r.ok){if(w)w.close();alert(await r.text());return}
+  const u=URL.createObjectURL(await r.blob())+(page?"#page="+page:"");if(w)w.location=u;else location.href=u}
+document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest("a[data-pdf]");if(!a)return;e.preventDefault();openPdf(a.dataset.pdf,a.dataset.page)});
 function linkify(t){
   let h=esc(t);
-  h=h.replace(/file:\/\/([^\s)#"]+\.pdf)(#page=(\d+))?/gi,(m,p,_,n)=>'<a target="_blank" href="/pdf?k='+KEY+'&path='+encodeURIComponent(decodeURIComponent(p))+(n?'#page='+n:'')+'">'+esc(decodeURIComponent(p).split('/').pop())+(n?' p.'+n:'')+'</a>');
+  h=h.replace(/file:\/\/([^\s)#"]+\.pdf)(#page=(\d+))?/gi,(m,p,_,n)=>'<a href="#" data-pdf="'+esc(decodeURIComponent(p))+'" data-page="'+(n||'')+'">'+esc(decodeURIComponent(p).split('/').pop())+(n?' p.'+n:'')+'</a>');
   h=h.replace(/\[report\] (\S+\.md)/g,(m,p)=>'<a href="#" data-report="'+esc(p)+'">open the full report</a>');
   h=h.replace(/\b(PROBLEM)\b/g,'<span class="bad">$1</span>').replace(/\b(WATCH)\b/g,'<span class="watch">$1</span>').replace(/^(\s*)(ok|OK)\b/gm,'$1<span class="ok">$2</span>');
   return h}
@@ -1439,7 +1465,7 @@ async function stream(url,body,out,who,fix){
   if(who)who.textContent=r.headers.get("X-Answered-By")?("Answered by "+r.headers.get("X-Answered-By")):"";
   const rd=r.body.getReader(),dec=new TextDecoder();
   for(;;){const {value,done}=await rd.read();if(done)break;text+=dec.decode(value,{stream:true});out.innerHTML=fix?fixify(linkify(text)):linkify(text);out.scrollTop=out.scrollHeight}
-  out.querySelectorAll("a[data-report]").forEach(a=>a.onclick=async e=>{e.preventDefault();const t=await (await fetch("/api/report?k="+KEY+"&path="+encodeURIComponent(a.dataset.report))).text();
+  out.querySelectorAll("a[data-report]").forEach(a=>a.onclick=async e=>{e.preventDefault();const t=await (await fetch("/api/report?path="+encodeURIComponent(a.dataset.report),{headers:{"X-Key":KEY}})).text();
     out.innerHTML=linkify(t.replace(/\]\((file:[^)]+)\)/g," $1"))});
 }
 // ---- jobs: long commands that carry on when the window closes
@@ -1478,7 +1504,7 @@ async function loadLibrary(){const d=await api("/api/library");if(d.offline)retu
   $("groups").innerHTML=(d.groups||[]).map(g=>'<tr><td><input type="checkbox" value="'+esc(g.id)+'"></td><td><b>'+esc(g.id)+'</b></td><td>'+esc(g.about)+(g.manual?' <span class="muted">('+g.manual+' to get by hand: see READING-LIST)</span>':'')+'</td><td class="n">'+g.have+' of '+g.total+'</td></tr>').join("")||'<tr><td colspan="4" class="muted">The download catalog is not installed here yet: install the latest update.</td></tr>';
   DOCS=d.docs||[];drawDocs()}
 function drawDocs(){const f=$("docfilter").value.toLowerCase(),rows=DOCS.filter(d=>!f||(d.title+" "+d.number+" "+d.year+" "+d.org+" "+d.authors).toLowerCase().includes(f));
-  $("docs").innerHTML=rows.slice(0,400).map(d=>'<tr><td>'+(d.pdf?'<a target="_blank" href="/pdf?k='+KEY+'&path='+encodeURIComponent(d.path)+'">'+esc(d.title)+'</a>':esc(d.title))+(d.org?' <span class="muted">· '+esc(d.org)+'</span>':'')+'</td><td>'+esc(d.number)+'</td><td>'+esc(d.year)+'</td><td class="n">'+d.pages+'</td></tr>').join("");
+  $("docs").innerHTML=rows.slice(0,400).map(d=>'<tr><td>'+(d.pdf?'<a href="#" data-pdf="'+esc(d.path)+'">'+esc(d.title)+'</a>':esc(d.title))+(d.org?' <span class="muted">· '+esc(d.org)+'</span>':'')+'</td><td>'+esc(d.number)+'</td><td>'+esc(d.year)+'</td><td class="n">'+d.pages+'</td></tr>').join("");
   $("docmore").textContent=rows.length>400?("Showing 400 of "+rows.length+": filter to find the rest."):(rows.length+" document(s)")}
 $("docfilter").oninput=drawDocs;
 $("fetchgo").onclick=()=>{const g=[...document.querySelectorAll("#groups input:checked")].map(x=>x.value);if(!g.length){alert("Tick at least one group.");return}startJob({action:"fetch",groups:g})};
@@ -1499,7 +1525,7 @@ function md(t){const out=[];let tab=null;
       if(!tab){tab=[];out.push(tab)}tab.push(cells);continue}
     tab=null;if(/^#+\s/.test(line))out.push("<h3>"+esc(line.replace(/^#+\s/,""))+"</h3>");else if(line.trim())out.push("<p>"+esc(line)+"</p>")}
   return out.map(x=>Array.isArray(x)?"<table>"+x.map((r,i)=>"<tr>"+r.map(c=>i?"<td>"+esc(c)+"</td>":"<th>"+esc(c)+"</th>").join("")+"</tr>").join("")+"</table>":x).join("")}
-async function loadScores(){let t="";try{const r=await fetch("/api/scores?k="+KEY);if(r.status===403){offline(STOPPED);return}t=await r.text()}catch(e){offline(STOPPED);return}$("scores").innerHTML=t.trim()?md(t):"No scores yet: press Test Vor or Test both.";$("scores").classList.toggle("muted",!t.trim())}
+async function loadScores(){let t="";try{const r=await fetch("/api/scores",{headers:{"X-Key":KEY}});if(r.status===403){offline(STOPPED);return}t=await r.text()}catch(e){offline(STOPPED);return}$("scores").innerHTML=t.trim()?md(t):"No scores yet: press Test Vor or Test both.";$("scores").classList.toggle("muted",!t.trim())}
 // ---- health and update
 $("docgo").onclick=()=>stream("/api/run",{action:"doctor"},$("docout"),null,true);
 $("ollamago").onclick=startOllama;
@@ -1514,7 +1540,7 @@ $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)
 document.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{
   const a=b.dataset.a,dam=$("dam").value,svg=$("chart");svg.style.display="none";
   stream("/api/run",{action:a,dam:dam,place:$("place").value},$("runsout"));
-  if(a==="hydrograph"&&dam){const d=await (await fetch("/api/hydrograph?k="+KEY+"&dam="+encodeURIComponent(dam))).json();if(Array.isArray(d)&&d.length)draw(svg,d)}});
+  if(a==="hydrograph"&&dam){const d=await (await fetch("/api/hydrograph?dam="+encodeURIComponent(dam),{headers:{"X-Key":KEY}})).json();if(Array.isArray(d)&&d.length)draw(svg,d)}});
 function draw(svg,series){
   const W=900,H=280,L=60,B=30,all=series.flatMap(s=>s.points),tx=Math.max(...all.map(p=>p[0]))||1,qx=Math.max(...all.map(p=>p[1]))||1;
   const X=t=>L+(W-L-10)*t/tx,Y=q=>H-B-(H-B-10)*q/qx,cols=["var(--accent)","var(--watch)","var(--ok)","var(--bad)","var(--muted)","var(--ink)"];
@@ -1525,9 +1551,9 @@ function draw(svg,series){
   svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.innerHTML=g;svg.style.display="block"}
 $("addgo").onclick=()=>stream("/api/run",{action:"add",path:$("path").value,to:$("to").value},$("addout"));
 // ---- start: the banner, a job already running (from before this window opened), and a heartbeat
-if(!KEY)offline("Open Local AI from its icon, or the address that ai printed in the terminal (it carries the key).");
+if(!KEY)offline("Open Local AI from its icon, or the file:// page that ai printed in the terminal (it carries the key).");
 else{refreshStatus();api("/api/jobs").then(d=>{if(d.job&&d.job.status==="running")watch(d.job.id)})}
-setInterval(()=>{if(KEY)fetch("/api/ping?k="+KEY).then(r=>{if(r.ok)online();else offline(STOPPED)}).catch(()=>offline(STOPPED))},30000);
+setInterval(()=>{if(KEY)fetch("/api/ping",{headers:{"X-Key":KEY}}).then(r=>{if(r.ok)online();else offline(STOPPED)}).catch(()=>offline(STOPPED))},30000);
 </script></body></html>
 """
 
