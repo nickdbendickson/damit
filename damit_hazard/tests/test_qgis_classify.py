@@ -712,3 +712,85 @@ def test_an_e911_point_at_a_structure_tags_it_instead_of_adding_a_second_house()
     assert ap.featureCount() == 1                        # only the point with no structure nearby
     assert res["CLASS"] == res0["CLASS"]
     assert tagged
+
+
+def test_receptors_needing_review_offset_no_footprint_and_occupancy():
+    """0.7.0: a 911 point off its footprint whose footprint is wet (DWR-8278), a wet 911 point with no footprint
+    (Absaraka 8th St N) and a wet mobile home with no occupancy are listed for review; the class is unchanged unless
+    the footprint scoring moves it; an engineer's ruling (occupancy vacant) takes a structure off the list and off the
+    habitable count."""
+    _app()
+    d = tempfile.mkdtemp(prefix="damit_review_")
+    dep, vel = _rasters(d)
+    from qgis.core import QgsFeature, QgsGeometry, QgsPointXY, QgsVectorLayer
+    uri = ("Point?crs=EPSG:32614&field=Site_NGUID:string&field=SOURCE:string&field=Placement:string"
+           "&field=Add_Number:integer&field=St_Name:string&field=St_PosTyp:string&field=ADDRESS:string")
+    addr = QgsVectorLayer(uri, "NDGISHUB_address_points", "memory")
+    feats = []
+    for i, (x, y) in enumerate(((500015.0, 5200070.0),        # dry, 10 m north of a wet footprint over house 1
+                                (500090.0, 5200030.0))):      # wet road strip, no footprint within 30 m
+        f = QgsFeature(addr.fields())
+        f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(x, y)))
+        f.setAttributes(["{%08d-0000-0000-0000-000000000000}" % i, "CASS COUNTY 911", "Structure", 500 + i, "8TH",
+                         "ST", "{} 8TH ST N".format(500 + i)])
+        feats.append(f)
+    assert addr.dataProvider().addFeatures(feats)
+    usa = QgsVectorLayer("Polygon?crs=EPSG:32614&field=OCC_CLS:string&field=PRIM_OCC:string&field=BUILD_ID:string",
+                         "usa", "memory")
+    f = QgsFeature(usa.fields())
+    f.setGeometry(QgsGeometry.fromWkt("POLYGON((500010 5200050,500020 5200050,500020 5200060,500010 5200060,"
+                                      "500010 5200050))"))
+    f.setAttributes(["Residential", "Single Family Dwelling", "u1"])
+    assert usa.dataProvider().addFeatures([f])
+    from damit_hazard.engine import catalog as C
+    pids = [None] + list(C.load()["presets"])
+    base = {"PRESET": pids.index("ND"), "RUN_SCENARIO": 3, "MODEL_DIM": 0, "DEPTH": dep, "VELOCITY": vel,
+            "METRES": True, "ADDRESS_POINTS": addr, "DAM_NAME": "smoke"}
+    out0 = os.path.join(d, "no_usa")
+    res0 = _alg_run(dict(base, OUTPUT=out0))
+    rep0 = _json(os.path.join(out0, "damit_hazard_report.json"))
+    assert not [e for e in rep0.get("needs_review") or [] if any(
+        x["code"].startswith("footprint") for x in e["reasons"])]      # no footprints, no offset check
+    out = os.path.join(d, "usa")
+    res = _alg_run(dict(base, OUTPUT=out, USA_STRUCTURES=usa, USA_TOLERANCE_M=3.0))
+    rep = _json(os.path.join(out, "damit_hazard_report.json"))
+    nr = {e["key"]: e for e in rep["needs_review"]}
+    codes = {k: [x["code"] for x in e["reasons"]] for k, e in nr.items()}
+    off = [k for k, c in codes.items() if "footprint_offset" in c]
+    nofp = [k for k, c in codes.items() if "address_no_footprint" in c]
+    assert len(off) == 1 and len(nofp) == 1 and off != nofp, codes
+    e = nr[off[0]]
+    assert (e["depth_ft"] or 0.0) == 0.0 and e["footprint_depth_ft"] > 6.0 and 9.0 < e["footprint_offset_m"] < 11.0, e
+    # scoring the point on its footprint makes it a wet 911 home in the high zone: the class moves, and it says so
+    assert rep["footprint_class"] and rep["footprint_class"] != res["CLASS"], (rep["footprint_class"], res["CLASS"])
+    assert "footprint_offset_class" in codes[off[0]]
+    assert res["CLASS"] == res0["CLASS"]                                # advisory: the class itself is unchanged
+    assert any(fl["code"] == "receptors_need_review" for fl in rep["flags"])
+    with open(os.path.join(out, "damit_hazard_report.md"), encoding="utf-8") as fh:
+        md = fh.read()
+    assert "Receptors needing review" in md and off[0] in md and nofp[0] in md
+    lyr = QgsVectorLayer(res["GPKG"] + "|layername=address_points", "a", "ogr")
+    flagged = {g["struct_key"]: g["needs_review"] for g in lyr.getFeatures()}
+    assert sorted(v for v in flagged.values() if v) == sorted([",".join(codes[off[0]]), ",".join(codes[nofp[0]])]), \
+        flagged
+    # the engineer rules the off-footprint point vacant: off the list, and the class stays where it was
+    folder = os.path.join(d, "dam")
+    os.makedirs(folder)
+    from damit_hazard.algorithms.reviewhabitable import OCCUPANCY_CHOICES
+    rv = _alg_run_id("damit:reviewhabitable", {"FOLDER": folder, "KEYS": off[0], "DECISION": 0,
+                                               "OCCUPANCY": OCCUPANCY_CHOICES.index("vacant"), "VINTAGE": "1978",
+                                               "REVIEWER": "A. Engineer", "NOTE": "lot cleared in 2024 imagery"})
+    rj = _json(rv["REVIEW_FILE"])
+    ent = rj["reviews"][off[0]]
+    assert ent["occupancy"] == "vacant" and ent["vintage"] == "1978" and ent["reviewed_habitable"] is False, ent
+    out2 = os.path.join(d, "ruled")
+    _alg_run(dict(base, OUTPUT=out2, USA_STRUCTURES=usa, USA_TOLERANCE_M=3.0, HABITABLE_REVIEW=rv["REVIEW_FILE"]))
+    rep2 = _json(os.path.join(out2, "damit_hazard_report.json"))
+    assert off[0] not in {e["key"] for e in rep2["needs_review"]}
+    assert nofp[0] in {e["key"] for e in rep2["needs_review"]}
+    assert rep2["footprint_class"] in (None, res["CLASS"])             # nothing left that moves the class
+
+
+def _json(path):
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)

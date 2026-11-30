@@ -13,6 +13,7 @@ import os
 MAX_IDS = 12
 DV_SECTION = "Depth-velocity chart (habitable structures)"
 HAB_SECTION = "Habitability (ND 911 points and engineer review)"
+REVIEW_SECTION = "Receptors needing review"
 
 
 def _ids(ids):
@@ -144,6 +145,19 @@ def _habitability_lines(h):
     return lines
 
 
+def _review_table(result):
+    """The receptors an engineer should look at (review_needed.collect), as a table. Advisory: the class above does
+    not change; footprint_class says what scoring the offset structures on their footprints would give."""
+    def ft(v):
+        return "-" if v is None else "{:.1f}".format(v)
+    rows = []
+    for e in result["needs_review"]:
+        rows.append([e["key"], e.get("type") or ("911 address" if e.get("is_911") else "-"), ft(e.get("depth_ft")),
+                     ft(e.get("footprint_depth_ft")), ft(e.get("footprint_offset_m")),
+                     "; ".join(x["message"] for x in e["reasons"])])
+    return ("table", ["Structure", "Type", "Depth ft", "Footprint depth ft", "Offset m", "Why"], rows)
+
+
 def sections(result, cat):
     """[(title, [lines] | ("table", header, rows))] - one structure for every format."""
     cfg = result["config"]
@@ -173,6 +187,8 @@ def sections(result, cat):
         out.append((DV_SECTION, _dv_lines(result["dv_charts"])))
     if result.get("habitability"):
         out.append((HAB_SECTION, _habitability_lines(result["habitability"])))
+    if result.get("needs_review"):
+        out.append((REVIEW_SECTION, _review_table(result)))
     out.append(("Advisory results", ("table", ["Method", "Class", "Scenario", "Receptors", "Why"],
         [[h["method"], lab.get(h["class"]), h.get("scenario") or "-", _ids(h["receptors"]),
           h["reason"]] for h in result["advisory"]])))
@@ -256,7 +272,8 @@ def sections(result, cat):
 
 
 _FREE_TEXT_COLUMNS = ("Why", "Message", "Condition")
-_KEEP_SECTIONS = ("Labels", "Inputs (R10: re-run when these change)", "Citations", DV_SECTION, HAB_SECTION)
+_KEEP_SECTIONS = ("Labels", "Inputs (R10: re-run when these change)", "Citations", DV_SECTION, HAB_SECTION,
+                  REVIEW_SECTION)
 
 
 def _display_units(out):
