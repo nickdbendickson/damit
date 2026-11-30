@@ -284,8 +284,8 @@ class RunDam(_Base):
         P(_adv(QgsProcessingParameterFile("RESERVOIR_CURVE", "Stage-storage table (CSV: elevation_ft, "
                                           "storage_acft; wins over the NID storage)", behavior=FILE_FILE,
                                           fileFilter="CSV (*.csv)", optional=True)))
-        P(_adv(QgsProcessingParameterFile("RESERVOIR_GLOBATHY", "GLOBathy h-A-V curve for the lake (CSV; used when "
-                                          "the NID storage is missing or implausible)", behavior=FILE_FILE,
+        P(_adv(QgsProcessingParameterFile("RESERVOIR_GLOBATHY", "GLOBathy h-A-V curve for the lake (CSV; a cross-check, "
+                                          "used only with no NID surface area or height)", behavior=FILE_FILE,
                                           fileFilter="CSV (*.csv)", optional=True)))
         P(_adv(QgsProcessingParameterString("RESERVOIR_WATER", "Water masks for the shoreline when the DEM shows no "
                                             "flat water, in order, ';;'-separated (NHD waterbodies, then Global "
