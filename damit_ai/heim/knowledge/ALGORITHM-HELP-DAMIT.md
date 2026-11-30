@@ -440,6 +440,8 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `SGC_START` | Sub-grid channels: water in the channels at the start | enum | 0 | optional; advanced; options: 0=Auto (full on hydro-flattened water, else empty); 1=Empty; 2=Full |
 | `SGC_CURVE` | Sub-grid channels: bankfull width/depth curve | enum | 0 | optional; advanced; options: 0=Bieger 2015, conterminous US (national); 1=North Dakota, 79 USGS gauges |
 | `POTHOLE_START_FILL` | Potholes: share of each closed depression already full at the start (0 = dry, 1 = full) | number | 0 | advanced |
+| `WRITE_PEAK_DV` | Write peak depth x velocity raster (Boann engines) | boolean | False | advanced |
+| `BREACH_IN_TERRAIN` | Breach inside the terrain (dam and reservoir in the model) | boolean | False | advanced |
 | `STOP_RULE` | Class-stop rule: accept a shallow edge with no receptor beyond | boolean | False | advanced |
 | `STOP_THRESHOLD_FT` | Class-stop rule: threshold for the depth or the rise (ft; starting value 2 = ND Dam Hazard's default, a screening value you choose) | number | 2 | advanced |
 | `STOP_CONFIRM` | Class-stop rule: stations that confirm the first station below the threshold (starting value 3 = ND Dam Hazard's default) | number | 3 | advanced |
@@ -590,6 +592,8 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `SGC_START` | Sub-grid channels: water in the channels at the start | enum | 0 | optional; advanced; options: 0=Auto (full on hydro-flattened water, else empty); 1=Empty; 2=Full |
 | `SGC_CURVE` | Sub-grid channels: bankfull width/depth curve | enum | 0 | optional; advanced; options: 0=Bieger 2015, conterminous US (national); 1=North Dakota, 79 USGS gauges |
 | `POTHOLE_START_FILL` | Potholes: share of each closed depression already full at the start (0 = dry, 1 = full) | number | 0 | advanced |
+| `WRITE_PEAK_DV` | Write peak depth x velocity raster (Boann engines) | boolean | False | advanced |
+| `BREACH_IN_TERRAIN` | Breach inside the terrain (dam and reservoir in the model) | boolean | False | advanced |
 | `STOP_RULE` | Class-stop rule: accept a shallow edge with no receptor beyond | boolean | False | advanced |
 | `STOP_THRESHOLD_FT` | Class-stop rule: threshold for the depth or the rise (ft; starting value 2 = ND Dam Hazard's default, a screening value you choose) | number | 2 | advanced |
 | `STOP_CONFIRM` | Class-stop rule: stations that confirm the first station below the threshold (starting value 3 = ND Dam Hazard's default) | number | 3 | advanced |
@@ -799,6 +803,8 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `SGC_START` | Sub-grid channels: water in the channels at the start | enum | 0 | optional; advanced; options: 0=Auto (full on hydro-flattened water, else empty); 1=Empty; 2=Full |
 | `SGC_CURVE` | Sub-grid channels: bankfull width/depth curve | enum | 0 | optional; advanced; options: 0=Bieger 2015, conterminous US (national); 1=North Dakota, 79 USGS gauges |
 | `POTHOLE_START_FILL` | Potholes: share of each closed depression already full at the start (0 = dry, 1 = full) | number | 0 | advanced |
+| `WRITE_PEAK_DV` | Write peak depth x velocity raster (Boann engines) | boolean | False | advanced |
+| `BREACH_IN_TERRAIN` | Breach inside the terrain (dam and reservoir in the model) | boolean | False | advanced |
 | `STOP_RULE` | Class-stop rule: accept a shallow edge with no receptor beyond | boolean | False | advanced |
 | `STOP_THRESHOLD_FT` | Class-stop rule: threshold for the depth or the rise (ft; starting value 2 = ND Dam Hazard's default, a screening value you choose) | number | 2 | advanced |
 | `STOP_CONFIRM` | Class-stop rule: stations that confirm the first station below the threshold (starting value 3 = ND Dam Hazard's default) | number | 3 | advanced |
@@ -1132,6 +1138,8 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `SGC_START` | Sub-grid channels: water in the channels at the start | enum | 0 | optional; advanced; options: 0=Auto (full on hydro-flattened water, else empty); 1=Empty; 2=Full |
 | `SGC_CURVE` | Sub-grid channels: bankfull width/depth curve | enum | 0 | optional; advanced; options: 0=Bieger 2015, conterminous US (national); 1=North Dakota, 79 USGS gauges |
 | `POTHOLE_START_FILL` | Potholes: share of each closed depression already full at the start (0 = dry, 1 = full) | number | 0 | advanced |
+| `WRITE_PEAK_DV` | Write peak depth x velocity raster (Boann engines) | boolean | False | advanced |
+| `BREACH_IN_TERRAIN` | Breach inside the terrain (dam and reservoir in the model) | boolean | False | advanced |
 | `STOP_RULE` | Class-stop rule: accept a shallow edge with no receptor beyond | boolean | False | advanced |
 | `STOP_THRESHOLD_FT` | Class-stop rule: threshold for the depth or the rise (ft; starting value 2 = ND Dam Hazard's default, a screening value you choose) | number | 2 | advanced |
 | `STOP_CONFIRM` | Class-stop rule: stations that confirm the first station below the threshold (starting value 3 = ND Dam Hazard's default) | number | 3 | advanced |
