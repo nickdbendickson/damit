@@ -230,6 +230,19 @@ Outside North Dakota (no `NDGISHUB_address_points` layer in the pack) and with `
 
 The NAD **County Participation Status** layer is read for the dam's county and written to the report (`address_points` in the JSON). Where the NAD has no data for the county, an empty answer is flagged `address_points_no_coverage`: missing data, not "no homes". NAD points count like ND E911 points; `Addr_Type` fills `type` when it says Residential / Commercial / Industrial / Educational / Government, and unit / suite addresses on one spot are one structure (`address_units`). Which states the NAD covers and each state's own layer: [docs/ADDRESS_POINTS_BY_STATE.md](../docs/ADDRESS_POINTS_BY_STATE.md).
 
+### Receptors needing review (0.7.0)
+
+When USA Structures footprints are given (`USA_STRUCTURES`; DamIT Desk fetches them for the depth raster's area), `damit:classify` lists the structures whose answer rests on something an engineer should look at (`engine/review_needed.py`):
+
+| Code | When |
+|---|---|
+| `footprint_offset` | The structure point is not on a building footprint, a footprint lies within 30 m, and the depth sampled on that footprint differs from the point's (wet on one and dry on the other, or by 1 ft or more). DWR-8278: a 14.7 m offset between the point and the building flipped the dam from Low to High. |
+| `footprint_offset_class` | The same, and scoring those structures on their footprints instead changes the class (`footprint_class` in the report). |
+| `address_no_footprint` | A wet official address point (911 / NAD) with no building footprint within the USA Structures tolerance: a vacated lot, a pad or a mailbox (Absaraka, 519 and 535 8th St N). |
+| `occupancy_unrecorded` | A wet mobile home / campground with no occupancy recorded: a vacated pad or a seasonal site may not count. |
+
+The list is the report section *Receptors needing review* (JSON `needs_review`, `needs_review_summary`, `footprint_class`), the warning flag `receptors_need_review`, and the receptors GeoPackage fields `needs_review`, `footprint_offset_m`, `footprint_depth_ft`, `occupancy` and `vintage`. It is advisory: the class does not change. The engineer rules with `damit:reviewhabitable`: habitable yes / no, and now also **occupancy** (overnight, regular, daytime, regular_daytime, occasional, unoccupied, vacant) and **vintage** (year built or era). An occupancy alone decides the ruling (occasional / unoccupied / vacant: not habitable, under the legacy rule too); a ruled structure leaves the list on the next run.
+
 ### Habitability: 911 address points, NSI, USA Structures and the engineer's review (0.4.0)
 
 * **The engineer's review.** `damit:reviewhabitable` (Processing Toolbox, *DamIT Hazard*) saves `reviewed_habitable`

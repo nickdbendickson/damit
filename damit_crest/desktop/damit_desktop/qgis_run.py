@@ -1787,6 +1787,36 @@ def unruled_top(res: dict, labels: dict | None = None) -> dict | None:
             "why": why[:3]}
 
 
+#: Most "receptors needing review" rows the desk carries (the report and the GeoPackage hold them all).
+MAX_REVIEW_ROWS = 50
+
+
+def review_needed(res: dict) -> dict:
+    """DamIT Hazard 0.7.0 "receptors needing review": a structure point off its building footprint where the depth
+    differs, a wet address point with no footprint, a wet mobile home / campground with no occupancy. needsReview
+    (wettest first, at most MAX_REVIEW_ROWS), needsReviewTotal, needsReviewSummary {code: n} and footprintClass (the
+    class with the offset structures scored on their footprints, when that differs). Empty for an older Hazard."""
+    rows = res.get("needs_review") if isinstance(res.get("needs_review"), list) else []
+    out = []
+    for e in rows[:MAX_REVIEW_ROWS]:
+        if not isinstance(e, dict):
+            continue
+        reasons = [x for x in e.get("reasons") or [] if isinstance(x, dict)]
+
+        def num(v):
+            return round(float(v), 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        out.append({"key": str(e.get("key") or e.get("id") or "")[:120], "type": str(e.get("type") or "")[:40] or None,
+                    "is911": bool(e.get("is_911")), "depthFt": num(e.get("depth_ft")),
+                    "footprintDepthFt": num(e.get("footprint_depth_ft")), "offsetM": num(e.get("footprint_offset_m")),
+                    "codes": [str(x.get("code") or "") for x in reasons][:6],
+                    "why": "; ".join(str(x.get("message") or "") for x in reasons)[:400]})
+    summ = res.get("needs_review_summary") if isinstance(res.get("needs_review_summary"), dict) else {}
+    fc = res.get("footprint_class")
+    return {"needsReview": out, "needsReviewTotal": len(rows),
+            "needsReviewSummary": {str(k): int(v) for k, v in summ.items() if isinstance(v, int)},
+            "footprintClass": str(fc) if fc else None}
+
+
 def read_hazard_report(out_dir: Path) -> dict | None:
     """The parts of damit:classify's damit_hazard_report.json the desk shows: which preset/mode it ran, the
     generic label, the hits that set the class and how many warnings it flagged. None when there is no report."""
@@ -1833,6 +1863,7 @@ def read_hazard_report(out_dir: Path) -> dict | None:
         "ranPreset": cfg.get("preset"),
         "ranPresetLabel": cfg.get("preset_label"),
         "genericLabel": res.get("generic_label"),
+        **review_needed(res),
         "driving": driving,
         "warnings": len(flags),
     }
@@ -1862,6 +1893,14 @@ def real_receptor_layers(dam: dict, analysis: dict, depth: str, log, cancel: thr
     for key in real_receptors.CORE_LAYERS:
         if key in found.get("sources", {}):
             log(f"{key.title()}: {len(found['layers'].get(key) or [])} from {found['sources'][key]}.")
+    usa = (found.get("advisory") or {}).get("USA_STRUCTURES")
+    if usa:
+        n = f"{len(usa)} footprint(s)" if isinstance(usa, list) else "the state's footprints"
+        log(f"USA Structures: {n} from {found['sources'].get('USA_STRUCTURES')}, to check the structure points against "
+            "(receptors needing review; the class does not depend on it).")
+    elif (found.get("advisoryMissing") or {}).get("USA_STRUCTURES"):
+        log(f"USA Structures footprints not used ({found['advisoryMissing']['USA_STRUCTURES']}): structure points are not "
+            "checked against buildings. The class is not affected.")
     return found
 
 
@@ -1983,6 +2022,8 @@ def run_classify(
         **{param: _raster(dam.get(key)) for param, key in EXTRA_RASTERS},
         **({"VELOCITY": _raster(str(folder / "Velocity (Max).tif"))} if from_folder and not _raster(dam.get("velocityRaster")) else {}),
         **{key: written["layers"].get(key) for key in RECEPTOR_LAYERS},
+        # DamIT Hazard 0.7.0: building footprints to check the structure points against (receptors needing review)
+        "USA_STRUCTURES": written.get("usa_structures"),
         "DOMAIN": written["domain"],
         "DAM_JSON": str(record),
         "DAM_NAME": dam.get("name") or None,
@@ -2038,6 +2079,12 @@ def run_classify(
         if missing:
             log(f"INCOMPLETE: {results['CLASS']} is at least the class; {', '.join(k.lower() for k in missing)} "
                 "were NOT CHECKED, and any of them can raise it.")
+        if report.get("needsReviewTotal"):
+            summ = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in (report.get("needsReviewSummary") or {}).items())
+            log(f"Receptors needing review: {report['needsReviewTotal']} ({summ}). "
+                + (f"Scored on their building footprints, the class would be {report['footprintClass']}. "
+                   if report.get("footprintClass") else "")
+                + "Rule on them with damit:reviewhabitable (habitable, occupancy, vintage); the next run reads it.")
         if results.get("GPKG"):
             log(f"Receptors by class: {results['GPKG']}")
     log("Classification finished." if code == 0 else "The classification failed.")

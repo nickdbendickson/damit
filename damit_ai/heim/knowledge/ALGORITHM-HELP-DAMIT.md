@@ -1237,7 +1237,7 @@ Outputs: `OUTPUT`, `CLASS`, `ORDINAL`, `REPORT`, `GPKG`
 
 Group: 
 
-Saves an engineer's habitability decision for structures that are not ND 911 address points. Only ND 911 address points are habitable by themselves; every other structure stays 'unverified' (counted, not plotted on the depth-velocity chart) until it is reviewed here. The decision goes into habitable_review.json in the dam folder; damit:classify, the chart and the Screener only read it. Give the structure keys (the struct_key column of damit_hazard_dv_habitable_unverified.csv, typed or as the CSV), the decision and who decided. 'Remove' deletes the review. Every change is kept in the file's history. NSI occtype and USA Structures only SUGGEST: they never decide.
+Saves an engineer's habitability decision for structures that are not ND 911 address points. Only ND 911 address points are habitable by themselves; every other structure stays 'unverified' (counted, not plotted on the depth-velocity chart) until it is reviewed here. The decision goes into habitable_review.json in the dam folder; damit:classify, the chart and the Screener only read it. Give the structure keys (the struct_key column of damit_hazard_dv_habitable_unverified.csv, typed or as the CSV), the decision and who decided. 'Remove' deletes the review. Every change is kept in the file's history. NSI occtype and USA Structures only SUGGEST: they never decide. 0.7.0: an occupancy (vacant / unoccupied / occasional) and a vintage can be saved with the decision; a vacant ruling makes the structure not habitable under either rule (e.g. a vacated mobile-home pad).
 
 | Parameter | Label | Type | Default | Notes |
 |---|---|---|---|---|
@@ -1247,6 +1247,8 @@ Saves an engineer's habitability decision for structures that are not ND 911 add
 | `DECISION` | Decision | enum | 0 | options: 0=Habitable (an engineer reviewed: people live or work there); 1=Not habitable (reviewed); 2=Remove the review (back to unverified) |
 | `REVIEWER` | Reviewed by (name of the engineer) | string | - | - |
 | `NOTE` | Note (why; e.g. site visit, aerial photo) | string | - | optional |
+| `OCCUPANCY` | Occupancy (vacant / unoccupied / occasional = not habitable, e.g. a vacated mobile-home pad) | enum | 0 | options: 0=(not recorded); 1=overnight; 2=regular; 3=daytime; 4=regular_daytime; 5=occasional; 6=unoccupied; 7=vacant |
+| `VINTAGE` | Vintage / evidence date (e.g. 'pad vacated 2024, NAIP 2025') | string | - | optional |
 
 Outputs: `REVIEW_FILE`
 

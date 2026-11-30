@@ -18,7 +18,7 @@ import { damLocation } from "./engine.ts";
 import { classifyAlgorithm, ND_ALGORITHMS } from "./handoff.ts";
 import { damChoice, handoffChoice, resolveChoice } from "./jurisdiction.ts";
 import { halfAt } from "./results.ts";
-import type { Analysis, ClassificationChoice, DamRecord, GeoJSONFeature, HazardResult, ReceptorSeed } from "./types.ts";
+import type { Analysis, ClassificationChoice, DamRecord, GeoJSONFeature, HazardResult, ReceptorSeed, ReviewNeeded } from "./types.ts";
 
 export const CLASSIFY_LAYERS = ["STRUCTURES", "ROADS", "RAIL", "FACILITIES", "LIFELINES", "ENVIRONMENT"] as const;
 export type ClassifyLayer = (typeof CLASSIFY_LAYERS)[number];
@@ -219,6 +219,57 @@ export type ReportLead = {
   lines: string[];
 };
 
+const REVIEW_WORDS: Record<string, string> = {
+  footprint_offset: "point off its building footprint",
+  footprint_offset_class: "footprint changes the class",
+  address_no_footprint: "wet address point with no footprint",
+  occupancy_unrecorded: "no occupancy recorded",
+};
+
+/** Validate the "receptors needing review" rows handed back by the desk server before they are stored. */
+export function parseNeedsReview(v: unknown): ReviewNeeded[] {
+  if (!Array.isArray(v)) return [];
+  const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+  const out: ReviewNeeded[] = [];
+  for (const e of v.slice(0, 50)) {
+    if (!e || typeof e !== "object") continue;
+    const o = e as Record<string, unknown>;
+    out.push({
+      key: typeof o.key === "string" ? o.key.slice(0, 120) : "",
+      type: typeof o.type === "string" ? o.type.slice(0, 40) : null,
+      is911: o.is911 === true,
+      depthFt: num(o.depthFt),
+      footprintDepthFt: num(o.footprintDepthFt),
+      offsetM: num(o.offsetM),
+      codes: Array.isArray(o.codes) ? o.codes.filter((c): c is string => typeof c === "string").slice(0, 6) : [],
+      why: typeof o.why === "string" ? o.why.slice(0, 400) : "",
+    });
+  }
+  return out;
+}
+
+/**
+ * The report lines for DamIT Hazard 0.7.0 "receptors needing review": a count by reason, the footprint class when
+ * scoring the offset structures on their buildings would move the class, and up to `max` rows. Advisory: the class
+ * above them does not change. Empty when there is nothing to review (or the result predates 0.7.0).
+ */
+export function reviewNeededLines(r: Pick<HazardResult, "needsReview" | "needsReviewTotal" | "needsReviewSummary" | "footprintClass" | "suggestedClass">, max = 10): string[] {
+  const rows = r.needsReview ?? [];
+  const total = r.needsReviewTotal ?? rows.length;
+  if (!total) return [];
+  const by = Object.entries(r.needsReviewSummary ?? {})
+    .filter(([k]) => k !== "footprint_offset_class")
+    .map(([k, c]) => `${c} ${REVIEW_WORDS[k] ?? k.replace(/_/g, " ")}`);
+  const lines = [`Receptors needing review: ${total}${by.length ? ` (${by.join(", ")})` : ""}. Advisory: the class above does not change until an engineer rules on them (damit:reviewhabitable: habitable, occupancy, vintage) and Classify runs again.`];
+  if (r.footprintClass)
+    lines.push(`Scored on their building footprints instead of their points, the class would be ${r.footprintClass} (now ${r.suggestedClass}). Check those structures first.`);
+  const f = (x: number | null | undefined) => (x == null ? "?" : x.toFixed(1));
+  for (const e of rows.slice(0, max))
+    lines.push(`Review ${e.key}${e.type ? ` (${e.type.replace(/_/g, " ")})` : e.is911 ? " (address point)" : ""}: depth ${f(e.depthFt)} ft${e.footprintDepthFt != null ? `, ${f(e.footprintDepthFt)} ft on the footprint ${f(e.offsetM)} m away` : ""}; ${e.why}.`);
+  if (total > Math.min(rows.length, max)) lines.push(`${total - Math.min(rows.length, max)} more in the run report and the receptors GeoPackage (needs_review field).`);
+  return lines;
+}
+
 export function reportLead(dam: DamRecord, result: Pick<Analysis, "flood">, profile: "us" | "nd" = "us"): ReportLead {
   const alg = classifyAlgorithm(profile, dam.hazardResult);
   const nd = alg === ND_ALGORITHMS.classify;
@@ -247,6 +298,7 @@ export function reportLead(dam: DamRecord, result: Pick<Analysis, "flood">, prof
     const src = Object.entries(r.layerSources ?? {});
     if (src.length) lines.push(`Real receptor layers: ${src.map(([k, s]) => `${k.toLowerCase()} from ${s}`).join("; ")}.`);
     if (r.railTrainsLookup) lines.push(`Rail trains per day from ${r.railTrainsLookup} (values from a lookup need a ruling).`);
+    lines.push(...reviewNeededLines(r));
     if (r.warnings) lines.push(`${r.warnings} warning${r.warnings === 1 ? "" : "s"} in the run report.`);
     if (r.report) lines.push(`Run report: ${r.report}`);
     if (r.gpkg) lines.push(`Receptors by class: ${r.gpkg}`);

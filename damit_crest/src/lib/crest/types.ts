@@ -210,6 +210,18 @@ export type HazardHit = {
   receptorCount: number;
 };
 
+/** One receptor an engineer should look at (qgis_run.review_needed). */
+export type ReviewNeeded = {
+  key: string;
+  type?: string | null;
+  is911?: boolean;
+  depthFt?: number | null;
+  footprintDepthFt?: number | null;
+  offsetM?: number | null;
+  codes: string[];
+  why: string;
+};
+
 export type HazardResult = {
   /** CLASS: the suggested class in the chosen preset's labels (generic labels in custom mode). */
   suggestedClass: string;
@@ -251,6 +263,17 @@ export type HazardResult = {
   layerSources?: Record<string, string>;
   /** The rail trains-per-day lookup sent with the run (a file on this computer), when one was given. */
   railTrainsLookup?: string | null;
+  /**
+   * DamIT Hazard 0.7.0 "receptors needing review" (advisory; the class does not change): a structure point off its
+   * building footprint where the depth differs, a wet address point with no footprint, a wet mobile home / campground
+   * with no occupancy recorded. At most 50 rows, wettest first; needsReviewTotal counts them all.
+   */
+  needsReview?: ReviewNeeded[];
+  needsReviewTotal?: number;
+  /** code -> count (footprint_offset, footprint_offset_class, address_no_footprint, occupancy_unrecorded). */
+  needsReviewSummary?: Record<string, number>;
+  /** The class with the offset structures scored on their footprints, when that differs from suggestedClass. */
+  footprintClass?: string | null;
   /**
    * The top class's hits that rest only on values still needing the engineer's ruling (qgis_run.unruled_top: e.g. the
    * BNSF KO 15 trains/day from the rail lookup); absent when none do. The class badge shows "needs ruling".
