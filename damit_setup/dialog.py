@@ -133,8 +133,9 @@ class SetupDialog(QDialog):
             lines.append(("\u2713 " if status == "ok" else "\u2715 ") + text)
         self.scan_label.setText("\n".join(lines + notes))
         rows = self.suite_rows()
-        self.suite_label.setText("\n".join(plugins.status_line(r) for r in rows
-                                           if r["present"] or r["required"]))
+        suite = [plugins.status_line(r) for r in rows if r["present"] or r["required"]]
+        boann = core.runner_selfcheck_line()        # the Runner's Boann copy vs BOANN.lock
+        self.suite_label.setText("\n".join(suite + ([boann] if boann else [])))
         why = self.problem()
         self.reason.setText(why)
         self.next_btn.setEnabled(not why)

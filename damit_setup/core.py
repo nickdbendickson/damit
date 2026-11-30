@@ -97,6 +97,16 @@ def problem(data_folder, work_folder, found, suite_rows):
     return ""
 
 
+def runner_selfcheck_line():
+    """DamIT Setup 0.x: one line for the installed DamIT Runner's vendored Boann copy against its
+    BOANN.lock (damit_runner.compat.boann_check), or "" when DamIT Runner is not installed."""
+    try:
+        from damit_runner.compat import boann_check
+    except Exception:                                            # noqa: BLE001 - Runner not installed
+        return ""
+    return boann_check.status_line()
+
+
 def _inside(child, parent):
     c, p = os.path.abspath(child), os.path.abspath(parent)
     return c == p or c.startswith(p.rstrip(os.sep) + os.sep)
