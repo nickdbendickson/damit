@@ -132,6 +132,15 @@ deleting `DIR` removes the install completely (stop its Ollama first: `kill $(ca
 - **Linux and Windows** fetch any missing files first, pinned and checked, unless you pass
   `--offline` / `-Offline`.
 - The installer is safe to re-run. It keeps existing conda envs and data, and replaces the plugins.
+- **Miniforge needs a folder without spaces.** Its installer refuses a folder with a space. On Windows it also
+  refuses any of ``~ ' & # @ $ { } [ ] ; ` ^ % ! = , ( )``, so the short 8.3 name (with its `~`) does not help. On
+  Windows the default is `%USERPROFILE%\miniforge3`, so a user folder like `C:\Users\First Last` or
+  `C:\Users\O'Brien` cannot hold it. When Miniforge is to be installed, the installer checks its folder first,
+  before downloading anything, and stops with what to do: set `DAMSUITE_MINIFORGE` to a folder without one
+  (Windows: `set DAMSUITE_MINIFORGE=C:\dsuite\miniforge3` in a Command Prompt, then run `install-all-windows.cmd`
+  from that window), or use `--sandbox` / `-Sandbox` (or `--root` / `-Root`) with such a folder, e.g.
+  `install-all-windows.cmd -Sandbox C:\dsuite-sb`. If Miniforge still fails, the Windows installer shows its exit
+  code and message. (Install test 2026-11-30 on a Windows PC whose user name has a space.)
 - The envs always live in `<conda base>/envs` (e.g. `~/miniforge3/envs/ndqgis`), made by path, even
   when `MAMBA_ROOT_PREFIX` points elsewhere. Installs before 2026-11-16 could land them in
   `~/micromamba/envs` instead, which broke the launchers and the ANUGA setting.
