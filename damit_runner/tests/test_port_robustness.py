@@ -1,7 +1,8 @@
 """Ported from DamSafety Runner (DWR_Plugins) with no number changes (DamIT Runner 0.7.x port, group A):
 
 * #394 (8a153696) anuga_detach.signalable / Attached._signal: a cancel never signals a pid from another host,
-  a dead pid, or (where /proc can tell) a recycled pid that no longer runs the worker script;
+  a dead pid, or a recycled pid that no longer runs the worker script; tightened by security audit run-2
+  (f348d73d, DamIT Runner 0.16.0): a status with no host is refused and only WORKER_SCRIPTS confirms the pid;
 * #379 (8d43bf62) anuga_model.omp_duplicate_hint: the "OMP: Error #15" (two OpenMP runtimes) message;
 * #412 (e2725333) chain.raise_open_files / open_files_note: batch runs lift the open-file limit.
 
@@ -32,18 +33,35 @@ def _script_token_in_our_cmdline():
 
 
 class Signalable(unittest.TestCase):
+    # DamSafety security audit run-2 (DWR_Plugins f348d73d, L3), ported in DamIT Runner 0.16.0: a
+    # status with no host is refused, and only WORKER_SCRIPTS (never the status file's "script")
+    # can confirm the pid runs the worker.
     def test_cross_host_dead_and_recycled_pids_are_never_signalable(self):
+        me = socket.gethostname()
         self.assertIs(D.signalable(None), False)
-        self.assertIs(D.signalable({"pid": 2 ** 31 - 1}), False)
+        self.assertIs(D.signalable({"pid": 2 ** 31 - 1, "host": me}), False)
         self.assertIs(D.signalable({"pid": os.getpid(), "host": "some-other-host"}), False)
-        self.assertIs(D.signalable({"pid": os.getpid(), "host": socket.gethostname()}), True)
-        if D._cmdline(os.getpid()) is not None:
-            self.assertIs(D.signalable({"pid": os.getpid(), "host": socket.gethostname(),
-                                        "script": "no_such_worker_xyz.py"}), False)
-            here = _script_token_in_our_cmdline()
-            if here:
-                self.assertIs(D.signalable({"pid": os.getpid(), "host": socket.gethostname(),
-                                            "script": here}), True)
+        self.assertIs(D.signalable({"pid": os.getpid()}), False)
+        self.assertIs(D.signalable({"pid": os.getpid(), "host": ""}), False)
+        self.assertIs(D.signalable({"pid": os.getpid(), "host": me}), False)
+        here = _script_token_in_our_cmdline()
+        if here:
+            self.assertIs(D.signalable({"pid": os.getpid(), "host": me, "script": here}), False)
+            old = D.WORKER_SCRIPTS
+            D.WORKER_SCRIPTS = old + (here,)
+            try:
+                self.assertIs(D.signalable({"pid": os.getpid(), "host": me}), True)
+                self.assertIs(D.signalable({"pid": os.getpid(), "host": me, "script": "x.py"}), True)
+            finally:
+                D.WORKER_SCRIPTS = old
+
+    def test_runs_worker_script_matches_whole_names(self):
+        self.assertTrue(D.runs_worker_script("/usr/bin/python3 -u /a/core/anuga_worker.py job.npz out.npz"))
+        self.assertTrue(D.runs_worker_script('"C:\\Py\\python.exe" -u "C:\\a b\\anuga_worker.py" j.npz r.npz'))
+        self.assertTrue(D.runs_worker_script("python3\x00-u\x00anuga_worker.py\x00j\x00r"))
+        for cmd in ("sleep 100", "python3", "vim not_anuga_worker.py", "python3 anuga_worker.pyc",
+                    "python3 anuga_worker.py.bak", "", None):
+            self.assertFalse(D.runs_worker_script(cmd), cmd)
 
     def test_attached_signal_refuses_a_pid_it_cannot_confirm(self):
         signals = []
@@ -61,11 +79,46 @@ class Signalable(unittest.TestCase):
             self.assertEqual(signals, [])
             here = _script_token_in_our_cmdline()
             if here:
-                D.Attached({"pid": os.getpid(), "host": socket.gethostname(), "script": here,
-                            "state": D.RUNNING}, no_status).terminate()
-                self.assertEqual(signals, [(os.getpid(), signal.SIGTERM)])
+                planted = D.Attached({"pid": os.getpid(), "host": socket.gethostname(), "script": here,
+                                      "state": D.RUNNING}, no_status)
+                planted.terminate()
+                planted.kill()
+                self.assertEqual(signals, [])
+                old = D.WORKER_SCRIPTS
+                D.WORKER_SCRIPTS = old + (here,)
+                try:
+                    D.Attached({"pid": os.getpid(), "host": socket.gethostname(),
+                                "state": D.RUNNING}, no_status).terminate()
+                    self.assertEqual(signals, [(os.getpid(), signal.SIGTERM)])
+                finally:
+                    D.WORKER_SCRIPTS = old
         finally:
             os.kill = real_kill
+
+    @unittest.skipUnless(os.name == "posix", "POSIX signals")
+    def test_planted_status_never_kills_an_unrelated_process(self):
+        import shutil
+        import subprocess
+        import time
+        d = tempfile.mkdtemp(prefix="anudet_planted_")
+        victim = subprocess.Popen(["sleep", "30"])
+        try:
+            spath = D.status_path(d)
+            me = socket.gethostname()
+            for st in ({"pid": victim.pid, "state": D.RUNNING},
+                       {"pid": victim.pid, "state": D.RUNNING, "script": "sleep"},
+                       {"pid": victim.pid, "state": D.RUNNING, "script": "sleep", "host": me},
+                       {"pid": victim.pid, "state": D.RUNNING, "script": "python3", "host": me}):
+                D.write_json_atomic(spath, st)
+                h = D.Attached(dict(st), spath)
+                h.terminate()
+                h.kill()
+                time.sleep(0.2)
+                self.assertIsNone(victim.poll(), "the planted status {} killed it".format(st))
+        finally:
+            victim.kill()
+            victim.wait(10)
+            shutil.rmtree(d)
 
 
 class OmpHint(unittest.TestCase):
