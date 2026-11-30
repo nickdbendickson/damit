@@ -420,7 +420,7 @@
    "from": "DamSafety_Runner/core/road_profile.py"
   },
   "damit_runner/core/run_health.py": {
-   "diff": "c785376255f4ce3525dd39fd245e55a132eadd3ceaa8538e2f0e0cb3a9135e0d",
+   "diff": "33c9f7a4f22d6d19237c42dd1efc90585c1367a53e1d7f50550667a4cd2baae9",
    "from": "DamSafety_Runner/core/run_health.py",
    "note": "ported ahead of synced_to from DWR_Plugins PR 557 (Runner 3.109.0: run health volume balance + edge depth, report banner, manifest run_health); re-record when DWR merges"
   },
