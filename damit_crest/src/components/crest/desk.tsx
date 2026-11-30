@@ -6,7 +6,7 @@ import { datumFlags, floodFlags, warningKey, type Warning } from "@/lib/crest/wa
 import { locationProblem } from "@/lib/crest/guided";
 import { DEFAULT_ALGORITHMS, ND_ALGORITHMS, handoffDam } from "@/lib/crest/handoff";
 import { fillPlan, type Autofill, type FillField } from "@/lib/crest/handoff-fill";
-import { choiceKey, choiceText, classifyReceptors, receptorKey, reportLead } from "@/lib/crest/classify-receptors";
+import { choiceKey, choiceText, classifyReceptors, parseNeedsReview, receptorKey, reportLead } from "@/lib/crest/classify-receptors";
 import { crestApiHeaders, hasDesktopServer, serverNotices, workFolderHint } from "@/lib/crest/desktop-server";
 import { ClassificationPanel } from "@/components/crest/ClassificationPanel";
 import { lookupPads, padPoints, padsToRetry, resetFailedPads } from "@/lib/crest/nd911-pads";
@@ -2081,6 +2081,10 @@ function PluginPanel({ dam, result }: { dam: DamRecord; result: ReturnType<typeo
                   notChecked: (c.notChecked as Record<string, string>) ?? {},
                   layerSources: (c.layerSources as Record<string, string>) ?? {},
                   railTrainsLookup: str(c.railTrainsLookup),
+                  needsReview: parseNeedsReview(c.needsReview),
+                  needsReviewTotal: typeof c.needsReviewTotal === "number" ? c.needsReviewTotal : 0,
+                  needsReviewSummary: (c.needsReviewSummary as Record<string, number>) ?? {},
+                  footprintClass: str(c.footprintClass),
                   ruling: parseRuling(c.ruling),
                   source: str(c.source),
                   tm11Class: str(c.tm11Class),
