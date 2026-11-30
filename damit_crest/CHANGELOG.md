@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-30 (receptors needing review)
+
+- **USA Structures footprints for Classify.** The desk looks up FEMA / ORNL USA Structures building footprints for the
+  depth raster's area (the DamIT data folder's `usa_structures.geojson` or the state's File Geodatabase, else the public
+  FeatureServer) and hands them to `damit:classify` as `USA_STRUCTURES`. They are advisory: a failed lookup never marks
+  the class incomplete (`real_receptors.ADVISORY_LAYERS`).
+- **Receptors needing review** (DamIT Hazard 0.7.0) come back with the class: structure points off their building
+  footprint where the depth differs, wet address points with no footprint, wet mobile homes with no occupancy. The
+  Report lists them under the class with the class the footprints would give, and the class badge counts them.
+
 ## 2026-11-23 (0.1.6: refresh from DamIT Desk)
 
 - **This folder is refreshed from [DamIT Desk 0.1.6](https://github.com/nickdbendickson/damit-desk) (`a0e588b`).**
