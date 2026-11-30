@@ -5,3 +5,5 @@ test_dam_point_check  # scipy.ndimage in the dam-point terrain check
 test_inflow_side  # scipy.ndimage on the breach-inflow side
 test_dam_line_centre  # scipy.ndimage in the dam-line centre snap
 test_dem_hole_fill  # scipy.ndimage in the DEM hole fill (dem_refill.fill_interior_holes)
+test_reservoir_bed  # scipy.ndimage / csgraph in the valley reservoir bed (core/reservoir_bed.py)
+test_reservoir_us  # scipy in the U.S. reservoir bed check (flood/reservoir_us.py over core/reservoir_bed.py)
