@@ -347,6 +347,24 @@ if [ "$DO_DI" = 1 ] && ! has_zips "$DI_ZIPS"; then
   die "no DamIT plugin zips in $DI_ZIPS, so nothing would be installed. Use a package made by tools/make_package.sh, or from a git checkout of damit run:  python3 scripts/package_plugins.py suite_install/plugins/damit"
 fi
 
+# Install test 2026-11-30: Miniforge's installer refuses a folder with a space ("Cannot install into directories
+# with spaces"; the Windows one also refuses ~ and other special characters), e.g. --sandbox "/Volumes/Extreme SSD/sb".
+# Checked here, before anything is downloaded or installed, whenever step 2 will install Miniforge: no conda found, or
+# one without mamba next to it (Miniconda, Anaconda) and no Miniforge in MINIFORGE_DIR yet (step 2 then installs it).
+MF_NEW=0
+if [ -z "$CONDA_EXE" ]; then [ -n "$QGIS_ENV" ] || MF_NEW=1
+elif [ ! -x "$("$CONDA_EXE" info --base)/bin/mamba" ] && [ ! -x "$MINIFORGE_DIR/bin/conda" ]; then MF_NEW=1; fi
+if [ "$MF_NEW" = 1 ]; then
+  case "$MINIFORGE_DIR" in
+    *" "*)
+      EXD="$HOME"; case "$HOME" in *" "*) EXD="/Users/Shared"; [ "$OS" = Darwin ] || EXD="/var/tmp" ;; esac
+      HOW="set DAMSUITE_MINIFORGE to a folder that has none (e.g.  DAMSUITE_MINIFORGE=$EXD/dsuite/miniforge3 bash install-all.sh ...)"
+      if [ -n "$SANDBOX" ] && [ -z "${DAMSUITE_MINIFORGE:-}" ]; then HOW="run it again with a --sandbox folder that has none (e.g. --sandbox $EXD/dsuite-sb)"; fi
+      case "$PLACED" in *--root*) HOW="run it again with a --root folder that has none (e.g. --root $EXD/dsuite-root)" ;; esac
+      die "Miniforge (conda) cannot be installed to '$MINIFORGE_DIR': its installer refuses a folder with a space. Nothing has been downloaded or installed. To go on, $HOW." ;;
+  esac
+fi
+
 # ---------------------------------------------------------------------------
 # 1. offline files: use them, or fetch what is missing (pinned + sha256-checked)
 # ---------------------------------------------------------------------------
