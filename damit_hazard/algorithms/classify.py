@@ -19,7 +19,7 @@ from qgis.core import (QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, Qg
                        QgsProcessingOutputFile)
 
 from .. import compat, evalcache, styles
-from ..engine import (catalog as C, core, dam_record, dvchart, e911_pack, habitability, habitable_review, rail_lookup,
+from ..engine import (address_points as AP, catalog as C, core, dam_record, dvchart, e911_pack, habitability, habitable_review, rail_lookup,
                       receptors as R, report, tm11, usa_structures)
 from ..sampling import rasters as S
 
@@ -171,7 +171,10 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 "NDGISHUB_address_points layer is read from the configured offline pack "
                 "(ND_DAM_HAZARD_OFFLINE_PACK, NDSUITE_PACK / NDSUITE_DATA, or the suite pack "
                 "setting) and the source used is written to the log. A missing pack does not "
-                "fail the run.<br><br>"
+                "fail the run. Outside ND (no pack layer), ONLINE_ADDRESS_POINTS looks the points up "
+                "for the raster extent: your state layer (setting address_points_by_state), else the "
+                "USDOT National Address Database. Where the NAD does not cover the county, an empty "
+                "answer is flagged as missing data, not as no homes.<br><br>"
                 "When the rasters, receptor layers and sampling settings have not changed, "
                 "classify reuses the sampled evaluation saved under OUTPUT/QA/_evaluation_cache.bin "
                 "(up to 7 days, same plugin version). Habitability reviews, the habitable rule, "
@@ -234,8 +237,13 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             self.addParameter(QgsProcessingParameterFeatureSource(
                 key, label, [typ], optional=True))
         self.addParameter(QgsProcessingParameterFeatureSource(
-            "ADDRESS_POINTS", "ND E911 address points (official ND GIS Hub / NENA layer; empty = the "
-            "E911 layer from the configured offline pack)", [compat.SRC_ANY], optional=True))
+            "ADDRESS_POINTS", "Address points (official 911 / NENA layer; empty = the ND E911 layer from the "
+            "configured offline pack, else your state's layer or the USDOT National Address Database online)",
+            [compat.SRC_ANY], optional=True))
+        self.addParameter(QgsProcessingParameterBoolean(
+            "ONLINE_ADDRESS_POINTS", "When ADDRESS_POINTS is empty and the pack has no ND E911 layer, look up "
+            "address points online (your state layer, else the National Address Database; DAMIT_OFFLINE=1 "
+            "or DAMIT_ADDRESS_POINTS_OFFLINE=1 turns this off)", True))
         self.addParameter(QgsProcessingParameterFeatureSource(
             "DOMAIN", "Routed domain polygon (receptors outside are flagged)",
             [compat.SRC_POLYGON], optional=True))
@@ -377,6 +385,33 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 out.append(r)
             feedback.pushInfo("{}: {} receptor(s) sampled".format(key.lower(), len(attrs)))
         return out, geoms
+
+    def _online_address_points(self, dep_layer, context, feedback, sources, layers_info):
+        """0.6.0: national address points (a state layer, else the USDOT NAD) for the depth raster's extent.
+        A service that cannot be reached never fails the run; a county the NAD does not cover is warned."""
+        try:
+            lyr, note, res = AP.load_layer(dep_layer, context, log=feedback.pushInfo)
+        except Exception as e:                   # noqa - never fail the run over an online lookup
+            feedback.pushWarning("Address points: online lookup failed: {}".format(e))
+            return
+        for w in res.get("warnings") or []:
+            feedback.pushWarning("Address points: " + w)
+        st = res.get("status") or {}
+        layers_info.append({"role": "address_points", "source": "{} {}".format(res.get("source") or "none",
+                                                                              res.get("url") or ""),
+                            "modified": None, "size": None,
+                            "note": "{}; NAD county status: {}".format(note, st.get("status_name") or "unknown")})
+        self._address_coverage = {"county": st.get("county"), "state": st.get("state"),
+                                  "nad_status": st.get("status_name"), "in_nad": st.get("in_nad"),
+                                  "source": res.get("source"), "url": res.get("url"),
+                                  "points": lyr.featureCount() if lyr is not None else 0,
+                                  "warnings": list(res.get("warnings") or [])}
+        if lyr is None:
+            feedback.pushInfo(note)
+            return
+        self._e911_layers.append(lyr)
+        sources.append(("ADDRESS_POINTS", "structure", lyr))
+        feedback.pushInfo(note)
 
     def _merge_address_points(self, areas, attrs, out, f2m, feedback):
         """Tag the structure receptors already in `out` with the E911 point at the same building.
@@ -622,6 +657,7 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             layers_info.append(_stat(charts_path, "extra charts"))
         sources = []
         self._e911_layers = []            # keep pack-backed layers alive for the run
+        self._address_coverage = None     # 0.6.0: online address-point source and NAD county status
         for key, kind, _label, _t in LAYERS:
             src = self.parameterAsSource(p, key, context)
             if src is not None:
@@ -660,9 +696,19 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 feedback.pushInfo(e911_pack.describe_source(pack_note, "pack"))
             else:
                 feedback.pushInfo(e911_pack.describe_source(pack_note, "none"))
+                online = self.parameterAsBool(p, "ONLINE_ADDRESS_POINTS", context) and not any(
+                    (os.environ.get(k) or "").strip().lower() in ("1", "true", "yes")
+                    for k in ("DAMIT_OFFLINE", "DAMIT_ADDRESS_POINTS_OFFLINE"))
+                if online:
+                    self._online_address_points(dep_layer, context, feedback, sources, layers_info)
+                else:
+                    feedback.pushInfo("Address points: online lookup off (ONLINE_ADDRESS_POINTS, DAMIT_OFFLINE or "
+                                      "DAMIT_ADDRESS_POINTS_OFFLINE)")
         if not sources:
-            raise QgsProcessingException("Give at least one receptor layer (structures, ND E911 address "
-                                         "points, roads, rail, facilities, lifelines or environment).")
+            cov = self._address_coverage or {}
+            raise QgsProcessingException("Give at least one receptor layer (structures, address points, roads, "
+                                         "rail, facilities, lifelines or environment).{}".format(
+                                             " " + " ".join(cov["warnings"]) if cov.get("warnings") else ""))
         for key, role, _label, _opt in RASTERS:
             lyr = self.parameterAsRasterLayer(p, key, context)
             if lyr is not None:
@@ -729,6 +775,17 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             feedback.setProgress(10 + 60.0 * (i + 1) / max(len(sampled), 1))
         res = core.classify(cat, cfg, runs, dam=dam, charts=charts, layers=layers_info, habitable_rule=rule)
         self._habitability(res, cat, cfg, runs, charts, dam, layers_info, best, rule, rv_path, reviews, feedback)
+        cov = getattr(self, "_address_coverage", None)
+        if cov:
+            res["address_points"] = cov
+            if cov.get("in_nad") is False and not cov.get("points"):
+                res["flags"].append({"level": "warning", "code": "address_points_no_coverage", "method": None,
+                                     "scenario": None, "receptors": [],
+                                     "message": "No address points: {}, {} is not covered by the National Address "
+                                                "Database ({}). Absence of address points here is missing data, not "
+                                                "absence of homes; give ADDRESS_POINTS from the county or state 911 "
+                                                "office.".format(cov.get("county") or "the county", cov.get("state") or "?",
+                                                                 cov.get("nad_status") or "status unknown")})
         res["dv_charts"] = self._dv_charts(chart_runs, charts, cat, cfg, dam,
                                            self.parameterAsString(p, "SOURCE_LABEL", context), out_dir, feedback)
         # reports

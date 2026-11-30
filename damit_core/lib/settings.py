@@ -29,6 +29,8 @@ KEYS = {
     "unit_system": "units the windows show and accept: us (default) or si (display only; "
                    "display_units.py)",
     "defaults_file": "your shared defaults file (empty = ~/DamIT/defaults.json; shared_defaults.py)",
+    "address_points_by_state": "address points per state for DamIT Hazard (JSON {\"PA\": \"FeatureServer URL "
+                               "or file\"}; empty = the National Address Database)",
 }
 
 
