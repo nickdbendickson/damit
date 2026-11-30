@@ -303,7 +303,8 @@ ok "RAM ${RAM_GB} GB -> chat model $CHAT_MODEL (num_ctx $NUM_CTX)"
 # `ollama pull` can fail behind a proxy (the registry's manifest / redirect never completes). Fallback: fetch the model's
 # official GGUF from Hugging Face (curl honours https_proxy; HF_ENDPOINT can point at a mirror), check its sha256, write a
 # Modelfile and `ollama create` the SAME tag, then delete the GGUF (Ollama keeps its own copy).
-# HEIM_GGUF_SPEC="repo file sha256 bytes" overrides the table (another quant, or a mirror's file); HEIM_GGUF_DIR = scratch dir.
+# HEIM_GGUF_SPEC="repo file sha256 bytes" overrides the table (another quant, or a mirror's file); HEIM_GGUF_DIR = where the
+# private scratch folder is made (default $TMPDIR or /tmp); the folder is removed again whether the create works or not.
 hf_gguf_spec(){
   if [[ -n "${HEIM_GGUF_SPEC:-}" ]]; then echo "$HEIM_GGUF_SPEC"; return 0; fi
   case "$1" in
@@ -317,30 +318,34 @@ hf_gguf_spec(){
   esac
 }
 hf_gguf_create(){
-  local tag="$1" spec repo file sha size dir url got avail have
+  local tag="$1" spec repo file sha size base dir gguf url got avail
   spec="$(hf_gguf_spec "$tag")" || { warn "no Hugging Face GGUF is known for $tag (set HEIM_GGUF_SPEC=\"repo file sha256 bytes\")"; return 1; }
   read -r repo file sha size <<< "$spec"
   if [[ "${HEIM_NO_HF_FALLBACK:-0}" == 1 ]]; then warn "HEIM_NO_HF_FALLBACK=1: not downloading $tag from Hugging Face"; return 1; fi
   command -v curl >/dev/null 2>&1 || { warn "curl not found: cannot fetch the GGUF for $tag"; return 1; }
-  dir="${HEIM_GGUF_DIR:-${TMPDIR:-/tmp}/heim-gguf}"; mkdir -p "$dir" || return 1
+  case "$file" in ""|*/*|.|..) warn "bad GGUF file name in the spec for $tag: $file"; return 1 ;; esac
+  # A fresh private folder (mktemp -d: mode 0700, new name) for every download, never a fixed shared path such as
+  # /tmp/heim-gguf: another local user could otherwise plant a file or symlink there between the checks and the use.
+  base="${HEIM_GGUF_DIR:-${TMPDIR:-/tmp}}"; base="${base%/}"; [[ -n "$base" ]] || base=/
+  mkdir -p "$base" 2>/dev/null; [[ -d "$base" ]] || { warn "GGUF scratch folder $base is not a folder"; return 1; }
+  dir="$(mktemp -d "$base/heim-gguf.XXXXXX")" || { warn "could not make a private scratch folder in $base"; return 1; }
+  chmod 700 "$dir" 2>/dev/null; gguf="$dir/$file"
   avail=$(df -Pk "$dir" 2>/dev/null | awk 'NR==2{print $4*1024}')
   if [[ -n "$avail" ]] && (( avail < size + size / 10 )); then
-    warn "not enough free space in $dir for the $((size / 1048576)) MB GGUF (set HEIM_GGUF_DIR to a bigger disk)"; return 1
+    warn "not enough free space in $base for the $((size / 1048576)) MB GGUF (set HEIM_GGUF_DIR to a bigger disk)"; rm -rf "$dir"; return 1
   fi
   url="${HF_ENDPOINT:-https://huggingface.co}/$repo/resolve/main/$file"
-  have=$(wc -c < "$dir/$file" 2>/dev/null || echo 0); have="${have//[[:space:]]/}"
-  if [[ "$have" != "$size" ]]; then
-    ok "ollama pull failed: downloading $file from Hugging Face ($((size / 1048576)) MB)"
-    curl -fL -C - --retry 3 --retry-delay 5 -o "$dir/$file" "$url" || { warn "download failed: $url"; return 1; }
+  ok "ollama pull failed: downloading $file from Hugging Face ($((size / 1048576)) MB)"
+  curl -fL -C - --retry 3 --retry-delay 5 -o "$gguf" "$url" || { warn "download failed: $url"; rm -rf "$dir"; return 1; }
+  if [[ ! -f "$gguf" || -L "$gguf" ]]; then warn "the download of $file is not a plain file: not used"; rm -rf "$dir"; return 1; fi
+  got="$( (sha256sum "$gguf" 2>/dev/null || shasum -a 256 "$gguf") | awk '{print $1}')"
+  if [[ "$got" != "$sha" ]]; then warn "sha256 of $file is $got, expected $sha: not used"; rm -rf "$dir"; return 1; fi
+  { printf 'FROM %s\n' "$gguf"
+    [[ "$tag" == nomic* ]] || printf 'PARAMETER num_ctx 4096\nPARAMETER temperature 0.2\nPARAMETER top_p 0.9\n'; } > "$dir/Modelfile"
+  if ! "$OLLAMA" create "$tag" -f "$dir/Modelfile" >/dev/null; then
+    warn "ollama create $tag failed"; rm -rf "$dir"; return 1
   fi
-  got="$( (sha256sum "$dir/$file" 2>/dev/null || shasum -a 256 "$dir/$file") | awk '{print $1}')"
-  if [[ "$got" != "$sha" ]]; then warn "sha256 of $file is $got, expected $sha: not used"; rm -f "$dir/$file"; return 1; fi
-  { printf 'FROM %s\n' "$dir/$file"
-    [[ "$tag" == nomic* ]] || printf 'PARAMETER num_ctx 4096\nPARAMETER temperature 0.2\nPARAMETER top_p 0.9\n'; } > "$dir/Modelfile.$$"
-  if ! "$OLLAMA" create "$tag" -f "$dir/Modelfile.$$" >/dev/null; then
-    warn "ollama create $tag failed"; rm -f "$dir/Modelfile.$$"; return 1
-  fi
-  rm -f "$dir/$file" "$dir/Modelfile.$$"
+  rm -rf "$dir"
   ok "created $tag from the Hugging Face GGUF"
 }
 # <<< hf_gguf_fallback
@@ -518,10 +523,21 @@ if [[ "$DO_VOR" == 1 && -z "$(find "$RHOME/library" -type f \( -iname '*.pdf' -o
     LIB_EMPTY=0
   fi
 fi
-# index the library when it has files and no index yet (also when an earlier run copied it and its
-# ingest was stopped); a library already indexed is left to `vor ingest`
+# index the library when it has files and its index has no passages yet: no index file, or an empty
+# one (an earlier run copied the library and its ingest was stopped before the first document, or
+# something opened the index before the library was there); a library already indexed is left to
+# `vor ingest`
+vor_index_has_passages() {
+  local f
+  for f in "$1/vor.db" "$1/research.db"; do
+    [[ -f "$f" ]] || continue
+    "$VOR_DIR/python" -c 'import sqlite3,sys; sys.exit(0 if sqlite3.connect(sys.argv[1]).execute(sys.argv[2]).fetchone()[0] else 1)' "$f" "SELECT COUNT(*) FROM chunks" 2>/dev/null
+    return
+  done
+  return 1
+}
 if [[ "$DO_VOR" == 1 && -n "$(find "$RHOME/library" -type f \( -iname '*.pdf' -o -iname '*.md' -o -iname '*.txt' \) -print -quit 2>/dev/null || true)" ]] \
-   && ! vor_has_index "$RHOME"; then
+   && ! vor_index_has_passages "$RHOME"; then
   if [[ "$NO_MODELS" == 0 && "$INDEX_KN" == 1 ]]; then
     say "Vor's library: indexing it"
     ok "a while for a full library; Ctrl+C is safe, then run: vor ingest"
@@ -573,6 +589,7 @@ ai_block() {
     if [[ -n "${SANDBOX:-}" ]]; then
       # the tools' defaults are ~/local-ai/...: everything they write stays in the sandbox
       echo "export HEIM_DB=\"$LOCAL_AI/knowledge.db\" HEIM_RUNS_DB=\"$LOCAL_AI/runs.db\" HEIM_REPORTS=\"$LOCAL_AI/reports\""
+      echo "export LOCAL_AI_HOME=\"$LOCAL_AI\""
       echo "export DAMAUDIT_REPORTS=\"$LOCAL_AI/reports\" DAMAUDIT_GOLDEN=\"$LOCAL_AI/golden\""
       echo "export DAMCHAIN_BATCH_ROOT=\"$LOCAL_AI/qgis-batch\" DAMCHAIN_CREST_DIR=\"$LOCAL_AI/crest-desktop\" VOR_TOOL=\"$VOR_DIR/vor.py\""
       echo "export PIP_NO_CACHE_DIR=1 CONDA_PKGS_DIRS=\"$LOCAL_AI/conda-pkgs\" CONDA_REGISTER_ENVS=false"
@@ -626,6 +643,33 @@ fi
 
 # ---------------------------------------------------------------------------
 say "Done"
+# The Local AI icon (ai_ui 1.2.0): an entry in your applications menu that opens the `ai` page in a window
+# of its own. Your own menu folder (~/.local/share/applications): no sudo. The launcher reads the
+# assistants' settings (the export lines of the block written to the rc file) and runs ai_ui.py --app, which starts the
+# page's server in the background when it is not running. Not made for a sandbox (--prefix).
+if [[ "$DO_HEIM" == 1 && -z "${SANDBOX:-}" ]]; then
+  mkdir -p "$LOCAL_AI/bin" "$LOCAL_AI/icons" "$HOME/.local/share/applications"
+  [[ -f "${HERE:-}/heim/icons/local-ai.png" ]] && cp "$HERE/heim/icons/local-ai.png" "$LOCAL_AI/icons/local-ai.png"
+  cat > "$LOCAL_AI/bin/local-ai-app" <<LAUNCH
+#!/usr/bin/env bash
+eval "\$(grep -E '^export (VOR|HEIM|OLLAMA|DAMCHAIN|DAMAUDIT|LOCAL_AI)_[A-Za-z0-9_]*=' "$RC" 2>/dev/null)"
+mkdir -p "$LOCAL_AI/logs"
+exec "$LOCAL_AI/python" "$LOCAL_AI/ai_ui.py" --app >> "$LOCAL_AI/logs/ai-ui.log" 2>&1
+LAUNCH
+  chmod +x "$LOCAL_AI/bin/local-ai-app"
+  cat > "$HOME/.local/share/applications/local-ai.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Local AI
+Comment=Heim and Vor, the dam-safety assistants on this computer
+Exec="$LOCAL_AI/bin/local-ai-app"
+Icon=$LOCAL_AI/icons/local-ai.png
+Terminal=false
+Categories=Science;Education;
+DESKTOP
+  ok "Local AI icon -> your applications menu ($HOME/.local/share/applications/local-ai.desktop)"
+fi
+
 if [[ -n "$SANDBOX" ]]; then cat <<EOF
   Sandbox $SANDBOX: in each shell run  . $RC  (its Ollama: $OLLAMA_HOST_URL; start it again with dam-ollama-serve).
   To remove it: kill \$(cat $LOCAL_AI/ollama-serve.pid), then delete $SANDBOX.
@@ -638,6 +682,7 @@ fi
 [[ "$DO_VOR" == 1 ]] && echo "    vor \"what breach width does Froehlich 2008 give?\"     answered from your library, quotes checked"
 [[ "$DO_HEIM" == 1 ]] && echo "    heim \"what does REFINE_NEAR do?\"                      the suite's tools and known behaviours"
 [[ "$DO_HEIM" == 1 ]] && echo "    ai                                                     both on one page in your browser"
+[[ "$DO_HEIM" == 1 && -z "$SANDBOX" ]] && echo "    Local AI (your applications menu)                      the same page in a window of its own: no typing"
 [[ "$DO_HEIM" == 1 ]] && echo "    heim help                                              the short list of commands"
 if [[ "$DO_VOR" == 1 && "$LIB_EMPTY" == 1 ]]; then cat <<EOF
   Vor's library is empty, so vor has nothing to quote yet. Add your own PDFs:  vor add FILE ...

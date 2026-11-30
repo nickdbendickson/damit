@@ -48,7 +48,8 @@ class UiTest(unittest.TestCase):
         with open(os.path.join(vor_dir, "vor.py"), "w") as f:
             f.write(FAKE_VOR)
         self.env = {"VOR_TOOL": os.path.join(vor_dir, "vor.py"), "VOR_PYTHON": sys.executable,
-                    "VOR_HOME": os.path.join(self.tmp, "Vor"), "HEIM_RUNS_DB": os.path.join(self.tmp, "runs.db")}
+                    "VOR_HOME": os.path.join(self.tmp, "Vor"), "HEIM_RUNS_DB": os.path.join(self.tmp, "runs.db"),
+                    "LOCAL_AI_HOME": os.path.join(self.tmp, "local-ai")}
         self.old = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
         spec = importlib.util.spec_from_file_location("ai_ui_test", SRC)
@@ -83,74 +84,97 @@ class UiTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode(), None
 
-    def test_the_plain_page_carries_no_key(self):
+    def test_the_page_holds_no_key_and_takes_it_from_its_address(self):
+        """1.2.0: the page is a shell with no secret in it; it reads the key from #k=... (the private page
+        the Local AI icon and, from 1.2.1, `ai` open) and sends it with each request."""
         code, body, _ = self.req("/", key=None)
         self.assertEqual(code, 200)
         self.assertIn("Heim and Vor", body)
         self.assertNotIn("k3y", body)
-        self.assertIn('const k=""', body)
-
-    def test_the_one_time_link_gives_the_key_once(self):
-        code_ = self.ui.issue_launch_code()
-        code, body, _ = self.req("/launch?c=" + code_, key=None)
-        self.assertEqual(code, 200)
-        self.assertIn('const k="k3y"', body)
-        again = self.req("/launch?c=" + code_, key=None)
-        self.assertEqual(again[0], 410)
-        self.assertNotIn("k3y", again[1])
-
-    def test_a_wrong_or_expired_launch_code_gets_nothing(self):
-        self.ui.issue_launch_code()
-        bad = self.req("/launch?c=not-the-code", key=None)
-        self.assertEqual(bad[0], 403)
-        self.assertNotIn("k3y", bad[1])
-        self.assertEqual(self.req("/launch", key=None)[0], 403)
-        late = self.ui.issue_launch_code(ttl=-1)
-        expired = self.req("/launch?c=" + late, key=None)
-        self.assertEqual(expired[0], 410)
-        self.assertNotIn("k3y", expired[1])
+        self.assertIn("location.hash.match(/[#&]k=", body)
+        self.assertNotIn("location.search.match(/[?&]k=", body)
+        self.assertEqual(self.req("/api/status", key=None)[0], 403)
 
     def test_a_key_in_the_address_is_not_accepted(self):
-        # security audit 2026-11-24: the key used to ride in ?k=, which is on the browser's command line
+        """1.2.1 (security audit 2026-11-24): the key goes only in the X-Key header, never in a URL."""
+        self.assertEqual(self.req("/api/status?k=k3y", key=None)[0], 403)
         self.assertEqual(self.req("/api/hydrograph?k=k3y&dam=2801", key=None)[0], 403)
         self.assertEqual(self.req("/api/ask?k=k3y", {"q": "x"}, key=None)[0], 403)
+        page = self.ui.PAGE
+        for bad in ('"k="+KEY', "k='+KEY", "?k=", "&k="):
+            self.assertNotIn(bad, page)
+        self.assertIn('data-pdf="', page)                      # PDFs are fetched with the header, shown as blob:
+        self.assertIn("URL.createObjectURL", page)
 
-    def test_the_browser_is_given_the_launch_link_not_the_key(self):
+    def test_answers_send_no_referrer(self):
+        r = urllib.request.urlopen(urllib.request.Request(self.base + "/", headers={}), timeout=20)
+        self.assertEqual(r.headers.get("Referrer-Policy"), "no-referrer")
+
+    def run_serve(self, open_browser):
+        """serve() for `ai` with the browser, the server loop and the timer stood in: (opened, printed)."""
+        from unittest import mock
         opened, printed = [], []
-        ui = self.ui
-        old_open, old_srv = ui.webbrowser.open, ui.ThreadingHTTPServer
 
-        class OneShot(ThreadingHTTPServer):
-            def serve_forever(self, *a, **k):
+        class FakeServer:
+            server_address = ("127.0.0.1", 45678)
+
+            def __init__(self, *a, **k):
+                pass
+
+            def serve_forever(self):
                 raise KeyboardInterrupt
 
-        class Now:
-            def __init__(self, interval, fn):
+            def server_close(self):
+                pass
+
+        class NowTimer:
+            def __init__(self, _delay, fn):
                 self.fn = fn
 
             def start(self):
                 self.fn()
-        old_timer, old_print = ui.threading.Timer, ui.__dict__.get("print")
-        ui.webbrowser.open, ui.ThreadingHTTPServer, ui.threading.Timer = opened.append, OneShot, Now
-        ui.print = lambda *a, **k: printed.append(" ".join(str(x) for x in a))
-        try:
-            ui.serve(0, open_browser=True)
-        finally:
-            ui.webbrowser.open, ui.ThreadingHTTPServer, ui.threading.Timer = old_open, old_srv, old_timer
-            if old_print is None:
-                del ui.print
+        page = os.path.join(self.tmp, "local-ai", "ai-ui-open-45678.html")
+        seen = {}
+
+        def browser(url):
+            opened.append(url)
+            with open(page, encoding="utf-8") as fh:
+                seen["text"] = fh.read()
+            seen["mode"] = os.stat(page).st_mode & 0o777
+        with mock.patch.object(self.ui, "Server", FakeServer), \
+                mock.patch.object(self.ui.webbrowser, "open", browser), \
+                mock.patch.object(self.ui.threading, "Timer", NowTimer), \
+                mock.patch("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a)))):
+            try:
+                self.ui.serve(0, open_browser)
+            finally:
+                key = self.ui.Handler.key
+                self.ui.Handler.key = "k3y"
+                self.ui.Handler.port = self.httpd.server_address[1]
+        return opened, printed, key, seen, page
+
+    def test_ai_opens_a_private_page_not_an_address_with_the_key(self):
+        """1.2.1 (security audit 2026-11-24): `ai` opened http://...?k=<key>, so the key was on the browser's
+        command line (/proc/<pid>/cmdline is readable by every user on Linux)."""
+        opened, printed, key, seen, page = self.run_serve(True)
         self.assertEqual(len(opened), 1)
-        key = ui.Handler.key
-        self.assertTrue(key and key != "k3y")
-        self.assertIn("/launch?c=", opened[0])
+        self.assertTrue(opened[0].startswith("file:"), opened[0])
         self.assertNotIn(key, opened[0])
         self.assertNotIn(key, "\n".join(printed))
-        self.assertNotIn("k=", opened[0].split("?", 1)[1].replace("c=", ""))
-        ui.Handler.key = "k3y"
+        self.assertEqual(oct(seen["mode"]), "0o600")
+        self.assertIn("http://127.0.0.1:45678/#k=%s" % key, seen["text"])
+        self.assertFalse(os.path.exists(page), "the private page is removed when ai stops")
+
+    def test_no_browser_prints_the_private_page_not_the_key(self):
+        opened, printed, key, _, _ = self.run_serve(False)
+        self.assertEqual(opened, [])
+        out = "\n".join(printed)
+        self.assertIn("file:", out)
+        self.assertNotIn(key, out)
 
     def test_a_request_from_another_host_name_is_refused(self):
         self.assertEqual(self.req("/", key=None, host="evil.example:80")[0], 403)
-        self.assertEqual(self.req("/launch?c=x", key=None, host="evil.example:80")[0], 403)
+        self.assertEqual(self.req("/api/status", host="evil.example:80")[0], 403)
 
     def test_api_needs_the_key(self):
         self.assertEqual(self.req("/api/ask", {"q": "x"}, key=None)[0], 403)

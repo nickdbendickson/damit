@@ -416,7 +416,10 @@ One local page for Heim and Vor (127.0.0.1 only).
 | Argument | Value | Default | Meaning |
 |---|---|---|---|
 | `--port` | PORT | `0` | port (default: any free one) |
-| `--no-browser` |  |  | print the one-time link instead of opening it |
+| `--no-browser` |  |  | print where to open it (a private file:// page) instead of opening it |
+| `--app` |  |  | what the Local AI icon runs: open a window on the running app, starting it if needed |
+| `--serve-app` |  |  |  |
+| `--version` |  |  | show program's version number and exit |
 
 ---
 
