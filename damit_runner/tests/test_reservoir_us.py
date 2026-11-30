@@ -1,6 +1,6 @@
 """DamIT Runner 0.20.0: the reservoir bed for U.S. dams (flood/reservoir_us.py). The target from the NID
 (maximum at the top of dam, or normal below the LiDAR water), a user stage-storage table, a GLOBathy curve
-or the lake area x 0.4 x the dam height; the red flags; the 50 ac-ft floor; one check on a synthetic DEM
+or the lake area x 0.30 x the dam height; the red flags; the 50 ac-ft floor; one check on a synthetic DEM
 file (the winding valley of test_reservoir_bed)."""
 import os
 import shutil
@@ -44,15 +44,21 @@ def reservoir_us_target_order():
     assert t["acft"] == 1000.0 and t["at"] == "top" and t["source"] == "NID maximum storage"
     t = RU.resolve_target(dict(p, reservoir_target="normal"))
     assert t["acft"] == 300.0 and t["at"] == "water" and t["choice"] == "normal"
-    # an implausible normal storage: GLOBathy, else area x 0.4 x height
+    # an implausible normal storage: area x 0.30 x height (GLOBathy only without an area or height)
+    assert RU.AREA_DEPTH_FACTOR == 0.30
     notes = []
     t = RU.resolve_target(dict(p, reservoir_target="normal", normal_storage_acft=5000.0), notes)
-    assert t["at"] == "water" and abs(t["acft"] - 60.0 * 0.4 * 20.0) < 1e-9, t
-    assert "more than the lake area" in notes[0] and "untuned" in notes[0]
+    assert t["at"] == "water" and abs(t["acft"] - 60.0 * 0.30 * 20.0) < 1e-9, t
+    assert "more than the lake area" in notes[0] and "x 0.3 x" in notes[0]
     tmp = tempfile.mkdtemp()
     try:
         g = _csv(os.path.join(tmp, "globathy.csv"), "depth_m,area_m2,volume_m3\n0,0,0\n2,1e5,1233481.84\n")
+        notes = []
         t = RU.resolve_target(dict(p, reservoir_target="normal", normal_storage_acft=None,
+                                   reservoir_globathy=g), notes)
+        assert abs(t["acft"] - 360.0) < 1e-9 and t["source"].startswith("lake area"), t
+        assert abs(t["globathy_acft"] - 1000.0) < 1e-6 and "cross-check" in notes[0], notes
+        t = RU.resolve_target(dict(p, reservoir_target="normal", normal_storage_acft=None, nid_area_ac=None,
                                    reservoir_globathy=g))
         assert abs(t["acft"] - 1000.0) < 1e-6 and t["source"].startswith("the GLOBathy curve")
         c = _csv(os.path.join(tmp, "curve.csv"), "Elevation_ft,Storage_acft\n1480,0\n1490,400\n1500,900\n")
