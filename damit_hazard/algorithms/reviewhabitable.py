@@ -18,6 +18,8 @@ from ..engine.habitable_review import keys_from
 DECISIONS = ["Habitable (an engineer reviewed: people live or work there)", "Not habitable (reviewed)",
              "Remove the review (back to unverified)"]
 VALUES = [True, False, None]
+# 0.7.0: occupancy / vintage saved with the decision (habitable_review.OCCUPANCIES)
+OCCUPANCY_CHOICES = ["(not recorded)"] + list(habitable_review.OCCUPANCIES)
 
 
 class ReviewHabitable(QgsProcessingAlgorithm):
@@ -40,7 +42,9 @@ class ReviewHabitable(QgsProcessingAlgorithm):
                 "habitable_review.json in the dam folder; damit:classify, the chart and the Screener only read it. "
                 "Give the structure keys (the struct_key column of damit_hazard_dv_habitable_unverified.csv, typed "
                 "or as the CSV), the decision and who decided. 'Remove' deletes the review. Every change is kept in "
-                "the file's history. NSI occtype and USA Structures only SUGGEST: they never decide.")
+                "the file's history. NSI occtype and USA Structures only SUGGEST: they never decide. 0.7.0: an "
+                "occupancy (vacant / unoccupied / occasional) and a vintage can be saved with the decision; a vacant "
+                "ruling makes the structure not habitable under either rule (e.g. a vacated mobile-home pad).")
 
     def createInstance(self):
         return ReviewHabitable()
@@ -57,6 +61,11 @@ class ReviewHabitable(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum("DECISION", "Decision", options=DECISIONS, defaultValue=0))
         self.addParameter(QgsProcessingParameterString("REVIEWER", "Reviewed by (name of the engineer)"))
         self.addParameter(QgsProcessingParameterString("NOTE", "Note (why; e.g. site visit, aerial photo)", optional=True))
+        self.addParameter(QgsProcessingParameterEnum(
+            "OCCUPANCY", "Occupancy (vacant / unoccupied / occasional = not habitable, e.g. a vacated mobile-home pad)",
+            options=OCCUPANCY_CHOICES, defaultValue=0))
+        self.addParameter(QgsProcessingParameterString(
+            "VINTAGE", "Vintage / evidence date (e.g. 'pad vacated 2024, NAIP 2025')", optional=True))
         self.addOutput(QgsProcessingOutputFile("REVIEW_FILE", "habitable_review.json"))
 
     def processAlgorithm(self, p, context, feedback):
@@ -67,8 +76,15 @@ class ReviewHabitable(QgsProcessingAlgorithm):
         try:
             keys = keys_from(self.parameterAsString(p, "KEYS", context), self.parameterAsFile(p, "KEYS_CSV", context))
             dec = VALUES[self.parameterAsEnum(p, "DECISION", context)]
+            oi = self.parameterAsEnum(p, "OCCUPANCY", context)
+            occ = OCCUPANCY_CHOICES[oi] if oi > 0 else None
+            if occ and dec is True and occ in habitable_review.OCCUPANCY_NOT:
+                dec = None                   # the occupancy decides: the default decision is "Habitable"
             habitable_review.sign_off(path, keys, dec, self.parameterAsString(p, "REVIEWER", context),
-                                      self.parameterAsString(p, "NOTE", context))
+                                      self.parameterAsString(p, "NOTE", context), occupancy=occ,
+                                      vintage=self.parameterAsString(p, "VINTAGE", context))
+            if occ and dec is None:
+                dec = occ not in habitable_review.OCCUPANCY_NOT
         except (ValueError, OSError) as e:
             raise QgsProcessingException(str(e))
         feedback.pushInfo("{} structure(s): {} in {}".format(
