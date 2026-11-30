@@ -16,6 +16,10 @@ on:
             "damit_runner/flood/rasters.py", "damit_runner/flood/terrain3dep.py", "damit_runner/compat/gdalsafe.py",
             "damit_runner/tests/test_gdal_mode.py", "scripts/sync_pmp_runner_shared.py", ".github/workflows/damit_suite.yml"]
 
+env:
+  # DamIT Hazard 0.6.0: tests never look address points up online
+  DAMIT_ADDRESS_POINTS_OFFLINE: "1"
+
 jobs:
   pure:
     name: Core, Setup, Data, Hazard Lite, PMP (no QGIS)

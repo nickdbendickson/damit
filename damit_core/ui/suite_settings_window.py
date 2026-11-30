@@ -23,7 +23,7 @@ BUILTIN = (("suite", "Suite", 1), ("catalog", "Catalog", 2),
 # settings keys shown on each built-in tab (shared defaults are a different file)
 SUITE_KEYS = ("data_folder", "work_folder", "unit_system", "defaults_file", "pfds_cache")
 CATALOG_KEYS = ("catalog_dir", "state", "preset")
-LAYER_KEYS = ("dams_layer", "terrain", "structures_layer", "roads_layer", "rail_layer")
+LAYER_KEYS = ("dams_layer", "terrain", "structures_layer", "roads_layer", "rail_layer", "address_points_by_state")
 
 _SECTIONS = {}          # key -> {"factory", "title", "order"}
 _WINDOW = None          # the one live window, or None
