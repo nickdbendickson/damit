@@ -551,6 +551,8 @@ def run_breach(p, out_dir, log=print, cancel=None):
             log("Note: " + n)
     hy.to_csv(os.path.join(outputs, "breach_hydrograph.csv"))
     s = site(p, wkt, log)
+    from . import reservoir_us as RU                             # 0.20.0: a storage check, not hydraulics
+    bed = RU.check(p, wkt, s, model_dir, log)
     cell = float(p["cell_m"])
     # first domain from the flow trace on the planning DEM
     L = p["length_mi"] * MILE
@@ -562,7 +564,8 @@ def run_breach(p, out_dir, log=print, cancel=None):
                          p.get("z_units"))
     path, plen = G.trace_downstream(plan, s["inflow_xy"], L)
     bounds = G.path_bounds(path + [s["dam_xy"]], W, snap=cell)
-    warnings = list(s["checks"]) + ([sel["warning"]] if sel["warning"] else [])
+    warnings = list(s["checks"]) + ([sel["warning"]] if sel["warning"] else []) + \
+        (list(bed.get("warnings") or []) if bed else [])
     if scen == SCENARIO_FLOOD_NO_BREACH:
         warnings.append("NO breach is modelled: the flood is the routed outflow through the spillways and outlets and "
                         "over the crest, put in at the toe of the dam. The rasters are not a dam failure flood; do "
@@ -638,6 +641,7 @@ def run_breach(p, out_dir, log=print, cancel=None):
               "crs_wkt": wkt, "passes": g["passes"], "stop_reason": g["stop"], "warnings": warnings + g["warnings"],
               "grid_refine": refine, "grid_check": check, "anuga": anuga, "stats": stats,
               "hydrograph": _hydrograph_record(hy, dam, p),
+              "reservoir_bed": ({k: v for k, v in bed.items() if k != "warnings"} if bed else None),
               "scenario": scen, "breach_occurs": scen != SCENARIO_FLOOD_NO_BREACH,
               "flood": dict(flood_res.summary) if flood_res is not None else None,
               "dam": BR.dam_to_dict(dam),

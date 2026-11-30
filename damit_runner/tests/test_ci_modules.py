@@ -17,6 +17,8 @@ SCIPY = (
     "test_inflow_side",
     "test_dam_line_centre",
     "test_dem_hole_fill",
+    "test_reservoir_bed",
+    "test_reservoir_us",
 )
 
 
