@@ -241,6 +241,15 @@ class _Pickler(pickle.Pickler):
                                    QgsCoordinateReferenceSystem)
         except ImportError:
             raise NotSaved("cannot keep a {}".format(t.__name__))
+        # 0.6.0: a NULL attribute of a memory / OGR layer comes back as QVariant (PyQt5 QGIS 3.x) in each
+        # receptor's raw attributes, and every save was refused ("cannot keep a QVariant"); kept as its plain
+        # value (NULL -> None).
+        try:
+            from qgis.PyQt.QtCore import QDate, QDateTime, QVariant
+            if isinstance(obj, (QVariant, QDate, QDateTime)):
+                return ("val", _plain_attr(obj))
+        except ImportError:
+            pass
         if isinstance(obj, QgsGeometry):
             return ("geom", bytes(obj.asWkb()) if not obj.isNull() else b"")
         if isinstance(obj, QgsRectangle):
@@ -279,6 +288,8 @@ class _Unpickler(pickle.Unpickler):
             return datetime.date.fromisoformat(pid[1])
         if kind == "dt":
             return datetime.datetime.fromisoformat(pid[1])
+        if kind == "val":
+            return pid[1]
         raise pickle.UnpicklingError("unknown object kind")
 
 

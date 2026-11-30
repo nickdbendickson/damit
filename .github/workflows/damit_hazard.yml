@@ -6,6 +6,10 @@ on:
   pull_request:
     paths: ["damit_hazard/**", "damit_catalog/**", ".github/workflows/damit_hazard.yml"]
 
+env:
+  # DamIT Hazard 0.6.0: tests never look address points up online
+  DAMIT_ADDRESS_POINTS_OFFLINE: "1"
+
 jobs:
   engine:
     name: Engine and catalog (no QGIS)

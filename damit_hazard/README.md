@@ -220,6 +220,16 @@ Those points count as ND 911 address points under the same rule as DWR `ndhazard
 
 **An E911 point at a structure already in another layer tags it (0.4.2 review fix, damit #113).** An official address point that falls on a building another structure layer already holds is not counted as a second (presumed-home) structure: it marks that structure as its 911 point. It is matched within 30 ft when `Placement` is `Structure`, and within 100 ft when the point is placed at the driveway, parcel or property access (`ADDRESS_MERGE_FT` / `ADDRESS_SNAP_FT` in `algorithms/classify.py`, the same values as DWR Hazard's `STRUCTURE_MERGE_DIST_FT` / `ADDRESS_SNAP_FT`). Only the points that match no structure become structures of their own; the log says how many of each. A `SOURCE` that only ends in the digits 911 (a street number, "PO BOX 1911") is not a 911 source; it has to end in the word 911 ("SARGENT COUNTY 911").
 
+### Address points anywhere in the US (0.6.0)
+
+Outside North Dakota (no `NDGISHUB_address_points` layer in the pack) and with `ADDRESS_POINTS` empty, `damit:classify` looks address points up online for the depth raster's extent (`engine/address_points.py`, parameter `ONLINE_ADDRESS_POINTS`, on by default; `DAMIT_OFFLINE=1` or `DAMIT_ADDRESS_POINTS_OFFLINE=1` turns it off):
+
+1. a layer you set for the dam's state: DamIT setting `address_points_by_state` (Suite settings > Layers), e.g. `{"PA": "https://.../FeatureServer/0"}` or `{"MN": "/data/mn_address_points.gpkg"}`;
+2. a built-in state layer where the dam's county is not in the NAD (today only the Nebraska PSC NG911 layer);
+3. the USDOT **National Address Database** (NAD) ArcGIS layer (~97 million points, compiled 2026-09-30).
+
+The NAD **County Participation Status** layer is read for the dam's county and written to the report (`address_points` in the JSON). Where the NAD has no data for the county, an empty answer is flagged `address_points_no_coverage`: missing data, not "no homes". NAD points count like ND E911 points; `Addr_Type` fills `type` when it says Residential / Commercial / Industrial / Educational / Government, and unit / suite addresses on one spot are one structure (`address_units`). Which states the NAD covers and each state's own layer: [docs/ADDRESS_POINTS_BY_STATE.md](../docs/ADDRESS_POINTS_BY_STATE.md).
+
 ### Habitability: 911 address points, NSI, USA Structures and the engineer's review (0.4.0)
 
 * **The engineer's review.** `damit:reviewhabitable` (Processing Toolbox, *DamIT Hazard*) saves `reviewed_habitable`
