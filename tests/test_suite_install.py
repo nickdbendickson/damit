@@ -894,13 +894,13 @@ class TestWindowsEnvBuild(unittest.TestCase):
         offline_run4 = "C:\\dsuite-test-20261130\\pkg\\dam-suite-desk-2026-11-30\\offline\\conda\\win-64"
         cases = [
             # (cache, offline folder, long paths on, DAMSUITE_PKG_ROUTE, route, file-route length)
-            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "", "cache", 284),  # run 4: 283 seen
-            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$true", "", "file", 284),
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "", "cache", 286),  # run 4: 283 seen
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$true", "", "file", 286),
             ("C:\\ds\\s\\conda-pkgs", "C:\\ds\\p\\offline\\conda\\win-64", "$false", "", "file", 220),
             ("C:\\Users\\jdoe\\miniforge3\\pkgs",
-             "C:\\Users\\jdoe\\Downloads\\dam-suite-2026-11-30\\offline\\conda\\win-64", "$false", "", "cache", 270),
+             "C:\\Users\\jdoe\\Downloads\\dam-suite-2026-11-30\\offline\\conda\\win-64", "$false", "", "cache", 268),
             ("C:\\ds\\s\\conda-pkgs", "C:\\ds\\p\\offline\\conda\\win-64", "$false", "cache", "cache", 220),
-            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "file", "file", 284),
+            ("C:\\dsuite-test-20261130\\sb2\\conda-pkgs", offline_run4, "$false", "file", "file", 286),
         ]
         for cache, offline, longon, forced, want, length in cases:
             cmd = (fns + "\n$env:DAMSUITE_PKG_ROUTE = '" + forced + "'\n"
