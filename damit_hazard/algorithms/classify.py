@@ -9,7 +9,7 @@ import json
 import os
 
 from qgis.core import (QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, QgsField,
-                       QgsFields, QgsGeometry, QgsProcessingAlgorithm, QgsProcessingException,
+                       QgsFields, QgsGeometry, QgsPointXY, QgsProcessingAlgorithm, QgsProcessingException,
                        QgsProcessingLayerPostProcessorInterface, QgsProcessingOutputNumber,
                        QgsProcessingOutputString, QgsProcessingParameterBoolean,
                        QgsProcessingParameterEnum, QgsProcessingParameterFeatureSource,
@@ -19,8 +19,8 @@ from qgis.core import (QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, Qg
                        QgsProcessingOutputFile)
 
 from .. import compat, evalcache, styles
-from ..engine import (address_points as AP, catalog as C, core, dam_record, dvchart, e911_pack, habitability, habitable_review, rail_lookup,
-                      receptors as R, report, tm11, usa_structures)
+from ..engine import (address_points as AP, catalog as C, core, dam_record, dvchart, e911_pack, habitability,
+                      habitable_review, rail_lookup, receptors as R, report, review_needed, tm11, usa_structures)
 from ..sampling import rasters as S
 
 SCENARIO_IDS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
@@ -499,15 +499,17 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             feedback.pushInfo("Habitability review {}: {} structure(s) reviewed.".format(path, len(reviews)))
         return reviews, path
 
-    def _usa_check(self, usa_src, tol_m, recs, crs, context, feedback, layers_info):
-        """Check each structure point against the USA Structures footprints (advisory; fills usa_* on the receptors)."""
+    def _usa_check(self, usa_src, tol_m, recs, crs, context, feedback, layers_info, sample=None):
+        """Check each structure point against the USA Structures footprints (advisory; fills usa_* on the receptors).
+        sample = (raster paths, metres, cfg): 0.7.0 also samples the depth on the nearest footprint of a point that is
+        not on one (within review_needed.OFFSET_SEARCH_M) into footprint_alt / footprint_offset_m."""
         if usa_src is None or not getattr(self, "_xy", None):
             return
         f2m = compat.feet_to_map_units(crs)
         unit_m = 0.3048 / f2m if f2m else 1.0              # metres per map unit
         xs = [v[0] for v in self._xy.values()]
         ys = [v[1] for v in self._xy.values()]
-        pad = tol_m / unit_m + 5.0 / unit_m
+        pad = max(tol_m, review_needed.OFFSET_SEARCH_M) / unit_m + 5.0 / unit_m
         xf = QgsCoordinateTransform(crs, usa_src.sourceCrs(), context.transformContext())
         back = QgsCoordinateTransform(usa_src.sourceCrs(), crs, context.transformContext())
         from qgis.core import QgsRectangle
@@ -536,15 +538,89 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
         by = {r["id"]: r for r in recs}
         for rid, e in got.items():
             by[rid].update(e)
+        n_off = self._footprint_offsets(pts, fps, by, unit_m, sample, feedback)
         n = {k: sum(1 for e in got.values() if e["usa_struct_match"] == k) for k in ("inside", "near", "none")}
         n_diff = sum(1 for e in got.values() if e["usa_occ_check"] == "differs")
         feedback.pushInfo("USA Structures check ({} footprint(s) near the structures, {} m): {} inside, {} near, {} with "
-                          "no footprint, {} occupancy class(es) differ from the NSI occtype.".format(
-                              len(fps), tol_m, n["inside"], n["near"], n["none"], n_diff))
+                          "no footprint, {} occupancy class(es) differ from the NSI occtype; {} point(s) off their "
+                          "footprint sampled on it.".format(
+                              len(fps), tol_m, n["inside"], n["near"], n["none"], n_diff, n_off))
         if layers_info is not None:
             layers_info.append({"role": "usa structures", "source": usa_src.sourceName(), "modified": None, "size": None,
                                 "note": "{} footprint(s) read, tolerance {} m: {} inside, {} near, {} none".format(
                                     len(fps), tol_m, n["inside"], n["near"], n["none"])})
+
+    def _footprint_offsets(self, pts, fps, by, unit_m, sample, feedback):
+        """0.7.0: for each structure point not inside a footprint, the nearest footprint within
+        review_needed.OFFSET_SEARCH_M: sample the depth raster on it (footprint_alt) and keep the offset in metres.
+        A sampling problem is a warning, never a failed run. Returns how many were sampled."""
+        for r in by.values():
+            r.pop("footprint_alt", None)
+            r.pop("footprint_offset_m", None)
+        if not sample or not fps:
+            return 0
+        paths, metres, cfg = sample
+        radius = review_needed.OFFSET_SEARCH_M / unit_m
+        index = usa_structures.build_index(fps, max(60.0 / unit_m, radius * 2))
+        items, offs = {}, {}
+        for rid, (x, y, _l) in pts.items():
+            if by[rid].get("usa_struct_match") == "inside":
+                continue
+            kind, d, f = usa_structures.match_point(x, y, index, radius)
+            if f is None or kind == "inside":
+                continue
+            rings = [[QgsPointXY(px, py) for px, py in ring] for ring in f["parts"][0]]
+            geom = QgsGeometry.fromMultiPolygonXY([[[QgsPointXY(px, py) for px, py in ring] for ring in part]
+                                                   for part in f["parts"]]) if len(f["parts"]) > 1 \
+                else QgsGeometry.fromPolygonXY(rings)
+            c = geom.centroid().asPoint()
+            items[rid] = (bytes(geom.asWkb()), (c.x(), c.y()), None)
+            offs[rid] = round(d * unit_m, 1)
+        if not items:
+            return 0
+        try:
+            g = cfg["general"]
+            f2m = 0.3048 / unit_m
+            rs = S.open_rasters(paths, metres=bool(metres))
+            hyd = S.sample_structures(items, rs, g["edge_ring_ft"] * f2m, g["point_radius_ft"] * f2m)
+        except Exception as e:                       # noqa: BLE001 - advisory; never fails the run
+            feedback.pushWarning("Footprint offset check skipped: {}: {}".format(type(e).__name__, e))
+            return 0
+        for rid, h in hyd.items():
+            by[rid]["footprint_alt"] = {k: h.get(k) for k in review_needed.HYD_KEYS if k in h}
+            by[rid]["footprint_offset_m"] = offs.get(rid)
+        return len(hyd)
+
+    def _needs_review(self, res, cat, cfg, runs, charts, dam, layers_info, best, rule, usa_on, usa_tol, feedback):
+        """0.7.0: res["needs_review"] (review_needed.collect) and, when footprint offsets are listed, the class with
+        those structures scored on their footprints. Advisory; never changes the suggestion."""
+        wet_min = float(cfg["general"].get("wet_min_depth_ft", 0.0))
+        needs = review_needed.collect(list(best.values()), wet_min, usa_tol if usa_on else None)
+        off = [e["id"] for e in needs if any(x["code"] == "footprint_offset" for x in e["reasons"])]
+        alt_label = None
+        if off:
+            try:
+                alt, n = review_needed.alt_runs(runs, off)
+                ra = core.classify(cat, cfg, alt, dam=dict(dam or {}), charts=charts, layers=list(layers_info),
+                                   habitable_rule=rule)
+                if ra["suggested_class"] != res["suggested_class"]:
+                    alt_label = ra["suggested_label"]
+                    review_needed.mark_class_change(needs, res["suggested_label"], alt_label)
+            except Exception as e:                   # noqa: BLE001 - advisory
+                feedback.pushWarning("Footprint class check skipped: {}: {}".format(type(e).__name__, e))
+        res["needs_review"] = needs
+        res["needs_review_summary"] = review_needed.summary(needs)
+        res["footprint_class"] = alt_label
+        if needs:
+            parts = ", ".join("{} {}".format(v, k.replace("_", " ")) for k, v in res["needs_review_summary"].items())
+            msg = "{} receptor(s) need review ({}).".format(len(needs), parts)
+            if alt_label:
+                msg += " Scored on their building footprints, the class would be {} (now {}).".format(
+                    alt_label, res["suggested_label"])
+            msg += " Rule on them with damit:reviewhabitable (habitable, occupancy, vintage)."
+            res["flags"].append({"level": "warning", "code": "receptors_need_review", "method": None, "scenario": None,
+                                 "receptors": [e["id"] for e in needs], "message": msg})
+            feedback.pushWarning(msg)
 
     def _habitability(self, res, cat, cfg, runs, charts, dam, layers_info, best, rule, rv_path, reviews, feedback):
         """res["habitability"]: the wet structures under the 911 / reviewed rule against the rule M6 follows, the review
@@ -755,7 +831,8 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 self._xy = dict(item.get("xy") or {})
                 habitable_review.apply(recs, reviews)
                 self._usa_check(usa_src, usa_tol, recs, QgsRasterLayer(paths["depth"], "depth").crs(),
-                                context, feedback, layers_info if i == 0 else None)
+                                context, feedback, layers_info if i == 0 else None,
+                                sample=(paths, spec.get("metres", metres), cfg))
                 filled = rail_lookup.apply(recs, trains_rows)
                 if filled:
                     feedback.pushWarning("{} rail receptor(s) took trains per day from RAIL_TRAINS_LOOKUP: {}".format(
@@ -775,6 +852,8 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             feedback.setProgress(10 + 60.0 * (i + 1) / max(len(sampled), 1))
         res = core.classify(cat, cfg, runs, dam=dam, charts=charts, layers=layers_info, habitable_rule=rule)
         self._habitability(res, cat, cfg, runs, charts, dam, layers_info, best, rule, rv_path, reviews, feedback)
+        self._needs_review(res, cat, cfg, runs, charts, dam, layers_info, best, rule, usa_src is not None, usa_tol,
+                           feedback)
         cov = getattr(self, "_address_coverage", None)
         if cov:
             res["address_points"] = cov
@@ -927,7 +1006,8 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             self._xy = dict(item.get("xy") or {})
             habitable_review.apply(recs, reviews)
             crs = QgsRasterLayer(item["paths"]["depth"], "depth").crs()
-            self._usa_check(usa_src, usa_tol, recs, crs, context, feedback, layers_info if i == 0 else None)
+            self._usa_check(usa_src, usa_tol, recs, crs, context, feedback, layers_info if i == 0 else None,
+                            sample=(item["paths"], item["spec"].get("metres", metres), cfg))
             filled = rail_lookup.apply(recs, trains_rows)
             if filled:
                 feedback.pushWarning("{} rail receptor(s) took trains per day from RAIL_TRAINS_LOOKUP: {}".format(
@@ -1006,9 +1086,12 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                      ("habitable_basis", compat.FT_STRING), ("usa_struct_match", compat.FT_STRING),
                      ("usa_struct_dist_m", compat.FT_DOUBLE), ("usa_struct_id", compat.FT_STRING),
                      ("usa_occ_cls", compat.FT_STRING), ("usa_prim_occ", compat.FT_STRING),
-                     ("usa_occ_check", compat.FT_STRING)):
+                     ("usa_occ_check", compat.FT_STRING), ("footprint_offset_m", compat.FT_DOUBLE),
+                     ("footprint_depth_ft", compat.FT_DOUBLE), ("occupancy", compat.FT_STRING),
+                     ("vintage", compat.FT_STRING), ("needs_review", compat.FT_STRING)):
             fields.append(QgsField(n, t))
         labels = res["config"]["labels"]
+        review = {e["id"]: ",".join(x["code"] for x in e["reasons"]) for e in res.get("needs_review") or []}
         written, first = set(), True
         for key, kind, src in sources:
             wkb = src.wkbType()
@@ -1042,7 +1125,9 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                                  None if r.get("reviewed_habitable") is None else int(bool(r["reviewed_habitable"])),
                                  hstat, hbasis, r.get("usa_struct_match"), r.get("usa_struct_dist_m"),
                                  r.get("usa_struct_id"), r.get("usa_occ_cls"), r.get("usa_prim_occ"),
-                                 r.get("usa_occ_check")])
+                                 r.get("usa_occ_check"), r.get("footprint_offset_m"),
+                                 (r.get("footprint_alt") or {}).get("depth_ft"), r.get("occupancy"),
+                                 r.get("vintage"), review.get(rid)])
                 feats.append(f)
             prov.addFeatures(feats)
             opts = QgsVectorFileWriter.SaveVectorOptions()

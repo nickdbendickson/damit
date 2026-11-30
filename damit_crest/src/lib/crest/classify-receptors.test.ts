@@ -9,9 +9,11 @@ import {
   hazardStatus,
   hazardType,
   paperStamp,
+  parseNeedsReview,
   receptorCount,
   receptorKey,
   reportLead,
+  reviewNeededLines,
 } from "./classify-receptors.ts";
 import { analyze } from "./engine.ts";
 import { handoffDam } from "./handoff.ts";
@@ -167,6 +169,31 @@ describe("the Report leads with damit:classify's class for the chosen jurisdicti
     assert.ok(!lead.incomplete);
     assert.ok(lead.lines.some((l) => l.startsWith("Real receptor layers: rail from BTS NTAD")));
     assert.ok(lead.lines.some((l) => l.startsWith("Rail trains per day from /w/trains.csv")));
+  });
+
+  it("receptors needing review are listed under the class, advisory, with the footprint class first", () => {
+    const needsReview = parseNeedsReview([
+      { key: "site_nguid:{A}", is911: true, depthFt: 0, footprintDepthFt: 3.2, offsetM: 14.7, codes: ["footprint_offset", "footprint_offset_class"], why: "point is 14.7 m from the nearest building footprint" },
+      { key: "site_nguid:{B}", is911: true, depthFt: 0.9, codes: ["address_no_footprint"], why: "wet address point with no building footprint within 12.0 m" },
+      "junk",
+    ]);
+    assert.equal(needsReview.length, 2);
+    const d = classified({ ...dam(), classification: { mode: "preset", preset: "NE" } }, {
+      suggestedClass: "Low",
+      needsReview,
+      needsReviewTotal: 3,
+      needsReviewSummary: { footprint_offset: 1, footprint_offset_class: 1, address_no_footprint: 1, occupancy_unrecorded: 1 },
+      footprintClass: "High",
+    });
+    const lead = reportLead(d, analyze(d));
+    assert.match(lead.title, /: Low$/); // advisory: the class is unchanged
+    const i = lead.lines.findIndex((l) => l.startsWith("Receptors needing review: 3"));
+    assert.ok(i > 0, lead.lines.join("\n"));
+    assert.match(lead.lines[i], /1 point off its building footprint, 1 wet address point with no footprint, 1 no occupancy recorded/);
+    assert.match(lead.lines[i + 1], /the class would be High \(now Low\)/);
+    assert.match(lead.lines[i + 2], /^Review site_nguid:\{A\} \(address point\): depth 0\.0 ft, 3\.2 ft on the footprint 14\.7 m away/);
+    assert.equal(lead.lines[i + 4], "1 more in the run report and the receptors GeoPackage (needs_review field).");
+    assert.deepEqual(reviewNeededLines({ suggestedClass: "Low" }), []);
   });
 
   it("a result from before the real-receptor lookup is out of date, not the class", () => {

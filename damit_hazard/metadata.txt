@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.6.0
+version=0.7.0
 icon=icon.svg
 author=N.D. Bendickson
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,24 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.7.0 - 2026-11-30
+      * Receptors needing review (engine/review_needed.py). With USA Structures footprints given
+        (USA_STRUCTURES), damit:classify lists the structures an engineer should look at: a structure
+        point off its building footprint (nearest footprint within 30 m) where the depth sampled on the
+        footprint differs (wet on one and dry on the other, or by 1 ft or more; DWR-8278: a 14.7 m
+        offset flipped the dam from Low to High); a wet official address point (911 / NAD) with no
+        footprint within the tolerance (Absaraka, 519 and 535 8th St N); a wet mobile home or
+        campground with no occupancy recorded. Classify re-runs the methods with the offset structures
+        scored on their footprints and says when that would change the class (footprint_class). The
+        list is in the report (section "Receptors needing review", JSON needs_review), the warning flag
+        receptors_need_review, and the receptors GeoPackage (fields needs_review, footprint_offset_m,
+        footprint_depth_ft, occupancy, vintage). Advisory: the class itself does not change.
+      * damit:reviewhabitable takes an occupancy (overnight, regular, daytime, regular_daytime,
+        occasional, unoccupied, vacant) and a vintage (year built or era), saved in habitable_review.json.
+        An occupancy alone decides the ruling (occasional / unoccupied / vacant = not habitable); one
+        that contradicts the decision is refused. A ruled structure leaves the review list.
+      * RESULT CHANGE (only with a ruling): a structure ruled occasional / unoccupied / vacant is not
+        habitable under the legacy rule either (a vacated mobile-home pad no longer counts for M6).
     0.6.0 - 2026-11-30
       * Address points anywhere in the US. When ADDRESS_POINTS is empty and the offline pack has no ND
         E911 layer, damit:classify looks address points up online for the depth raster's extent
