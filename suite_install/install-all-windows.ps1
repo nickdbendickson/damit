@@ -267,17 +267,55 @@ function EnvPrefix($n) {
   if ($n -eq 'ndqgis' -and $QgisEnv) { return $QgisEnv }
   Join-Path $CondaBase "envs\$n" }
 
+# Install test 2026-11-30 (Windows 11, long paths off): mamba unpacks a package given as a file:/// URL into
+# <package cache>\file\<the package file's whole folder path>\<name-version-build>\..., so the cache folder and the
+# offline folder are both inside every unpacked file's path. With the cache in C:\dsuite-test-20261130\sb2\conda-pkgs
+# and the offline folder under C:\dsuite-test-20261130\pkg\dam-suite-desk-2026-11-30, draco and qt-main headers
+# reached 283 characters; Windows stops at 260, mamba said only "Package cache error", and the install stopped after
+# 38 minutes (then crashed on the missing ndanuga python.exe). A package's own part (its name-version-build folder
+# and longest file inside) is up to about $PkgOwnMax characters. When that route would pass $PkgPathMax, the packages
+# are put in the cache under their own file names instead and installed by their conda-forge URLs (--offline: nothing
+# is downloaded), which mamba unpacks into <package cache>\<name-version-build>, as for any conda-forge install.
+# DAMSUITE_PKG_ROUTE=file or cache picks one route.
+$PkgOwnMax = 160; $PkgPathMax = 250
+function LongPathsOn {
+  try { (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -ErrorAction Stop).LongPathsEnabled -eq 1 }
+  catch { $false }
+}
+function PkgCacheDir { if ($env:CONDA_PKGS_DIRS) { ($env:CONDA_PKGS_DIRS -split ';')[0].TrimEnd('\') } else { Join-Path $CondaBase 'pkgs' } }
+# the longest unpacked path each route makes: <cache>\file\<offline folder>\noarch\<package>, or <cache>\<package>
+function FileRouteLength($cache, $offline) { $cache.TrimEnd('\').Length + '\file\'.Length + $offline.TrimEnd('\').Length + '\noarch\'.Length + $PkgOwnMax }
+function CacheRouteLength($cache) { $cache.TrimEnd('\').Length + 1 + $PkgOwnMax }
+function PkgRoute($cache, $offline, $longOn) {
+  if ($env:DAMSUITE_PKG_ROUTE -eq 'file' -or $env:DAMSUITE_PKG_ROUTE -eq 'cache') { return $env:DAMSUITE_PKG_ROUTE }
+  if ($longOn -or (FileRouteLength $cache $offline) -le $PkgPathMax) { return 'file' }
+  return 'cache'
+}
+function SeedPkg($src, $dst) {
+  # the package under its own file name in the cache: a hard link (same drive, no copy), else a copy
+  if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
+  try { $null = New-Item -ItemType HardLink -Path $dst -Value $src -ErrorAction Stop }
+  catch { Copy-Item -LiteralPath $src -Destination $dst -Force }
+}
+
 function Make-Env($name, $role) {
   if (Test-Path (Join-Path (EnvPrefix $name) 'conda-meta')) { Ok "conda env $name already exists (kept)"; return $true }
   if ($QgisEnv) { Warn "-QgisEnv: conda env $name is not built (no env is built with -QgisEnv)"; return $false }
   $lock = Join-Path $Here "locks\$P\$role.lock"
   if (-not (Test-Path $lock)) { Warn "no lock for $role"; return $false }
   $spec = New-Object System.Collections.Generic.List[string]; $spec.Add('@EXPLICIT')
+  if ($PkgRoute -eq 'cache') { $null = New-Item -ItemType Directory -Force -Path $PkgCache }
   foreach ($l in (LockLines $lock)) {
     $f = PkgPath $l[0]
     if (-not (Test-Path $f) -or (Sha $f) -ne $l[1]) { Warn "package missing or bad sha256: $(Split-Path $f -Leaf)"; return $false }
-    $u = ([Uri]$f).AbsoluteUri       # file:///C:/Users/... (spaces encoded)
-    $spec.Add("$u#$($l[2])")
+    if ($PkgRoute -eq 'cache') {
+      $c = Join-Path $PkgCache (Split-Path $f -Leaf)
+      if (-not (Test-Path -LiteralPath $c) -or (Sha $c) -ne $l[1]) { SeedPkg $f $c }
+      $spec.Add("$($l[0])#$($l[2])")  # the conda-forge URL: mamba finds the file in its cache and downloads nothing
+    } else {
+      $u = ([Uri]$f).AbsoluteUri       # file:///C:/Users/... (spaces encoded)
+      $spec.Add("$u#$($l[2])")
+    }
   }
   $tmp = Join-Path $env:TEMP "damsuite-$name.txt"
   [IO.File]::WriteAllLines($tmp, $spec)
@@ -285,13 +323,27 @@ function Make-Env($name, $role) {
   # -Sandbox: mamba's home is the sandbox while it runs (it rewrites ~\.conda\environments.txt otherwise)
   $keep = @{ USERPROFILE = $env:USERPROFILE; HOME = $env:HOME }
   if ($Sandbox) { $env:USERPROFILE = Join-Path $Sandbox '.home'; $env:HOME = $env:USERPROFILE }
-  try { & $Mamba create -y --offline -p (EnvPrefix $name) --file $tmp }
+  # mamba's output goes to the window, not into this function's result: a PowerShell function returns everything its
+  # commands write, so the result held mamba's lines too and `-not (Make-Env ...)` was false even when mamba
+  # failed (install test 2026-11-30: no stop at ndqgis, a crash later at ndanuga's missing python.exe)
+  try { & $Mamba create -y --offline -p (EnvPrefix $name) --file $tmp | Out-Host; $code = $LASTEXITCODE }
   finally { $env:USERPROFILE = $keep.USERPROFILE; $env:HOME = $keep.HOME }
-  $okc = ($LASTEXITCODE -eq 0); Remove-Item $tmp -ErrorAction SilentlyContinue
-  return $okc
+  Remove-Item $tmp -ErrorAction SilentlyContinue
+  if ($code -eq 0) { return $true }
+  Warn "mamba could not build conda env $name (exit code $code; its own message is above)"
+  # a half-built env would be kept as 'already exists' by the next run: this call made it, so it goes
+  if (Test-Path (EnvPrefix $name)) { Remove-Item -Recurse -Force (EnvPrefix $name) -ErrorAction SilentlyContinue }
+  return $false
 }
 
 Say 'Conda environments'
+$PkgCache = PkgCacheDir; $LongOn = LongPathsOn
+$PkgRoute = PkgRoute $PkgCache $CondaPkgs $LongOn
+if ($PkgRoute -eq 'cache' -and -not $LongOn -and (CacheRouteLength $PkgCache) -gt 258) {
+  Die "the conda package cache $PkgCache is too long a path: unpacked files would pass Windows' 260-character limit (long paths are off). Nothing was built. Run it again with a shorter folder, e.g.  install-all-windows.cmd -Sandbox C:\ds\s, or turn on Windows long paths (an administrator: LongPathsEnabled = 1)." }
+if ($PkgRoute -eq 'cache') {
+  Ok "packages go into $PkgCache under their own names ($((FileRouteLength $PkgCache $CondaPkgs)) characters by the file route; Windows long paths are off)"
+} else { Ok "packages are installed from $CondaPkgs" }
 if (-not (Make-Env 'ndqgis' 'ndqgis')) { Die 'the QGIS env could not be built' }
 if ($QgisEnv) {
   Ok "QGIS env: $QgisEnv (-QgisEnv: used as it is, nothing built)"
