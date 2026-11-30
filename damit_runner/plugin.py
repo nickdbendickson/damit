@@ -13,6 +13,11 @@ class DamitRunnerPlugin(object):
         QgsApplication.processingRegistry().addProvider(self.provider)
 
     def initGui(self):  # noqa: N802
+        try:          # 0.17.0: the vendored Boann copy against BOANN.lock, in the message log
+            from .compat import boann_check
+            boann_check.log_selfcheck("DamIT Runner")
+        except Exception:  # noqa: BLE001 - never block the plugin's start-up
+            pass
         self.initProcessing()
 
     def unload(self):
