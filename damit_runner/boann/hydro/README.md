@@ -34,7 +34,7 @@ name them and say so. Confirm a final hazard classification with a LISFLOOD-FP r
 
 | File | What it is |
 |---|---|
-| `kernels.metal` | The ACC scheme, as seven Metal compute kernels (one thread per cell or face). |
+| `kernels.metal` | The ACC scheme, as six Metal compute kernels (one thread per cell or face). |
 | `kernels_fv.metal` | The shock-capturing HLLC finite-volume scheme, as four Metal kernels. |
 | `mf_shim.h`, `cpu_kernels.cpp`, `cpu_kernels_fv.cpp` | The CPU build: the same `*.metal` kernels compiled as C++ (one core). |
 | `backends.py` | `MetalBackend` / `CpuBackend`, parameterised by a `Spec` (`FLOOD_SPEC` or `FV_SPEC`): one Metal/`ctypes` and one C++ build path, shared by both schemes. |
@@ -201,6 +201,38 @@ The kernels run only on the wet part of the grid plus a margin wider than one ba
 for output times, the wet box and progress. A window as big as the grid gives the same numbers
 bit for bit (test).
 
+## The inflow-aware time step (`sourcecfl`, Runner 3.104.0, Boann 6.13.0)
+
+Opt-in, for ACC and the sub-grid local-inertial engine: `sourcecfl` in the `.par` (the Runner's
+CLI `model.source_cfl`, written only for those two Boann engines). LISFLOOD-FP 8.3's step,
+`cfl dx / sqrt(g h_max)`, looks only at the deepest water. A large point source pushes water out of
+its cell faster than that, and at fine cells a breach inflow overshoots its cells and checkerboards
+the valley downstream while the mass balance stays closed (so the Runner's mass check cannot see
+it). With `sourcecfl` the step is also held, at every source cell, to
+
+    dt <= cfl dx / (q / h_s + sqrt(g h_s)),   q = Q / dx,   h_s = max(depth, (q^2 / g)^(1/3))
+
+(`mf_src_dt` in `kernels.metal` and `kernels_subli.metal`, in the one-thread `k_begin`; the
+sub-grid engine uses the coarse cell width and the depth above the cell's lowest sub-cell). It
+cuts the step only while a source pours in faster than the deepest water's wave speed and moves
+only the source cells and their near field. Off, nothing changes.
+
+Lake Delhi 2010 at 10 m (Runner deck, n 0.05, 4.59 M cells, 9 breach cells, a 5 h window around
+the 140,900 cfs peak; CPU build, 2026-11-28; reference CFL 0.5, which CFL 0.35 matches):
+
+| Run | Steps | Deepest | Checkerboard cells (#504 rule) | Depth gap p99 |
+|---|---|---|---|---|
+| CFL 0.7 (LISFLOOD-FP default) | 37,125 | 38.31 m | 2,312 | 15.5 m |
+| CFL 0.5 | 34,112 | 13.55 m | 0 | 0 |
+| CFL 0.7 + `sourcecfl` | 28,567 | 13.55 m | 0 | 0.001 m |
+
+Before the breach (26,000 cfs through the same cells) CFL 0.7 put 14.9 m in the breach cells
+against 6.2 m converged; with `sourcecfl`, 6.2 m in 21,482 steps. Adaptive theta (Sridharan et al.
+2020), a Froude cap and a step from `|u| + sqrt(g h)` were tried on the same window and did not
+match the converged flood. On a shallow plain fed by one large source cell the bound can take
+about twice the steps of plain CFL 0.7 (`tests/test_boann_source_cfl.py`: 500 m3/s into one 10 m
+cell; the source cell 2.2 m against 1.93 m converged and 5.0 m plain, every other cell to the mm).
+
 ## Checks (cloud, CPU build of the kernels, 2026-11-18)
 
 | Case | vs LISFLOOD-FP 8.3 (same deck) | Built-in numpy engine, same deck |
@@ -242,7 +274,7 @@ Kuiry (2024, *Water Resources Research* 60, e2023WR035334), with two departures 
 |---|---|
 | `subgrid.py` | Builds the per-cell and per-face tables from the fine DEM (shared with sub-grid FV). |
 | `subli_ref.py` | The float64 reference: states the scheme, the paper's equations and the departures. |
-| `kernels_subli.metal`, `cpu_kernels_subli.cpp` | The kernels (seven per step, plus three tile kernels, 30 buffers) and their CPU build. |
+| `kernels_subli.metal`, `cpu_kernels_subli.cpp` | The kernels (six per step, plus three tile kernels, 30 buffers) and their CPU build. |
 | `subli_backend.py` | The kernel's `Params`, buffer layout and dispatch plan (Runner only, not in Screening). |
 | `engine_subli.py` | The driver: reads an ordinary deck, runs on the wet window, writes fine rasters. |
 
@@ -338,7 +370,7 @@ land beside it inside the same cell. No per-sub-segment velocity. Not in Screeni
 
 ## Not done (phase 2 and later)
 
-- Speed: one command buffer per batch, seven dispatches per step encoded from Python; an
+- Speed: one command buffer per batch, six dispatches per step encoded from Python; an
   indirect command buffer or kernel fusion would cut the host cost on small grids.
 - The CPU build runs on several cores with OpenMP where the compiler has it (on a Mac, the
   performance cores only by default, Runner 3.89.0; `DAMSAFETY_MF_THREADS=N` picks N, 0 = every
