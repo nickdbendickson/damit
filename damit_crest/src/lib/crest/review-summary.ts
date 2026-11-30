@@ -34,7 +34,8 @@ export function classBadge(dam: DamRecord, result: Pick<Analysis, "flood">, alg 
     const missing = Object.keys(r.notChecked ?? {}).map((k) => k.toLowerCase());
     return { state: "partial", text: `Partial: at least ${r.suggestedClass}`, note: `${missing.join(", ") || "some layers"} not checked, so this is a lower bound.`, ordinal: ord, jurisdiction };
   }
-  return { state: "current", text: r.suggestedClass, note: `Classified ${r.classifiedAt.slice(0, 10)}${r.warnings ? `; ${r.warnings} warning${r.warnings === 1 ? "" : "s"} in the run report` : ""}.`, ordinal: ord, jurisdiction };
+  const review = r.needsReviewTotal ? `; ${r.needsReviewTotal} receptor${r.needsReviewTotal === 1 ? "" : "s"} need${r.needsReviewTotal === 1 ? "s" : ""} review${r.footprintClass ? ` (on their footprints: ${r.footprintClass})` : ""}` : "";
+  return { state: "current", text: r.suggestedClass, note: `Classified ${r.classifiedAt.slice(0, 10)}${r.warnings ? `; ${r.warnings} warning${r.warnings === 1 ? "" : "s"} in the run report` : ""}${review}.`, ordinal: ord, jurisdiction };
 }
 
 export type Tile = { key: string; label: string; value: string; note: string };

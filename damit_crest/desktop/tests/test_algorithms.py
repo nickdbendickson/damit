@@ -82,7 +82,7 @@ if args[:1] == ["help"]:
         params = ["PRESET", "METHODS", "MODIFIERS", "SCENARIOS", "OVERRIDES", "APPLY_ADVISORY", "RUN_SCENARIO",
                   "MODEL_DIM", "DEPTH", "VELOCITY", "DV", "WSE", "NONBREACH", "ARRIVAL", "METRES", "TERRAIN", "TERRAIN_UNITS", "STRUCTURES",
                   "ROADS", "RAIL", "FACILITIES", "LIFELINES", "ENVIRONMENT", "DOMAIN", "EXTRA_RUNS", "DAM_JSON",
-                  "CHARTS_JSON", "RAIL_TRAINS_LOOKUP", "DAM_NAME", "OUTPUT"]
+                  "CHARTS_JSON", "RAIL_TRAINS_LOOKUP", "USA_STRUCTURES", "DAM_NAME", "OUTPUT"]
         if os.environ.get("FAKE_CLASSIFY") == "no-receptors":
             params = [p for p in params if p not in ("STRUCTURES", "ROADS", "RAIL", "FACILITIES", "LIFELINES",
                                                      "ENVIRONMENT", "DOMAIN")]
@@ -183,7 +183,14 @@ if any(a.endswith(":classify") for a in args):
         "driving": [{"method": "M2", "class": 2, "reason": "home wet 2.1 ft", "receptors": ["structure:0"]}],
         "flags": [{"level": "warning", "code": "x", "message": "m", "receptors": []}],
         "per_receptor": {"structure:0": {"rule": 2}, "road:4": {"rule": None, "advisory": 2}},
-        "habitability": {"tally": {"wet_structures": 2}}}))
+        "habitability": {"tally": {"wet_structures": 2}},
+        # DamIT Hazard 0.7.0: only with footprints to check the structure points against
+        **({"needs_review": [{"id": "structure:0", "key": "nsi:7", "type": None, "is_911": True, "depth_ft": 0.0,
+                              "footprint_depth_ft": 3.2, "footprint_offset_m": 14.7, "usa_struct_match": "none",
+                              "reasons": [{"code": "footprint_offset", "message": "point is 14.7 m from ..."},
+                                          {"code": "footprint_offset_class", "message": "changes the class"}]}],
+            "needs_review_summary": {"footprint_offset": 1, "footprint_offset_class": 1},
+            "footprint_class": "High"} if vals.get("USA_STRUCTURES") else {})}))
     print("CLASS:\tSignificant")
     print("ORDINAL:\t2")
     print("REPORT:\t" + str(out / "damit_hazard_report.md"))
