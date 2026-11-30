@@ -120,9 +120,9 @@
    "from": "DamSafety_Core/damsuite/nodata_sample.py"
   },
   "damit_runner/core/__init__.py": {
-   "diff": "bd64c4ec5579fc2f11bf9197d3d481c6016ce437d6b774bd25e80ad7bbaf5e21",
+   "diff": "05a68010e2da16ec118744315f4ff48fc28931dc381e161d6a3d3dd31a2373ef",
    "from": "DamSafety_Runner/core/__init__.py",
-   "note": "ported from DWR_Plugins #529 (f71ac94b, Runner 3.101.1) for DamIT Runner 0.11.0: Boann pinned at damit_runner/boann (BOANN.lock)"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/core/aadt_join.py": {
    "diff": "3bb21e29a79b7db5c01c76f1df97c61c548c9ee6ea2640e2d05227b530c6ba9f",
@@ -344,9 +344,9 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "dd47b5ec104b7372b7c336cfeb39d4207ed053fe85b24c63e50f69396aede025",
+   "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "ACC_CFL (DWR 3.105.0) and the ACC fast-flow check fast_flow_check / fast_flow_warning (DWR 3.106.0, #553 cbceccc1) ported"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -382,9 +382,9 @@
    "from": "DamSafety_Runner/core/proposed.py"
   },
   "damit_runner/core/provenance.py": {
-   "diff": "3b92dfe73c478611cb8a333ae6a8ddd8ee59e6b44c12ad204769240fdf4888ed",
+   "diff": "56f4105beee88e393711db218caddb82770b43f343573012da82f4eee8d2a981",
    "from": "DamSafety_Runner/core/provenance.py",
-   "note": "ported from DWR_Plugins #529 (f71ac94b, Runner 3.101.1) for DamIT Runner 0.11.0: Boann pinned at damit_runner/boann (BOANN.lock)"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/core/qa_maps.py": {
    "diff": "",
@@ -445,9 +445,9 @@
    "note": "Runner 0.10.0 catch-up to DWR_Plugins c86ba915 (Runner 3.93.0 / Boann 6.0.0): curve presets (CURVES, resolve_curve, curve_name, curve_key; #496) ported. Deliberate DamIT difference: DEFAULT_CURVE = BIEGER_2015_US and CURVES lists Bieger first (index 0 = default); SGC_CURVES kept for 0.9.x scripts."
   },
   "damit_runner/core/solve_gate.py": {
-   "diff": "0dc2ed50661dcd8f2b93a57d87d97e4f9a501b3d4b53da37a3b12110a6244b64",
+   "diff": "be5e6d78a95d10b720107af9fe068467f059add48d8a901bd42a0120e2a52ddb",
    "from": "DamSafety_Runner/core/solve_gate.py",
-   "note": "ported from DWR_Plugins #529 (f71ac94b, Runner 3.101.1) for DamIT Runner 0.11.0: Boann pinned at damit_runner/boann (BOANN.lock)"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/core/stoprule.py": {
    "diff": "",
@@ -460,6 +460,10 @@
   "damit_runner/core/terrain.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/terrain.py"
+  },
+  "damit_runner/core/terrain_breach.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/terrain_breach.py"
   },
   "damit_runner/core/units.py": {
    "diff": "2e9d39beb135656b18f121981424401d80c90c6ffa21ee6896ee713275438d32",
@@ -482,9 +486,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "51cfaad8979e8cf1887d49799af30487326c7fe10b3c68fb3fb897e4b4ca40cd",
+   "diff": "0c59525b42ba99166be39f17449e7e8b06e4c14d0b71a272aec466a4efec3973",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "CFL 0.6 for an external LISFLOOD-FP ACC exe (DWR 3.105.0) and the ACC fast-flow warning after the final pass (DWR 3.106.0, #553) ported"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -494,5 +498,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "c86ba9151d890f8f390ac8ca486d7f7be34b4f33"
+ "synced_to": "0ac377512502fb9613637d20c3aaba6e018a1cf6"
 }
