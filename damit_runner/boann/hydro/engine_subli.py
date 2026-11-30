@@ -21,7 +21,7 @@ Deck keywords it reads beyond the plain engine's:
   upwind          the paper's UPWIND flux weighting with its adaptive theta (its Eq. 7 and 8), which
                   is OFF by default: the step is then the plain engine's default (Bates et al. 2010)
   noupwind        the weighting off, whatever DEFAULT_WEIGHTING says
-  cfl, 1Dfriction, physicalinflow, initial_tstep, inittm_depth: as the plain engine.
+  cfl, 1Dfriction, physicalinflow, sourcecfl, initial_tstep, inittm_depth: as the plain engine.
 'theta' is read and ignored: the plain engine's fixed-theta centred weighting is not offered here
 (the Runner's rerun of a run that lost its balance therefore changes only cfl for this engine).
 
@@ -186,6 +186,7 @@ class Engine:
         p.weighting = lb.WEIGHTING[d.weighting]
         p.friction = lb.F_COMPOUND
         p.fric2d, p.inflow_lf_order = int(d.fric2d), int(d.inflow_lf_order)
+        p.src_cfl = int(getattr(d, "source_cfl", False))
         p.dx, p.dt0, p.alpha, p.g = dxc, d.dt0, d.cfl, G
         p.dry, p.maxhflow, p.arr_depth = DRY_M, MAX_HFLOW, d.arr_depth
         p.wsub = dxf
@@ -317,6 +318,9 @@ def run_par(par_path, progress=None, cancel=None, log=None, backend="auto", full
         bk.close()
 
 
+fine_arrival = sg.fine_arrival   # moved to subgrid.py (sub-grid FV uses it too)
+
+
 def _run(d, bk, progress, cancel, say, full_grid=False):
     eng = Engine(d, bk)
     a = eng.a
@@ -439,8 +443,8 @@ def _run(d, bk, progress, cancel, say, full_grid=False):
     bl._write_asc(root + ".maxVc", np.where(valid, np.where(wetf, vmax_f, 0.0), NODATA),
                   xll, yll, dx)
     bl._write_asc(root + ".maxDV", np.where(valid, dv_f, NODATA), xll, yll, dx)
-    bl._write_asc(root + ".inittm", np.where(wetf, up(a["arr"]), NODATA), xll, yll, dx,
-                  fmt="%.4f")
+    bl._write_asc(root + ".inittm", np.where(wetf, fine_arrival(a["arr"], eng.dem_fine, nyc, nxc, r)
+                                             [:nyf, :nxf], NODATA), xll, yll, dx, fmt="%.4f")
     bl._write_asc(root + ".maxtm", np.where(wetf, up(a["tmax"]), NODATA), xll, yll, dx,
                   fmt="%.4f")
     bl._write_asc(root + ".mxe", np.where(wetf, d.z + fd_max, NODATA), xll, yll, dx)

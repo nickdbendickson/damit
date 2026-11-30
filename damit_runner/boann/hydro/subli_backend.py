@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUBLI_KERNEL_SOURCE = os.path.join(HERE, "kernels_subli.metal")
 SUBLI_CPU_SOURCE = os.path.join(HERE, "cpu_kernels_subli.cpp")
 SUBLI_KERNELS = ("k_begin_subli", "k_faces_subli", "k_scale_subli", "k_limit_subli",
-                 "k_cont_subli", "k_speed_subli", "k_end_subli",
+                 "k_cont_subli", "k_end_subli",
                  "k_tclear_subli", "k_tseed_subli", "k_tgrow_subli")
 
 # Params.weighting (kernels_subli.metal MF_W_*)
@@ -39,7 +39,7 @@ class SubLIParams(ctypes.Structure):
         "fric2d", "clip_end", "inflow_lf_order", "r", "m", "weighting", "friction")] + [
             (n, ctypes.c_float) for n in (
                 "dx", "dt0", "alpha", "g", "dry", "maxhflow", "arr_depth", "t0", "t_end",
-                "wsub")]
+                "wsub")] + [("src_cfl", ctypes.c_uint32)]
 
 
 def subli_buffer_layout(ny, nx, n_src, n_series, n_values, r):
@@ -58,7 +58,7 @@ def subli_buffer_layout(ny, nx, n_src, n_series, n_values, r):
     f, u = np.float32, np.uint32
     return [("s", f, cells * m), ("zb", f, cells), ("V", f, cells), ("d", f, cells),
             ("qx", f, xf), ("qy", f, yf), ("src", f, cells), ("scl", f, cells),
-            ("hmax", f, cells), ("tmax", f, cells), ("arr", f, cells), ("vmax", f, 2 * cells),  # [0:cells) peak speed; [cells:) peak depth x speed
+            ("hmax", f, cells), ("tmax", f, cells), ("arr", f, cells * m), ("vmax", f, 2 * cells),  # [0:cells) peak speed; [cells:) peak depth x speed
             ("ok", np.uint8, cells), ("s_cell", u, n_src), ("s_series", u, n_src),
             ("ser_off", u, n_series + 1), ("ser_t", f, n_values), ("ser_q", f, n_values),
             ("cursor", u, n_series), ("st", u, be.S_WORDS), ("qxo", f, xf), ("qyo", f, yf),
@@ -72,7 +72,7 @@ def _subli_plan(p):
     faces = (p.wc + 1, p.wr + 1, 1)
     cells = (p.wc, p.wr, 1)
     return [("k_begin_subli", one), ("k_faces_subli", faces), ("k_scale_subli", cells),
-            ("k_limit_subli", faces), ("k_cont_subli", cells), ("k_speed_subli", cells),
+            ("k_limit_subli", faces), ("k_cont_subli", cells),
             ("k_end_subli", one)]
 
 

@@ -344,9 +344,9 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "3cd4d8d25dec7ce3b146a4efcabb6bf178c5627cc7e0b5427e52f77bd6957b9c",
+   "diff": "1bf83553fba33ceff23a44039073011bbec4cf48245486b2b28096e13767efe9",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "Runner 0.10.0 catch-up to DWR_Plugins c86ba915 (Runner 3.93.0 / Boann 6.0.0): every Boann solver recognised and offered (fv/fv2/dg2/subfv/subli), choose_auto with the 3 m sub-grid local inertial rule (#510), checkerboard re-run (#504). Only DamIT names / compat imports / check_log_version differ. Runner 0.11.0: BOANN_DIR / GPU_*_EXE into damit_runner/boann/hydro and _legacy_boann ported from DWR_Plugins #529 (f71ac94b, Runner 3.101.1); Boann pinned by BOANN.lock."
+   "note": "ACC_CFL 0.6 / acc_default_cfl ported from DWR Runner 3.105.0 (DWR #552, 01113cb4) with Boann 8.0.0"
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -482,9 +482,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "a34d2958c077ed8a11c379d82bb8380fd26d108f2694d624aeda657109fe6d15",
+   "diff": "f239c79671b87447db1409c44be400fe4f45e3782a627d4a04f679e17438da5b",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "Runner 0.10.0 catch-up to DWR_Plugins c86ba915 (Runner 3.93.0 / Boann 6.0.0). Not ported (ND only): dwr_lines import and its dam-line / record-point / crest-refused report blocks (crest_refused_text). Bieger 2015 stays the documented SGC default; 'flat plains' for 'the ND plains'."
+   "note": "cfl 0.6 for an external LISFLOOD-FP ACC exe and acc_default_cfl in the checkerboard rerun, ported from DWR Runner 3.105.0 (DWR #552)"
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",

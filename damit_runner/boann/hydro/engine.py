@@ -29,6 +29,13 @@ VERSION = "0.3.0"     # 0.3.0 (Boann 6.8.0): water-level (HFIX / HVAR) edge face
                       # acceleration boundary; a deck without one runs as before
 G = bl.G
 ALPHA = bl.ALPHA
+# Boann 8.0.0: the ACC family's Courant number when the deck names none (ACC, SGC, sub-grid local
+# inertial; FV1/FV2/DG2/sub-grid FV cap it lower in their kernels). LISFLOOD-FP 8.3's 0.7 (ALPHA)
+# goes unstable at grid scale where the flow is fast: on a 45 degree 8 m valley it built 11-15 ft,
+# 18-22 ft/s spikes (LISFLOOD-FP 8.3 the same), and on a straight 2 m strip 10.9 ft at a slope break
+# where FV1 gives 4.0 ft; 0.65 still spiked, 0.6 matched CFL 0.5 to 0.01 ft for 1.5-14 % more
+# steps. A deck's own "cfl 0.7" still runs LISFLOOD-FP's value.
+ACC_CFL = 0.6
 DRY_M = bl.DRY_M
 MAX_HFLOW = bl.MAX_HFLOW
 VEL_MIN_DEPTH_M = bl.VEL_MIN_DEPTH_M
@@ -134,9 +141,10 @@ class Deck:
         self.rain = bl._load("rainfall (.rain) file", bl.read_rain, path("rainfall")) \
             if "rainfall" in par else None
         self.solver = "fv1" if "fv1" in par else "acceleration"
-        # LISFLOOD-FP 8.3's ACC options: cfl (0.7), theta (1.0: Bates et al. 2010; the Runner's
-        # damped rerun writes 0.7) and the 2-D friction term (on unless "1Dfriction")
-        self.cfl = num("cfl", ALPHA)
+        # LISFLOOD-FP 8.3's ACC options: cfl (LISFLOOD-FP 0.7; Boann ACC_CFL 0.6 since 8.0.0), theta
+        # (1.0: Bates et al. 2010; the Runner's damped rerun writes 0.7) and the 2-D friction term
+        # (on unless "1Dfriction")
+        self.cfl = num("cfl", ACC_CFL)
         self.theta = num("theta", 1.0)
         if not (0.0 < self.cfl <= 1.0 and 0.0 < self.theta <= 1.0):
             raise EngineError("cfl and theta must be in (0, 1] (cfl {}, theta {})".format(
@@ -149,6 +157,10 @@ class Deck:
         # breach-cell depth. Only the inflow cell and its near field (within ~300 m) differ between
         # the two; the rest of the domain agrees to ~0.2 mm.
         self.inflow_lf_order = "physicalinflow" not in par
+        # Boann 6.13.0: "sourcecfl" holds the step also to the speed at which each point source
+        # pushes water out of its cell (kernels.metal mf_src_dt). Off by default: the step is
+        # LISFLOOD-FP 8.3's. The ACC and sub-grid local-inertial engines read it; the others ignore it.
+        self.source_cfl = "sourcecfl" in par
         # DG2 only: the local slope limiter (LISFLOOD-FP's "limitslopes" family). On by default -
         # Boann's float32 DG2 needs it to hold a lake at rest (the unlimited scheme slowly amplifies
         # slope round-off at a standing water body). "nolimitslopes" in the .par runs the raw,
@@ -627,6 +639,7 @@ class Engine:
         p.n_wl = len(wl_faces(d))
         p.dx, p.dt0, p.alpha, p.g = d.dx, d.dt0, d.cfl, G
         p.theta, p.fric2d = d.theta, int(d.fric2d)
+        p.src_cfl = int(d.source_cfl)
         p.inflow_lf_order = int(d.inflow_lf_order)
         p.rain = int(d.rain is not None)
         self.rain_area = float(d.valid.sum()) * d.dx * d.dx

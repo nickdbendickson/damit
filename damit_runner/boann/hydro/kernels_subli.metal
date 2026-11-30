@@ -123,6 +123,7 @@ struct Params {
     float t0;             // model time at the batch start (s)
     float t_end;          // batch end, relative to t0 (s)
     float wsub;           // dx / r: the length of a face sub-segment
+    uint src_cfl;         // 1: inflow-aware time step ("sourcecfl"; Boann 6.13.0), as kernels.metal
 };
 
 inline uint mf_cells(constant Params& p) { return p.nx * p.ny; }
@@ -308,6 +309,28 @@ inline bool mf_on(device const uint* st, device const uint* ton, uint gx, uint g
     return ton[ty * ntx + tx] != 0u;
 }
 
+
+// The inflow-aware time step ("sourcecfl" in the .par, Params.src_cfl; Boann 6.13.0; the same bound as kernels.metal, with
+// the coarse cell width dx and the depth above its lowest sub-cell d). A point
+// source of Q (m3/s) into a cell of width dx pushes water out of that cell at about q / h_s on top
+// of the wave speed sqrt(g h_s), with q = Q / dx (m2/s) and h_s the cell's depth, taken at least
+// at critical depth (q^2 / g)^(1/3) (an empty cell fills to it within a step or two). So the step
+// is also held to cfl dx / (q / h_s + sqrt(g h_s)) at every source cell. The plain CFL, from the
+// deepest water only, does not see this: on Lake Delhi at 10 m (9 breach cells, ~443 m3/s each at
+// the peak) it let the breach cells overshoot and checkerboard 3.5 km of valley at CFL 0.7, while
+// with this bound CFL 0.7 gives the CFL 0.35 flood to 1 mm in fewer steps than CFL 0.5. It binds
+// while a source pours in faster than the deepest water's wave speed (a breach, a filling cell);
+// it moves the source cell and its near field, and turns nothing on without "sourcecfl".
+inline float mf_src_dt(float dt, float qs, float hs, float dx, float alpha, float g) {
+    float q = fabs(qs) / dx;
+    if (!(q > 0.0f)) {
+        return dt;
+    }
+    float hc = pow(q * q / g, 1.0f / 3.0f);
+    float h = fmax(hs, hc);
+    return fmin(dt, alpha * dx / (q / h + sqrt(g * h)));
+}
+
 // -- kernels ---------------------------------------------------------------------------------------
 
 // one thread: the step's dt (CFL from the deepest water) and the source rates at the start of the
@@ -340,6 +363,16 @@ kernel void k_begin_subli(MF_ARGS_SUBLI) {
         float q = mf_series(s_series[i], tm, ser_off, ser_t, ser_q, cursor);
         src[s_cell[i]] += q;
         qin += q;
+    }
+    if (p.src_cfl != 0u) {          // the inflow-aware step (mf_src_dt); the step's dt is only cut
+        float dts = dt;
+        for (uint i = 0; i < p.n_src; ++i) {
+            dts = mf_src_dt(dts, src[s_cell[i]], d[s_cell[i]], p.dx, p.alpha, p.g);
+        }
+        if (dts < dt) {
+            dt = dts;
+            sf[S_DT] = dt;
+        }
     }
     sf[S_QIN] = qin;
     sf[S_VIN] += qin * dt;
@@ -573,8 +606,40 @@ kernel void k_cont_subli(MF_ARGS_SUBLI) {
                 hmax[i] = hn;
                 tmax[i] = th;
             }
-            if (hn > p.arr_depth && arr[i] == MF_NODATA) {
-                arr[i] = th;
+            // arrival per sub-cell (Boann 7.0.0): arr holds m slots per coarse cell, one per sorted
+            // sub-elevation; slot k is stamped when the level stands arr_depth over sub-cell k
+            // (s is relative to the cell's lowest sub-cell, as hn). Before, one slot per cell
+            // stamped every fine pixel when the LOWEST sub-cell got arr_depth, so a pixel higher
+            // up was marked as arriving before the water rose to it. Slots fill in order.
+            // Slots fill in order, so a stamped top slot means the cell is done (O(1) once wet).
+            device const float* sc = s + (size_t)i * p.m;
+            device float* ac = arr + (size_t)i * p.m;
+            for (uint k = 0; k < p.m && ac[p.m - 1u] == MF_NODATA; ++k) {
+                if (ac[k] != MF_NODATA) {
+                    continue;
+                }
+                if (hn - sc[k] > p.arr_depth) {
+                    ac[k] = th;
+                } else {
+                    break;
+                }
+            }
+        }
+        // the cell speed into its running maximum: LISFLOOD-FP's UpdateV, Vc = |(max |vx| of the
+        // two x faces, max |vy| of the two y faces)| from the face velocities the face kernel
+        // recorded, and depth x speed (Boann 7.1.0: was its own kernel after this one, k_speed;
+        // the same reads and writes, one dispatch fewer a step)
+        float vx = fmax(fabs(vxf[fx]), fabs(vxf[fx + 1u]));
+        float vy = fmax(fabs(vyf[i]), fabs(vyf[i + nx]));
+        float v = sqrt(vx * vx + vy * vy);
+        if (v > vmax[i]) {
+            vmax[i] = v;
+        }
+        if (hn > p.dry) {
+            float dv = hn * v;
+            uint j = mf_cells(p) + i;
+            if (dv > vmax[j]) {
+                vmax[j] = dv;
             }
         }
     }
@@ -601,37 +666,6 @@ kernel void k_cont_subli(MF_ARGS_SUBLI) {
         if (cl > 0.0f) {
             atomic_fetch_add_explicit((device atomic_uint*)(st + S_CLIP),
                                       uint(cl / MF_FIX + 0.5f), memory_order_relaxed);
-        }
-    }
-}
-
-// every cell of the window: the cell speed |(max |v| of its two x faces, of its two y faces)| from
-// the face velocities k_faces_subli recorded, into the running maximum (as kernels.metal's k_speed;
-// a face velocity here is the discharge over the WET area of the face, so a channel inside the cell
-// reports the channel's speed)
-kernel void k_speed_subli(MF_ARGS_SUBLI) {
-    device float* sf = (device float*)st;
-    float dt = sf[S_DT];
-    if (dt <= 0.0f || !mf_on(st, ton, gid.x, gid.y, p)) {
-        return;
-    }
-    uint nx = p.nx;
-    uint r = p.r0 + gid.y;
-    uint c = p.c0 + gid.x;
-    uint i = r * nx + c;
-    uint fx = r * (nx + 1u) + c;
-    float vx = fmax(fabs(vxf[fx]), fabs(vxf[fx + 1u]));
-    float vy = fmax(fabs(vyf[i]), fabs(vyf[i + nx]));
-    float v = sqrt(vx * vx + vy * vy);
-    if (v > vmax[i]) {
-        vmax[i] = v;
-    }
-    float hv = d[i];
-    if (hv > p.dry) {
-        float dv = hv * v;
-        uint j = mf_cells(p) + i;
-        if (dv > vmax[j]) {
-            vmax[j] = dv;
         }
     }
 }

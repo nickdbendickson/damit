@@ -128,6 +128,7 @@ struct Params {
     float theta;          // unused
     float pad4;
     uint n_wl;            // water-level (HFIX / HVAR) edge faces, s_cell / s_series [n_src ..)
+    uint src_cfl;         // unused (the ACC engine's inflow-aware step; keeps the layout)
 };
 
 // Buffer layout for the FV2 scheme (its own order, 0..29; Params at 30, the last Metal slot).
@@ -810,7 +811,12 @@ kernel void k_cont_fv2(MF_ARGS_FV2) {
         hL = 0.0f;
         huL = 0.0f;
         hvL = 0.0f;
-    } else {
+    } else if (stage != 0u) {
+        // semi-implicit Manning friction ONCE per step, on the blended U^{n+1} (Lie split: the
+        // SSP-RK2 stages advance flux + bed source only). Applying it in the predictor as well
+        // divided the corrector's U^n half and the friction already in U* again: a steady
+        // momentum of (2 + a) / (3 + 2a) of the true one, i.e. friction x ~1.5 (n x ~1.22).
+        // The friction term is now first order in time (as LISFLOOD-FP 8); flux and bed stay 2nd order.
         float un = mf_vel(huL, hL);
         float vn = mf_vel(hvL, hL);
         float spd = sqrt(un * un + vn * vn);
