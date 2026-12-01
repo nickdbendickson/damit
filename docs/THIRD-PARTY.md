@@ -18,7 +18,7 @@ at install time; **"runtime"** means you install or download it yourself. Each p
 
 | Project | Source | License | How it arrives |
 |---|---|---|---|
-| LISFLOOD-FP 8.3 | University of Bristol, [Zenodo 13121119](https://zenodo.org/records/13121119) | GPL-3.0 | installed (binary built from the official source with the DamSafety `inittm_depth` patch; LICENSE and source shipped beside it) |
+| LISFLOOD-FP 8.3 | University of Bristol, [Zenodo 13121119](https://zenodo.org/records/13121119) | GPL-3.0 | installed (binary built from the official source with `scripts/patch_lisflood.py`, the DamSafety `inittm_depth` patch; LICENSE and source shipped beside it) |
 | ANUGA 4.1 | [anuga-community/anuga_core](https://github.com/anuga-community/anuga_core) | Apache-2.0 | installed (conda-forge) |
 | gmsh 4.15 | [gmsh.info](https://gmsh.info) | GPL-2.0-or-later | installed (conda-forge) |
 | QGIS 3.34 | [qgis.org](https://qgis.org) | GPL-2.0-or-later | installed (conda-forge) |
