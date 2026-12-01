@@ -349,9 +349,9 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
+   "diff": "ab7f4228bd8c935451a3dfd84907a4978e07018af5c0ccd512edde5efad0bc5e",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
+   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT Boann home (damit_runner/boann, BOANN.lock) and version wording only. Docstring names scripts/patch_lisflood.py (the patch the release applies) ahead of this pin; the matching DWR wording is DWR_Plugins PR 567, not in 480c9aa4."
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
