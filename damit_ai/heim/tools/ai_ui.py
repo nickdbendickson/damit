@@ -492,6 +492,7 @@ class Job(object):
         self.title, self.steps = title, steps                # steps: [(label, argv, keep_going)]
         self.status, self.code, self.stopped = "running", None, False
         self.started, self.ended, self.proc = time.time(), None, None
+        self._lock = threading.Lock()
         os.makedirs(jobs_dir(), exist_ok=True)
         self.log = os.path.join(jobs_dir(), "%s-%s.log" % (time.strftime("%Y%m%d-%H%M%S"), self.id))
 
@@ -523,16 +524,21 @@ class Job(object):
             for step in self.steps:
                 label, argv, keep_going = step[:3]
                 env = dict(base, **(step[3] if len(step) > 3 else {}))
-                if self.stopped:
-                    break
                 out.write(("\n== %s\n" % label).encode("utf-8"))
-                try:
-                    self.proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                                 env=env, **popen_kw())  # nosec B603 - fixed argument lists
-                except OSError as e:
-                    out.write(("could not run %s: %s\n" % (argv[0], e)).encode("utf-8"))
-                    code = 127
-                    break
+                # Stop and Popen share this lock so a Stop that lands after the
+                # "already stopped?" check, but before the process exists, still
+                # kills it. Without that, the job kept running and /api/quit
+                # returned 409 (the flake of test_quit_waits_for_a_running_job).
+                with self._lock:
+                    if self.stopped:
+                        break
+                    try:
+                        self.proc = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                                     env=env, **popen_kw())  # nosec B603 - fixed argument lists
+                    except OSError as e:
+                        out.write(("could not run %s: %s\n" % (argv[0], e)).encode("utf-8"))
+                        code = 127
+                        break
                 timer = threading.Timer(JOB_SECONDS, self.stop)
                 timer.start()
                 try:
@@ -547,8 +553,9 @@ class Job(object):
         return code
 
     def stop(self):
-        self.stopped = True
-        p = self.proc
+        with self._lock:
+            self.stopped = True
+            p = self.proc
         if p and p.poll() is None:
             try:
                 if os.name == "nt":
