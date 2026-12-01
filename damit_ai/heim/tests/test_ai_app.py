@@ -107,6 +107,9 @@ class AppTest(unittest.TestCase):
         end = time.time() + 10
         while self.ui.running_job() and time.time() < end:
             time.sleep(0.05)
+        leftover = self.ui.running_job()
+        if leftover:
+            raise AssertionError("%r was still running after Stop" % leftover.title)
 
     # ------------------------------------------------------------------ helpers
     def req(self, path, body=None, key="k3y", raw=None, headers=None):
@@ -198,6 +201,29 @@ class AppTest(unittest.TestCase):
         end = time.time() + 10
         while self.ui.running_job() and time.time() < end:
             time.sleep(0.05)
+        _, j = self.js("/api/job?id=%s&from=0" % first["id"])
+        self.assertEqual(j["status"], "stopped")
+
+    def test_stop_still_kills_when_it_beats_the_process_start(self):
+        """A Stop that lands after the job has decided to start, but before the
+        process exists, used to miss the process: the job kept running and
+        /api/quit then returned 409 (the flake on main after #230)."""
+        real = self.ui.subprocess.Popen
+
+        def delayed(*a, **k):
+            time.sleep(0.25)
+            return real(*a, **k)
+
+        self.ui.subprocess.Popen = delayed
+        self.addCleanup(lambda: setattr(self.ui.subprocess, "Popen", real))
+        os.environ["FAKE_SLOW"] = "1"
+        code, first = self.js("/api/job", {"action": "vor-ingest"})
+        self.assertEqual(code, 200)
+        self.js("/api/job/stop", {"id": first["id"]})
+        end = time.time() + 10
+        while self.ui.running_job() and time.time() < end:
+            time.sleep(0.05)
+        self.assertIsNone(self.ui.running_job())
         _, j = self.js("/api/job?id=%s&from=0" % first["id"])
         self.assertEqual(j["status"], "stopped")
 
