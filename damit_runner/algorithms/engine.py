@@ -286,9 +286,31 @@ def _nearest_on_line(line, xy):
     return best
 
 
+_FINDER_ID = re.compile(r"^[A-Z]+-[0-9A-F]{8}$")
+
+
+def _line_sid(v):
+    """Structure-id key for a crest line, the DamSafety dwr_lines.sid_key rule for the
+    values this port matches: 2645 / '02645' / 'DWR-2645' -> '2645'; a Finder id
+    FIND-XXXXXXXX (also POND / XING / WATER) is kept; anything else is ''."""
+    if v is None:
+        return ""
+    s = str(v).strip()
+    if not s or s.upper() in ("NULL", "NONE", "NAN"):
+        return ""
+    if re.match(r"^\d+(\.0*)?$", s):
+        return s.split(".")[0].lstrip("0") or "0"
+    m = re.match(r"^\s*DWR[-_ ]?0*(\d+)\s*$", s, re.I)
+    if m:
+        return m.group(1).lstrip("0") or "0"
+    u = s.upper()
+    return u if _FINDER_ID.match(u) else ""
+
+
 def _dwr_ids(dam_id, rec):
     """The DWR structure numbers a dam may carry: dam.json's dwr_structure_id and the digits of
-    a 'DWR-2801' style dam ID. Strings without leading zeros."""
+    a 'DWR-2801' style dam ID. Strings without leading zeros. A Finder candidate id is kept
+    whole so a crest line keyed find_id / finder_id matches it."""
     out = set()
     v = getattr(rec, "get", lambda _k: None)("dwr_structure_id") if rec is not None else None
     for x in (v, ):
@@ -297,6 +319,11 @@ def _dwr_ids(dam_id, rec):
     m = re.match(r"^\s*DWR[-_ ]?0*(\d+)\s*$", str(dam_id or ""), re.I)
     if m:
         out.add(m.group(1).lstrip("0") or "0")
+    getter = getattr(rec, "get", lambda _k: None) if rec is not None else (lambda _k: None)
+    for x in (dam_id, getter("find_id"), getter("finder_id"), getter("structure_id")):
+        s = _line_sid(x)
+        if s and not s.isdigit():
+            out.add(s)
     return out
 
 
@@ -307,9 +334,7 @@ def _pick_crest_line(lines_attrs, center_xy, ids, id_field):
     if not lines_attrs:
         return None, None, "no crest line near the dam"
     if ids and id_field:
-        hit = [(ln, at) for ln, at in lines_attrs
-               if str(at.get(id_field) if at.get(id_field) is not None else "").strip()
-               .split(".")[0].lstrip("0") in ids]
+        hit = [(ln, at) for ln, at in lines_attrs if _line_sid(at.get(id_field)) in ids]
         if hit:
             ln = min((h[0] for h in hit), key=lambda l: _nearest_on_line(l, center_xy)[0])
             return ln, _nearest_on_line(ln, center_xy)[0], "DWR structure {}".format(
@@ -1899,8 +1924,12 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             # Pick this dam's crest line by its DWR structure id when the layer carries one
             # (else the nearest line within CREST_SNAP_M), so the breach is never placed on a
             # neighbouring dam's line that merely happens to be closer in the search box.
-            id_field = next((n for n in qio.field_names(src)
-                             if n.lower() in ("structure_id", "structure_", "structure")), "")
+            id_field = next((n for n in ("structure_id", "structure_", "structureid", "struct_id",
+                                         "dwr_structure_id", "dwr_id", "find_id", "finder_id",
+                                         "structure")
+                              if any(f.lower() == n for f in qio.field_names(src))), "")
+            if id_field:
+                id_field = next(f for f in qio.field_names(src) if f.lower() == id_field)
             ids = getattr(self, "_crest_ids", None) or set()
             self._crest_ids = None
             clines = qio.lines(src, a, b, center_xy, radius,
@@ -2574,7 +2603,8 @@ BATCH_FIELD_KEYS = (("F_ID", "Dam ID field", False), ("F_NAME", "Dam name field"
 # 3.10.23: the dams-layer fields that can carry an NID id or a DWR structure id
 FLAG_NID_FIELDS = ("NIDID", "nidid", "nid_id", "NID_ID", "national_id", "national_i",
                    "FEDERAL_ID", "federal_id")
-FLAG_SID_FIELDS = ("structure_id", "structure_", "STRUCTURE_ID", "STRUCTURE_")
+FLAG_SID_FIELDS = ("structure_id", "structure_", "STRUCTURE_ID", "STRUCTURE_",
+                   "find_id", "finder_id", "FIND_ID", "FINDER_ID")
 
 
 def batch_flag(dam_id, feat=None):
