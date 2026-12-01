@@ -111,9 +111,9 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "9a25d9d6d8f5e2e74119c62fe470a9743c90f04b48d262711f6386e8baa5234a",
+   "diff": "efca9220be1b94ee6cd38ae4e9f6000f869c5f9064f116aeff46c4dd580ba3eb",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+   "note": "DamIT adaptations of DamSafety_Runner/algorithms.py: no dwr_lines / ND DWR dam-line wiring; data_conventions in place of nd_data; compat in place of damsuite; DAM_POINT_CHECK default warn (DamSafety: move); DamIT provider id, naming and algorithm packing. The valley reservoir bed of DamSafety Runner 3.113.0 (DWR #566) is ported (DamIT Runner 0.20.0)."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -351,7 +351,7 @@
   "damit_runner/core/lisflood.py": {
    "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
+   "note": "DamIT's Boann home (damit_runner/boann, BOANN.lock) and version / plugin wording; keep_awake under compat; DamIT-only check_log_version (engine version pin, fail-open)."
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -376,7 +376,8 @@
   },
   "damit_runner/core/probabilistic.py": {
    "diff": "1a097aef10bea53007314c5ff0eb7b597a116e04fa53a81b4e359228f6bc8512",
-   "from": "DamSafety_Runner/core/probabilistic.py"
+   "from": "DamSafety_Runner/core/probabilistic.py",
+   "note": "DamIT format ids (damit/probabilistic_run) and tool name (DamIT Runner)."
   },
   "damit_runner/core/products.py": {
    "diff": "e30962c2e392c65e79345b52ccb2408c2eda1c81fcf3debc317f237b7ac27769",
@@ -408,10 +409,14 @@
    "diff": "44e4b9e61c5defbafde3ef3411336429bb690b1a9d5f2c7e90a60edc5e5057a1",
    "from": "DamSafety_Runner/core/report_metrics.py"
   },
+  "damit_runner/core/reservoir_bed.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/reservoir_bed.py"
+  },
   "damit_runner/core/reservoir_carve.py": {
-   "diff": "356d00ba4752fea1837486b2a7e325f721b1fba266798099cc3a0c74c472afd9",
+   "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
    "from": "DamSafety_Runner/core/reservoir_carve.py",
-   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+   "note": "gdalsafe imported from compat, not damsuite."
   },
   "damit_runner/core/results_info.py": {
    "diff": "acd2dfceba670fbefb1866a1e7a62f25b62dcd26c99cdcd1bf26dfcdfae44e37",
@@ -426,9 +431,8 @@
    "from": "DamSafety_Runner/core/road_profile.py"
   },
   "damit_runner/core/run_health.py": {
-   "diff": "9d85eeb6d17ab2174d7cd25731d05b0208a400ff603ba1650e664e404cbd80a0",
-   "from": "DamSafety_Runner/core/run_health.py",
-   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+   "diff": "",
+   "from": "DamSafety_Runner/core/run_health.py"
   },
   "damit_runner/core/run_params.py": {
    "diff": "a6965d3eff8c916bdf29f2757b616e8ae09dd830a696a4fd8319ae1991f8844f",
@@ -440,11 +444,13 @@
   },
   "damit_runner/core/selftest.py": {
    "diff": "0f17894bbd721a31e0aacb2690df58959669e15a6a5750208b2e3aa7fc5c8852",
-   "from": "DamSafety_Runner/core/selftest.py"
+   "from": "DamSafety_Runner/core/selftest.py",
+   "note": "DamIT naming (provider id damit_run, plugin title); data_conventions in place of nd_data; gdalsafe from compat."
   },
   "damit_runner/core/sensitivity.py": {
    "diff": "e138ed895aee636a032e1843bd9d26720662359bc7c36acccc2a8493bdb7ef22",
-   "from": "DamSafety_Runner/core/sensitivity.py"
+   "from": "DamSafety_Runner/core/sensitivity.py",
+   "note": "preview_class uses a simple DamIT Hazard depth-based preview instead of core/nd_hazard (ND 5.2)."
   },
   "damit_runner/core/sgc.py": {
    "diff": "c2fddb46c5629f7fd0764032a770630c12817c87390e206cd9d090816840357f",
@@ -493,9 +499,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "5662c277b53e76c80d2af24ab377b97e3e31ff3872f563b40c830de0696ec078",
+   "diff": "0c59525b42ba99166be39f17449e7e8b06e4c14d0b71a272aec466a4efec3973",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+   "note": "Not ported (ND only): dwr_lines and the 3.20.13 DWR dam-line batch / report wiring. data_conventions in place of nd_data; compat in place of damsuite; DamIT tool name; DAM_POINT_CHECK default remains warn; DamIT _write_text helper and wording. The valley reservoir bed of DamSafety Runner 3.113.0 (DWR #566) is ported (DamIT Runner 0.20.0); the 3.112.0 steep_fv1 path is ported (DamIT Runner 0.22.0)."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -505,5 +511,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "480c9aa4f8dddc031b00f1f623d842c48c492c4f"
+ "synced_to": "5dbb531078e24e875ac49466d0873831c7a50027"
 }
