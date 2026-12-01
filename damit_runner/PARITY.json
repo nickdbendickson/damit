@@ -111,9 +111,9 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "9a25d9d6d8f5e2e74119c62fe470a9743c90f04b48d262711f6386e8baa5234a",
+   "diff": "8fe917bd191ec91db8cb59428ff7875d936081ed884728a888d55a6744375174",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
+   "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges. DamIT Runner 0.22.0 also matches a Finder crest line (PREFIX-8HEX, find_id/finder_id) ahead of this pin; the matching DWR edit is DWR_Plugins PR 568, not in 480c9aa4."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
