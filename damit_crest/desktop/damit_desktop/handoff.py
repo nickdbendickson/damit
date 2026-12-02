@@ -42,7 +42,7 @@ ACCEPTED_FORMATS = (FORMAT, "nd_dam_suite/dam_record")
 TOOL = "damit_crest"
 VERSION = "0.1"
 
-#: Failure modes the desk knows. A missing or unknown one is PIPING, never overtopping (Nick, 2026-11-05).
+#: Failure modes the desk knows. A missing or unknown one is PIPING, never overtopping (PierreD, 2026-11-05).
 FAILURE_MODES = ("piping", "overtopping")
 DEFAULT_FAILURE_MODE = "piping"
 
@@ -55,7 +55,7 @@ DESK_SAMPLE_IDS = frozenset({"SAMPLE-4031", "DESK-014"})
 
 
 def handoff_ids(dam: dict | None) -> dict:
-    """The ids a dam is handed to the DamIT plugins under (Nick, 2026-11-09: the dam inventory is the NID only).
+    """The ids a dam is handed to the DamIT plugins under (PierreD, 2026-11-09: the dam inventory is the NID only).
 
     dam_id is the NID ID (ND00199) and nid_id the same, when the record has one (nidId, else nid). A record without a
     real NID ID is never given a made-up one: nid_id is None and dam_id is the desk record's own id. is_new is the

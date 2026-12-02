@@ -2,7 +2,7 @@
  * The North Dakota profile's structure list (profile.ts): the NID main dams with their DWR values (nd-dams.ts), plus
  * every other DWR dam, every DWR dugout and the DWR Unknown Structures from data/nd_structures.json (built in
  * dwr_crest by scripts/build-nd-structures.mjs; carried here unchanged). Brought over from dwr_crest's batch.ts when
- * damit-desk became the one desk (Nick, 2026-11-22); the US batch (batch.ts) lists NID dams only and never loads this.
+ * damit-desk became the one desk (PierreD, 2026-11-22); the US batch (batch.ts) lists NID dams only and never loads this.
  *
  * ndInventory() gives batch.ts the two hooks it needs for these rows (InventoryHooks): the record (NID prefill with the
  * DWR values, or the DWR numbers with "DWR" provenance), and the crest from DWR's NAVD 88 elevations where the bundle

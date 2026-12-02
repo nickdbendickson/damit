@@ -1,5 +1,5 @@
 """DamIT Hazard follows DamIT Catalog 2026.11.09.4: the In-Depth Summaries (Nov. 2026) presets and
-corrections, read from the catalog (no Hazard-only rules), with Nick's M1 / M3 / status decisions kept."""
+corrections, read from the catalog (no Hazard-only rules), with PierreD's M1 / M3 / status decisions kept."""
 from _helpers import CAT, C, R, codes, home, methods_hit, preset, road, run
 
 NEW = {"AL": "High", "NC": "Class C", "USACE": "High", "TVA": "High"}

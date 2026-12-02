@@ -3,7 +3,7 @@
 
 The digest reads what the Runner already wrote (run_setup.json, run_report.json with its per-pass
 records, the per-pass LISFLOOD-FP results, the dam folder, the Hazard report) and answers the
-questions Nick asks of every run:
+questions PierreD asks of every run:
 
   mass balance and NaNs         per-pass volume error (the Runner's own number when it recorded one,
                                 else the .mass file, same formula), domain volume against what went in,
@@ -75,7 +75,7 @@ THRESHOLDS = {
     "local_datum_max_ft": 300.0,        # 0-300 ft is a local datum, not NAVD88 (ND is ~800-3,500 ft)
     "wet_ft": 0.1,                      # arrival depth: a cell this deep is wet
     "near_wet_ft": 1.0,                 # a dry receptor cell whose neighbour is this deep is flagged
-    "bnsf_ko_trains_per_day": 15.0,     # Nick's rule (DamSafety's value)
+    "bnsf_ko_trains_per_day": 15.0,     # PierreD's rule (DamSafety's value)
     "max_ids_listed": 10,               # receptor / road ids named in a flag line, then "(+N more)"
 }
 
@@ -1515,10 +1515,10 @@ def check_hazard(report_json, fl, rail_lookup=None, th=THRESHOLDS):
                 ko = _num(row.get("trains_per_day"))
     if counts.get("trains_unknown"):
         fl.add("RAIL_TRAINS", WATCH, "hazard", "%d rail line(s) have no trains/day" % counts["trains_unknown"],
-               "give RAIL_TRAINS_LOOKUP a row; Nick's rule: BNSF KO subdivision = %g trains/day (DamSafety's value)" %
+               "give RAIL_TRAINS_LOOKUP a row; PierreD's rule: BNSF KO subdivision = %g trains/day (DamSafety's value)" %
                th["bnsf_ko_trains_per_day"], count=counts["trains_unknown"])
     elif lk and ko is not None and abs(ko - th["bnsf_ko_trains_per_day"]) > 1e-9:
-        fl.add("RAIL_TRAINS", WATCH, "hazard", "the lookup gives KO = %g trains/day, Nick's rule is %g" % (
+        fl.add("RAIL_TRAINS", WATCH, "hazard", "the lookup gives KO = %g trains/day, PierreD's rule is %g" % (
             ko, th["bnsf_ko_trains_per_day"]), "lookup file: %s" % lk, ko=ko)
     elif lk and ko is not None:
         info["rail_ko_trains_per_day"] = ko

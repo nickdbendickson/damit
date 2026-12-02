@@ -521,7 +521,7 @@ function QgisProcessProfile($profile, $dir) {
   }
   return "set `"QGIS_CUSTOM_CONFIG_PATH=$root`""
 }
-# DamIT Desk (nickdbendickson/damit-desk; Nick, 2026-11-22: the one desk, with a United States and a North Dakota
+# DamIT Desk (nickdbendickson/damit-desk; PierreD, 2026-11-22: the one desk, with a United States and a North Dakota
 # profile; DamIT Crest and the North Dakota Crest desk retire into it). It runs on the ndqgis env and opens in the
 # browser. Each profile hands off to its own plugin set in its own QGIS profile: US -> the DamIT plugins through
 # qgis-process-damit.cmd, ND -> the DWR DamSafety plugins through qgis-process-damsafety.cmd. Both are written here

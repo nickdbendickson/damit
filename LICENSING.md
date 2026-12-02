@@ -18,7 +18,7 @@ Noncommercial.
 ## What this means in practice
 
 - You can run, study, modify and redistribute the **plugins** freely, including commercially, but any
-  distribution must stay open-source under the GPL (no closed-source forks). Because N.D. Bendickson holds
+  distribution must stay open-source under the GPL (no closed-source forks). Because PierreD holds
   the copyright, he may additionally offer commercial licenses for them.
 - You may **not** use **Crest** or the **AI tools** for a commercial purpose without permission.
 - Every **bundled or downloaded third-party component** (LISFLOOD-FP, gmsh, QGIS, ANUGA, the Ollama models,

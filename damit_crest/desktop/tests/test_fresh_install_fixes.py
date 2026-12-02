@@ -132,9 +132,9 @@ class LauncherConfigPathTests(unittest.TestCase):
 
     def test_the_installers_cmd_launcher(self):
         exe = self.script("qgis-process-damit.cmd", '@echo off\r\nrem QGIS_CUSTOM_CONFIG_PATH=C:\\no\r\n'
-                          'set "QGIS_CUSTOM_CONFIG_PATH=C:\\Users\\nick\\dam suite\\qgis-process\\damit"\r\n'
+                          'set "QGIS_CUSTOM_CONFIG_PATH=C:\\Users\\pierred\\dam suite\\qgis-process\\damit"\r\n'
                           '"C:\\q\\bin\\qgis_process.exe" %*\r\n')
-        self.assertEqual(qgis_run.launcher_config_path(exe), "C:\\Users\\nick\\dam suite\\qgis-process\\damit")
+        self.assertEqual(qgis_run.launcher_config_path(exe), "C:\\Users\\pierred\\dam suite\\qgis-process\\damit")
 
     def test_a_binary_or_a_plain_script_sets_nothing(self):
         binary = self.dir / "qgis_process"

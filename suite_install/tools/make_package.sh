@@ -6,7 +6,7 @@
 #                               (default: build them here from the official 8.3 source with
 #                               DWR_Plugins' Runner scripts; Windows needs MinGW-w64)
 #        [--desk DIR]           DamIT Desk: a checkout of nickdbendickson/damit-desk, shipped as damit_desk/
-#                               (the one desk, with United States and North Dakota profiles; Nick, 2026-11-22).
+#                               (the one desk, with United States and North Dakota profiles; PierreD, 2026-11-22).
 #                               Default: ../damit-desk next to this damit checkout when it is there;
 #                               --desk none leaves the desk out. DamIT Crest (damit_crest/) and the North
 #                               Dakota Crest desk (DWR_Plugins dwr_crest/) are retired and no longer shipped;

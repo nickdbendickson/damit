@@ -723,7 +723,7 @@ def _no_qgis_hint() -> str:
 
 
 def _method_key(dam: dict) -> tuple[str, str]:
-    """(breach method, failure mode). A missing or unknown failure mode is piping, never overtopping (Nick, 2026-11-05)."""
+    """(breach method, failure mode). A missing or unknown failure mode is piping, never overtopping (PierreD, 2026-11-05)."""
     method = str(dam.get("method") or "froehlich").lower()
     if method not in ("froehlich", "macdonald", "tr60"):
         method = "froehlich"
@@ -1760,7 +1760,7 @@ UNRULED_CODES = ("trains_lookup",)
 
 def unruled_top(res: dict, labels: dict | None = None) -> dict | None:
     """How many of the hits at the top class rest only on receptors with an unruled value (Absaraka 2026-11-21: High
-    came from 2 roads by rule and 4 BNSF lines at a looked-up 15 trains/day that "needs Nick's ruling").
+    came from 2 roads by rule and 4 BNSF lines at a looked-up 15 trains/day that "needs PierreD's ruling").
     {"label", "hits", "unruled", "why"} or None when the top class does not rest on any unruled value."""
     labels = labels or {}
     unruled: set[str] = set()

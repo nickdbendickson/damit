@@ -1,4 +1,4 @@
-"""3.20.11: the dam point checked on the run's own DEM before it is used (Nick, batch of 44,
+"""3.20.11: the dam point checked on the run's own DEM before it is used (PierreD, batch of 44,
 2026-11-16: "Auto-move clear cases, warn").
 
 The inventory point of a dam (DamIT: the NID point; DamSafety: the DWR inventory) is often off
@@ -36,14 +36,14 @@ ACRE = 4046.8564224
 
 VERSION = 1
 MODES = ("off", "warn", "move")
-# Nick 2026-11-16 chose "move" (auto-move clear cases, warn); the hold-out validation of
+# PierreD 2026-11-16 chose "move" (auto-move clear cases, warn); the hold-out validation of
 # 2026-11-17 left one move 30 m off the dam line (DWR-2713, a side dike of the same pond) that
-# no principled gate removes, so 3.20.11 shipped "warn". 3.20.13 (Nick 2026-11-17: "dam point
+# no principled gate removes, so 3.20.11 shipped "warn". 3.20.13 (PierreD 2026-11-17: "dam point
 # should be at the center of the embankment in most all cases"): "move" is the default again
 # (the hold-out's 2 wrong moves of 43 were both DWR-2713), and a batch dam with a DWR dam line
 # uses that line instead (core/dwr_lines.py: the check is then skipped, "dam line given").
 # DamIT: dwr_lines (the ND DWR pack) is not ported, so DamIT dams have no such line.
-# DamIT keeps "warn" as the default (a deliberate difference from DamSafety 3.20.13, Nick
+# DamIT keeps "warn" as the default (a deliberate difference from DamSafety 3.20.13, PierreD
 # 2026-11-23): the moves were validated on North Dakota dams and LiDAR only, not on NID dams
 # elsewhere. "move" (the setting or NDBREACH_DAM_POINT_CHECK=move) gives DamSafety's behaviour.
 DEFAULT_MODE = "warn"

@@ -142,7 +142,7 @@ describe("hand-off to the DamIT plugins", () => {
     const j = JSON.parse(exportDamJson(noMode as DamRecord, analyze(nd)));
     assert.equal(j.failure_mode, "piping");
     assert.equal(j.classification.mode, "preset");
-    // No choice on the record: an ND dam goes out on its state's preset (Nick, 2026-11-09), a blank one on FEMA 333.
+    // No choice on the record: an ND dam goes out on its state's preset (PierreD, 2026-11-09), a blank one on FEMA 333.
     assert.equal(j.classification.preset, "ND");
     const blank = blankDam();
     assert.equal(JSON.parse(exportDamJson(blank, analyze(blank))).classification.preset, "FEMA333");

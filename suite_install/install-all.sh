@@ -171,7 +171,7 @@ fi
 # macOS (qgis.org) and after the organisation NAME elsewhere (QGIS). Up to 2026-11-16 this wrote
 # QGIS/QGIS3.ini on a Mac too, which QGIS there never reads: the LISFLOOD-FP and ANUGA paths, the
 # threads and the enabled plugins written here were ignored, and older values in qgis.org/QGIS3.ini
-# (an earlier install's) stayed in force. Seen on Nick's MacBook: the Runner used ~/nd-dam-suite.
+# (an earlier install's) stayed in force. Seen on PierreD's MacBook: the Runner used ~/nd-dam-suite.
 QINI="QGIS/QGIS3.ini"
 if [ "$OS" = Darwin ]; then
   QINI="qgis.org/QGIS3.ini"
@@ -751,7 +751,7 @@ mk_qgis_process() {  # mk_qgis_process <file> <profile> <profile dir>
     printf 'exec %q "$@"\n' "$QP/bin/qgis_process"; } > "$1"
   chmod +x "$1"
 }
-# DamIT Desk (nickdbendickson/damit-desk; Nick, 2026-11-22: the one desk, with a United States and a North Dakota
+# DamIT Desk (nickdbendickson/damit-desk; PierreD, 2026-11-22: the one desk, with a United States and a North Dakota
 # profile; DamIT Crest and the North Dakota Crest desk retire into it). It runs on the ndqgis env (Python's standard
 # library and pyproj are all it needs) and opens in the browser. Each profile hands off to its own plugin set, in its
 # own QGIS profile: US -> the DamIT plugins through qgis-process-damit.sh, ND -> the DWR DamSafety plugins through

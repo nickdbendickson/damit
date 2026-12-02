@@ -1,6 +1,6 @@
 """The dam inventory: the USACE National Inventory of Dams (NID), one state at a time.
 
-DamIT Crest's dam picker and batch list are the NID only (Nick, 2026-11-09): no state dam-safety, dugout or other
+DamIT Crest's dam picker and batch list are the NID only (PierreD, 2026-11-09): no state dam-safety, dugout or other
 inventory. The desk ships one state as an offline example (src/lib/crest/data/nid_ND.json). For any other state
 (or a fresh copy of ND) the desk asks this server, GET /api/nid/state?state=XX[&refresh=1], which downloads that
 state's NID bulk CSV once, converts it to the desk's bundle format (the same conversion as

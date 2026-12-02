@@ -41,7 +41,7 @@ class Metadata(unittest.TestCase):
             self.assertEqual(m["qgisMinimumVersion"], "3.28")
             self.assertEqual(m["qgisMaximumVersion"], "4.99")
             self.assertEqual(m["supportsQt6"], "True")
-            self.assertEqual(m["author"], "Nick Bendickson")
+            self.assertEqual(m["author"], "PierreD")
             self.assertEqual(m["repository"], "https://github.com/nickdbendickson/damit")
             self.assertEqual(m["tracker"], "https://github.com/nickdbendickson/damit/issues")
             self.assertEqual(m["homepage"], "https://github.com/nickdbendickson/damit")
