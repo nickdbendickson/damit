@@ -12,6 +12,9 @@ Double-click download-all-windows.cmd, or:
   -Models "a b"         which models (default: qwen3:30b-a3b qwen3:14b nomic-embed-text qwen3-embedding:0.6b)
   -NoLibrary            skip the vor reference library
   -Pack                 also zip each platform's set as offline-<platform>.zip
+  -Envs ndqgis,ndvor    only these envs' conda packages (locks\<platform>\<env>.lock; default all, and an
+                        empty list fetches none); install-all's -SkipAnuga / -OnlyAnuga pass it
+  -NoExtras             skip Miniforge, Ollama and the LISFLOOD-FP source (install-all -OnlyAnuga)
 
 Every file is checked against the sha256 pinned in locks\ before it is put in place; a
 cut-off download is resumed, and up to 4 passes run by themselves (DAMSUITE_DL_PASSES).
@@ -19,7 +22,8 @@ Files are downloaded only; nothing downloaded is run, except the pinned portable
 side port (127.0.0.1:11499) to pull the models. No admin, nothing installed.
 =============================================================================
 #>
-param([string[]]$Platform = @('win-64'), [switch]$NoModels, [string]$Models = '', [switch]$NoLibrary, [switch]$Pack)
+param([string[]]$Platform = @('win-64'), [switch]$NoModels, [string]$Models = '', [switch]$NoLibrary, [switch]$Pack,
+      [AllowEmptyCollection()][string[]]$Envs = @('all'), [switch]$NoExtras)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -95,13 +99,15 @@ foreach ($P in $Platform) {
   Say "Platform $P"
   $seen = @{}; $items = New-Object System.Collections.Generic.List[object]
   foreach ($lf in Get-ChildItem (Join-Path $Locks $P) -Filter '*.lock') {
+    # -Envs: only the envs the installer will build (install-all -SkipAnuga never fetches ndanuga's packages)
+    if ($Envs -notcontains 'all' -and $Envs -notcontains $lf.BaseName) { continue }
     foreach ($l in (LockLines $lf.FullName)) {
       $parts = $l[0] -split '/'; $n = "$($parts[-2])\$($parts[-1])"; if ($seen.ContainsKey($n)) { continue }; $seen[$n] = 1
       $items.Add([pscustomobject]@{ Url = $l[0]; Dest = (Join-Path $Here "offline\conda\$P\$n"); Sha = $l[1] })
     }
   }
   Write-Host "  conda packages: $($items.Count)"
-  foreach ($l in $extra) { if ($l[0] -eq $P -and $l[1] -ne 'ollama-pull') {
+  foreach ($l in $extra) { if ($l[0] -eq $P -and $l[1] -ne 'ollama-pull' -and -not $NoExtras) {
     $items.Add([pscustomobject]@{ Url = $l[3]; Dest = (Join-Path $Here ($l[2] -replace '/','\')); Sha = $l[4] }) } }
   Fetch-List $items
   $od = Join-Path $Here 'damit_ai\offline\ollama'

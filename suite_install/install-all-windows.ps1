@@ -25,6 +25,14 @@ by download-all-windows.ps1, each checked against the sha256 pinned in locks\.
 
 Options: -Offline (refuse to download)  -Check  -NoDamSafety  -NoDamIT  -NoAI  -NoHeim
          -NoVor  -SkipLisflood  -NoShortcuts
+ANUGA (the ndanuga env, the biggest after QGIS) can be left out and added later:
+         -SkipAnuga  everything as usual but no ndanuga env (none of its packages downloaded, nothing
+                     built); the Runners' ANUGA tier is off, as with -QgisEnv and no -AnugaEnv
+         -OnlyAnuga  only build ndanuga in the Miniforge of an install already made with the same
+                     -Prefix / -Sandbox / -Root / -QgisProfilesPath / profile options, and point that
+                     install's Runner settings and QGIS launchers at it; nothing else is installed.
+                     Stops if that install (its conda, ndqgis env and a Runner plugin) is not there.
+                     -Offline works as usual. Not with -SkipAnuga, nor with -QgisEnv / -AnugaEnv.
 Somewhere other than your normal QGIS profiles and home folder (a test install):
          -Prefix DIR  (the suite folder; default %USERPROFILE%\dam-suite, env DAMSUITE_PREFIX)
          -QgisProfilesPath DIR  (profiles in DIR\profiles, QGIS's own layout; the launchers
@@ -61,7 +69,8 @@ param(
   [switch]$NoAI, [switch]$NoHeim, [switch]$NoVor, [switch]$SkipLisflood, [switch]$NoShortcuts,
   [string]$Prefix = '', [string]$QgisProfilesPath = '', [string]$DamSafetyProfile = 'damsafety',
   [string]$DamitProfile = 'damit', [string]$Root = '', [switch]$AI,
-  [string]$Sandbox = '', [int]$OllamaPort = 0, [string]$QgisEnv = '', [string]$AnugaEnv = ''
+  [string]$Sandbox = '', [int]$OllamaPort = 0, [string]$QgisEnv = '', [string]$AnugaEnv = '',
+  [switch]$SkipAnuga, [switch]$OnlyAnuga
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -69,6 +78,12 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $P = 'win-64'
 $Ver = if (Test-Path (Join-Path $Here 'VERSION')) { (Get-Content (Join-Path $Here 'VERSION') -TotalCount 1) } else { 'dev' }
 $Stamp = "dam-suite install-all $Ver"
+# the options that say where an install is, as given: -SkipAnuga's summary repeats them in the -OnlyAnuga command
+# that adds ANUGA to that same install later
+$PlaceArgs = @(foreach ($k in 'Sandbox','Root','Prefix','QgisProfilesPath','DamSafetyProfile','DamitProfile') {
+                 if ($PSBoundParameters.ContainsKey($k)) { "-$k `"$($PSBoundParameters[$k])`"" } }) +
+             @(foreach ($k in 'NoDamSafety','NoDamIT','Offline') { if ($PSBoundParameters.ContainsKey($k)) { "-$k" } })
+$OnlyAnugaCmd = (@('install-all-windows.cmd -OnlyAnuga') + $PlaceArgs) -join ' '
 $MiniforgeDir = if ($env:DAMSUITE_MINIFORGE) { $env:DAMSUITE_MINIFORGE } else { Join-Path $env:USERPROFILE 'miniforge3' }
 if (-not $OllamaPort -and $env:DAMSUITE_OLLAMA_PORT) { $OllamaPort = [int]$env:DAMSUITE_OLLAMA_PORT }
 if ($Sandbox) {
@@ -86,6 +101,15 @@ if ($Sandbox) {
 if ($AnugaEnv -and -not $QgisEnv) { throw '-AnugaEnv is only used with -QgisEnv' }
 if ($QgisEnv) { $QgisEnv = [IO.Path]::GetFullPath($QgisEnv).TrimEnd('\'); if (-not (Test-Path (Join-Path $QgisEnv 'conda-meta'))) { throw "-QgisEnv: $QgisEnv is not a conda env (no conda-meta)" } }
 if ($AnugaEnv) { $AnugaEnv = [IO.Path]::GetFullPath($AnugaEnv).TrimEnd('\'); if (-not (Test-Path (Join-Path $AnugaEnv 'conda-meta'))) { throw "-AnugaEnv: $AnugaEnv is not a conda env (no conda-meta)" } }
+# -SkipAnuga / -OnlyAnuga (2026-12-02): ndanuga is the biggest env after QGIS and some machines never run the ANUGA
+# tier, so it can be left out of an install and added to that install later. The pairs below each ask for two
+# different things, so they stop here, before anything is looked at or written.
+if ($SkipAnuga -and $OnlyAnuga) { throw '-SkipAnuga and -OnlyAnuga cannot be given together: -SkipAnuga installs everything but ANUGA, -OnlyAnuga adds only ANUGA to a suite installed before. Give one of them.' }
+if ($SkipAnuga -and $AnugaEnv) { throw '-SkipAnuga leaves ANUGA out, and -AnugaEnv names an ANUGA env to use: give one of them' }
+# -QgisEnv builds no conda env and takes the ANUGA env, if any, from -AnugaEnv as it is. -OnlyAnuga with it would have
+# to guess between building ndanuga (in which conda?) and only pointing the profiles at a given env, so it refuses:
+# for an install made with -QgisEnv, run that install again with -AnugaEnv DIR.
+if ($OnlyAnuga -and $QgisEnv) { throw '-OnlyAnuga builds the ndanuga env in the Miniforge of a suite installed before; it is not combined with -QgisEnv / -AnugaEnv. For an install made with -QgisEnv, run it again with the same options and -AnugaEnv DIR (an ANUGA env you already have).' }
 if ($Root) {
   if (-not $Prefix) { $Prefix = Join-Path $Root 'dam-suite' }
   if (-not $QgisProfilesPath) { $QgisProfilesPath = Join-Path $Root 'qgis' }
@@ -185,8 +209,27 @@ if ($Check) {
   exit 0
 }
 
+# -OnlyAnuga adds ANUGA to a suite installed here before (e.g. with -SkipAnuga), found by the same -Prefix / -Sandbox
+# / -Root / -QgisProfilesPath / profile options. It installs nothing else (no Miniforge, no ndqgis, no plugins), so
+# without that install there is nothing to add ANUGA to: it stops here, before anything is downloaded or written
+# (not even the log folder). $AnugaTargets: the profiles whose Runner gets the ANUGA setting, with their launcher.
+$AnugaTargets = @()
+if ($OnlyAnuga) {
+  $again = "Install the suite there first (the same options without -OnlyAnuga; add -SkipAnuga to leave ANUGA out), then run -OnlyAnuga again with the same options."
+  if (-not $Conda) { Die "-OnlyAnuga adds ANUGA to an installed dam suite, and no conda (Miniforge) was found$(if ($Sandbox -and -not $env:DAMSUITE_CONDA) { " in $MiniforgeDir" }). $again" }
+  $base0 = (& $Conda info --base).Trim()
+  if (-not (Test-Path (Join-Path $base0 'envs\ndqgis\conda-meta'))) {
+    Die "-OnlyAnuga: the conda $Conda has no ndqgis env ($base0\envs\ndqgis), so the dam suite is not installed with it (ndanuga goes next to ndqgis, and the QGIS settings are written with it). $again" }
+  foreach ($t in @(@($DoDs, 'damsafety', $DsProfile, $DsDir, 'DamSafety_Runner', 'open-damsafety-qgis.cmd'),
+                   @($DoDi, 'damit', $DiProfile, $DiDir, 'damit_runner', 'open-damit-qgis.cmd'))) {
+    if ($t[0] -and (Test-Path (Join-Path $t[3] "python\plugins\$($t[4])"))) { $AnugaTargets += ,$t }
+  }
+  if ($AnugaTargets.Count -eq 0) {
+    Die "-OnlyAnuga: no Runner plugin is installed in profile '$DsProfile' or '$DiProfile' under $Profiles, so there is no ANUGA setting to point. $again" }
+}
+
 New-Item -ItemType Directory -Force -Path (Join-Path $Prefix 'logs') | Out-Null
-$Log = Join-Path $Prefix ("logs\install_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+$Log =Join-Path $Prefix ("logs\install_{0}.log" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
 Start-Transcript -Path $Log | Out-Null
 Say "$Stamp on $P.  Log: $Log"
 
@@ -198,8 +241,9 @@ function Assert-Zips($zipDir, $what, $hint) {
   if ($z.Count -eq 0) { Die "no $what plugin zips in $zipDir, so nothing would be installed. $hint" }
 }
 $IsCheckout = (Test-Path (Join-Path $Here '..\scripts\package_plugins.py')) -and (Test-Path (Join-Path $Here '..\damit_core'))
-if ($DoDs) { Assert-Zips (Join-Path $Here 'plugins\damsafety') 'DamSafety' ("They come only in a package made by tools/make_package.sh (from DWR_Plugins)$(if ($IsCheckout) {'; this is a git checkout of damit'}). To install the DamIT plugins only, add -NoDamSafety.") }
-if ($DoDi) { Assert-Zips (Join-Path $Here 'plugins\damit') 'DamIT' 'Use a package made by tools/make_package.sh, or from a git checkout of damit run:  python scripts\package_plugins.py suite_install\plugins\damit' }
+# (-OnlyAnuga installs no plugin, so it needs no zips)
+if ($DoDs -and -not $OnlyAnuga) { Assert-Zips (Join-Path $Here 'plugins\damsafety') 'DamSafety' ("They come only in a package made by tools/make_package.sh (from DWR_Plugins)$(if ($IsCheckout) {'; this is a git checkout of damit'}). To install the DamIT plugins only, add -NoDamSafety.") }
+if ($DoDi -and -not $OnlyAnuga) { Assert-Zips (Join-Path $Here 'plugins\damit') 'DamIT' 'Use a package made by tools/make_package.sh, or from a git checkout of damit run:  python scripts\package_plugins.py suite_install\plugins\damit' }
 
 # Miniforge's folder, before the download (see CondaDirProblem): only when it is to be installed here
 if (-not $Conda -and -not $QgisEnv) {
@@ -213,6 +257,8 @@ if (-not $Conda -and -not $QgisEnv) {
 # 1. offline files: use them, or fetch what is missing (pinned + sha256-checked)
 # ---------------------------------------------------------------------------
 $Roles = @('ndqgis','ndanuga'); if ($DoHeim -or $DoVor) { $Roles += 'ndvor' }
+if ($SkipAnuga) { $Roles = @($Roles | Where-Object { $_ -ne 'ndanuga' }) }   # -SkipAnuga: none of its packages
+if ($OnlyAnuga) { $Roles = @('ndanuga') }  # -OnlyAnuga: its packages only (Miniforge and the rest are there already)
 if ($QgisEnv) { $Roles = @() }          # -QgisEnv: no conda env is built, so no package is needed
 # 2026-11-18: name the missing files, not only count them (the local AIs' Ollama installer is in
 # damit_ai\offline\, so a copy of offline\ alone from an older package folder leaves it behind)
@@ -222,6 +268,7 @@ foreach ($r in $Roles) {
     $f = PkgPath $l[0]
     if (-not (Test-Path $f)) { $missing += $f.Substring($Here.Length).TrimStart('\') } } }
 foreach ($l in ExtraLines) {
+  if ($OnlyAnuga) { continue }          # Miniforge, Ollama: not used to add ANUGA
   if ($QgisEnv -and ($l[1] -eq 'miniforge' -or ($l[1] -eq 'ollama' -and -not ($DoHeim -or $DoVor)))) { continue }
   if (-not (Test-Path (Join-Path $Here $l[2]))) { $missing += $l[2] } }
 $miss = $missing.Count
@@ -232,6 +279,10 @@ if ($miss -gt 0) {
   if ($Offline) { Die "$miss file(s) are missing (listed above) and -Offline was given. Unzip offline-$P.zip here, copy them (offline\ AND damit_ai\offline\) from an older package folder, or run download-all-windows.cmd (it fetches only what is missing)" }
   Say "$miss file(s) not in offline\ yet: fetching them (pinned, sha256-checked)."
   $dl = @{ Platform = $P; NoModels = $true }; if (-not $DoVor) { $dl.NoLibrary = $true }
+  # -SkipAnuga / -OnlyAnuga: download-all fetches only the envs in $Roles (so never ndanuga's packages with
+  # -SkipAnuga), and with -OnlyAnuga none of the other installers or the library either
+  if ($SkipAnuga -or $OnlyAnuga) { $dl.Envs = $Roles }
+  if ($OnlyAnuga) { $dl.NoExtras = $true; $dl.NoLibrary = $true }
   & (Join-Path $Here 'download-all-windows.ps1') @dl
   if (-not $?) { Warn 'download-all reported problems (continuing; checked below)' }
 } else { Ok 'every installer file is in offline\ (nothing will be downloaded)' }
@@ -344,17 +395,27 @@ if ($PkgRoute -eq 'cache' -and -not $LongOn -and (CacheRouteLength $PkgCache) -g
 if ($PkgRoute -eq 'cache') {
   Ok "packages go into $PkgCache under their own names ($((FileRouteLength $PkgCache $CondaPkgs)) characters by the file route; Windows long paths are off)"
 } else { Ok "packages are installed from $CondaPkgs" }
-if (-not (Make-Env 'ndqgis' 'ndqgis')) { Die 'the QGIS env could not be built' }
-if ($QgisEnv) {
-  Ok "QGIS env: $QgisEnv (-QgisEnv: used as it is, nothing built)"
+if ($OnlyAnuga) { Ok "conda env ndqgis: $(EnvPrefix 'ndqgis') (-OnlyAnuga: kept as it is)" }
+elseif (-not (Make-Env 'ndqgis' 'ndqgis')) { Die 'the QGIS env could not be built' }
+if ($QgisEnv) { Ok "QGIS env: $QgisEnv (-QgisEnv: used as it is, nothing built)" }
+if ($SkipAnuga) {
+  # -SkipAnuga: no ndanuga env (none of its packages were fetched in step 1), and no ANUGA python goes into the
+  # profiles or launchers, the same as -QgisEnv without -AnugaEnv: the Runners' ANUGA tier is off until -OnlyAnuga
+  $AnugaPy = ''; Ok 'ANUGA skipped (-SkipAnuga): no ndanuga env is built; add it later with -OnlyAnuga'
+} elseif ($QgisEnv) {
   $AnugaPy = if ($AnugaEnv) { Join-Path $AnugaEnv 'python.exe' } else { Warn '-QgisEnv without -AnugaEnv: ANUGA tier off'; '' }
 } else {
 $AnugaPy = Join-Path (EnvPrefix 'ndanuga') 'python.exe'
-if (-not (Make-Env 'ndanuga' 'ndanuga')) { Warn 'the ANUGA env could not be built: the ANUGA tier will be off'; $AnugaPy = '' }
+if (-not (Make-Env 'ndanuga' 'ndanuga')) {
+  # -OnlyAnuga is here for this env alone: its failure is the run's failure (nothing has been changed yet)
+  if ($OnlyAnuga) { Die 'the ANUGA env could not be built (see above); the installed suite was not changed' }
+  Warn 'the ANUGA env could not be built: the ANUGA tier will be off'; $AnugaPy = '' }
 }
 if ($AnugaPy) {
   & $AnugaPy -c "import anuga, gmsh" *> $null
-  if ($LASTEXITCODE -ne 0) { Warn 'anuga/gmsh do not import: ANUGA tier off'; $AnugaPy = '' }
+  if ($LASTEXITCODE -ne 0) {
+    if ($OnlyAnuga) { Die "anuga/gmsh do not import in $AnugaPy; the installed suite was not changed" }
+    Warn 'anuga/gmsh do not import: ANUGA tier off'; $AnugaPy = '' }
 }
 # the ndqgis python with what its activation sets (not `conda run`: it mangles paths with spaces)
 $QP = EnvPrefix 'ndqgis'
@@ -368,6 +429,54 @@ function QPy {
 }
 QPy -c "import qgis.core" | Out-Null
 if ($LASTEXITCODE -ne 0) { Die 'QGIS does not import in env ndqgis (see the log)' }
+
+# ---------------------------------------------------------------------------
+# -OnlyAnuga: point the installed suite at the new env, as a full install would, and stop
+# ---------------------------------------------------------------------------
+# Only the ANUGA keys a full install writes (Write-Settings below) are set; the plugins, LISFLOOD-FP path, threads and
+# everything else in the profiles stay as they are. The launchers get their NDBREACH_ANUGA_PYTHON line rewritten in
+# place (an install with ANUGA off wrote it empty), and INSTALLED.txt's ANUGA entry is updated.
+if ($OnlyAnuga) {
+  Say "ANUGA -> the installed suite ($AnugaPy)"
+  $AnugaSettingsPy = Join-Path $env:TEMP 'damsuite_anuga_settings.py'
+  @'
+import sys
+from qgis.PyQt.QtCore import QSettings
+ini, which, anuga = sys.argv[1:4]
+s = QSettings(ini, QSettings.IniFormat)
+s.setValue("Processing/Configuration/NDBREACH_ANUGA_PYTHON", anuga)
+if which == "damsafety":
+    s.setValue("ndsuite/anuga_python", anuga)
+s.sync()
+print("  wrote", ini)
+'@ | Set-Content -LiteralPath $AnugaSettingsPy -Encoding ASCII
+  foreach ($t in $AnugaTargets) {
+    $ini = Join-Path $t[3] 'QGIS\QGIS3.ini'
+    New-Item -ItemType Directory -Force -Path (Split-Path $ini) | Out-Null
+    QPy $AnugaSettingsPy $ini $t[1] "$AnugaPy"
+    if ($LASTEXITCODE -ne 0) { Die "could not write the ANUGA setting to $ini (see above)" }
+    $lf = Join-Path $Prefix $t[5]
+    if (Test-Path -LiteralPath $lf) {
+      $lines = foreach ($x in [IO.File]::ReadAllLines($lf)) { if ($x -like 'set "NDBREACH_ANUGA_PYTHON=*') { "set `"NDBREACH_ANUGA_PYTHON=$AnugaPy`"" } else { $x } }
+      [IO.File]::WriteAllLines($lf, [string[]]$lines); Ok "$lf (NDBREACH_ANUGA_PYTHON)"
+    } else { Warn "no launcher ${lf}: profile '$($t[2])' has the ANUGA setting, but QGIS opened another way gets no NDBREACH_ANUGA_PYTHON" }
+  }
+  Remove-Item $AnugaSettingsPy -ErrorAction SilentlyContinue
+  $av = (& $AnugaPy -c "import anuga,gmsh;print(anuga.__version__,'| gmsh',gmsh.__version__)" 2>$null | Select-Object -Last 1)
+  $inst = Join-Path $Prefix 'INSTALLED.txt'
+  if (Test-Path -LiteralPath $inst) {
+    $rec = @(Get-Content -LiteralPath $inst | Where-Object { $_ -notmatch '^  ANUGA skipped \(-SkipAnuga\)' } |
+             ForEach-Object { $_ -replace '\| ANUGA python [^|]*\|', "| ANUGA python $AnugaPy |" })
+    $rec += "  ANUGA added by $Stamp (-OnlyAnuga) on $(Get-Date): $AnugaPy"
+    $rec | Set-Content -LiteralPath $inst
+  }
+  Say "Done: ANUGA $av added to profile(s) $(($AnugaTargets | ForEach-Object { "'$($_[2])'" }) -join ' and ')."
+  Write-Host "  ANUGA python: $AnugaPy"
+  Write-Host '  Close QGIS if it is open, and open it again with its launcher so the Runner picks up the setting.'
+  Write-Host "  Check later:  install-all-windows.cmd -Check"
+  Stop-Transcript | Out-Null
+  exit 0
+}
 
 # ---------------------------------------------------------------------------
 # 3. plugins (Core first)
@@ -638,7 +747,9 @@ $Fail = $false
 $MissingPlugins = @()
 $qv = (QPy -c "import qgis.core as q, numpy; print(q.Qgis.QGIS_VERSION, '| numpy', numpy.__version__)" | Select-Object -Last 1)
 if ("$qv" -match '^3\.34') { Ok "QGIS $qv" } else { Warn 'QGIS 3.34 does not import'; $Fail = $true }
-if ($AnugaPy) { Ok ("ANUGA " + (& $AnugaPy -c "import anuga,gmsh;print(anuga.__version__,'| gmsh',gmsh.__version__)" 2>$null | Select-Object -Last 1)) } else { $Fail = $true }
+if ($AnugaPy) { Ok ("ANUGA " + (& $AnugaPy -c "import anuga,gmsh;print(anuga.__version__,'| gmsh',gmsh.__version__)" 2>$null | Select-Object -Last 1)) }
+elseif ($SkipAnuga) { Ok 'ANUGA skipped (-SkipAnuga)' }    # asked for, so not a warning
+else { $Fail = $true }
 if (-not $Lisflood -and -not $SkipLisflood) { $Fail = $true }
 foreach ($pair in @(@($DoDs, $DsDir, $DsPlugins), @($DoDi, $DiDir, $DiPlugins))) {
   if (-not $pair[0]) { continue }
@@ -647,7 +758,9 @@ foreach ($pair in @(@($DoDs, $DsDir, $DsPlugins), @($DoDi, $DiDir, $DiPlugins)))
 if (($DoHeim -or $DoVor) -and -not $AiOk) { $Fail = $true }
 
 $rec = @("Installed by $Stamp on $(Get-Date)",
-         "  platform $P | QGIS $qv | ANUGA python $(if ($AnugaPy) {$AnugaPy} else {'none'}) | LISFLOOD-FP $(if ($Lisflood) {$Lisflood} else {'built-in engine'})")
+         "  platform $P | QGIS $qv | ANUGA python $(if ($AnugaPy) {$AnugaPy} elseif ($SkipAnuga) {'none (skipped)'} else {'none'}) | LISFLOOD-FP $(if ($Lisflood) {$Lisflood} else {'built-in engine'})")
+# -OnlyAnuga drops this line again when it adds ANUGA
+if ($SkipAnuga) { $rec += "  ANUGA skipped (-SkipAnuga); add it later with:  $OnlyAnugaCmd" }
 if ($DoDs) { $rec += "  DamSafety -> profile $DsProfile  (open: $Prefix\open-damsafety-qgis.cmd)" }
 if ($DoDi) { $rec += "  DamIT     -> profile $DiProfile  (open: $Prefix\open-damit-qgis.cmd)" }
 if (Test-Path (Join-Path $Prefix 'open-damit-desk.cmd')) { $rec += "  DamIT Desk, United States     (open: $Prefix\open-damit-desk.cmd)" }
@@ -669,4 +782,9 @@ Say $(if ($Fail) { "Done, with warnings (see above and $Log)." } else { 'Done: a
 $rec | ForEach-Object { Write-Host $_ }
 Write-Host "`n  Open one profile at a time with its launcher$(if (-not $NoShortcuts) {" (Desktop shortcuts 'QGIS damsafety' / 'QGIS damit')"})." 
 Write-Host "  Absaraka run folder: $Run     Check later:  install-all-windows.cmd -Check"
+if ($SkipAnuga) {
+  Write-Host "`n  ANUGA was skipped (-SkipAnuga): no ndanuga env, and the Runners' ANUGA tier is off (LISFLOOD-FP and the"
+  Write-Host '  built-in engine work as usual). To add it later, to this same install, run:'
+  Write-Host "    $OnlyAnugaCmd"
+}
 Stop-Transcript | Out-Null
