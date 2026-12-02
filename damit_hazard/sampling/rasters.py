@@ -10,7 +10,7 @@ arrival are read at those cell centres (their own grids may differ). Roads / rai
 under every point of the line densified at the line step (default 10 ft).
 
 Per receptor: depth_ft (max), velocity_fps (max over wet cells, possibly a different cell
-than the peak depth; Nick's option C, 1 Nov 2026), dv_ft2s (DV raster max, else the largest
+than the peak depth; PierreD's option C, 1 Nov 2026), dv_ft2s (DV raster max, else the largest
 d x v of one wet cell: dv_source "cells", as before 0.4.3; the DV thresholds of M3 / M10b
 read it), dv_same_cell_ft2s (the same value), dv_peak_ft2s (peak depth x peak velocity, for
 the report), dv_cells_differ (True when the two peaks do not share a cell),
@@ -57,7 +57,7 @@ FT_PER_M = 3.280839895013123
 
 # Neighbourhood sampling of a NoData receptor is used only when the depth-grid cell (larger
 # side, converted to metres) is strictly greater than this. At 20 m or finer, NoData still
-# scores dry and is flagged for review (Nick, 12 Nov 2026, damit PR #67). On a coarser grid
+# scores dry and is flagged for review (PierreD, 12 Nov 2026, damit PR #67). On a coarser grid
 # the sampled depth is WSE-consistent, not raw neighbour depth (17 Nov 2026, follow-up).
 NODATA_NEIGHBOURHOOD_MIN_CELL_M = 20.0
 SAMPLING_NEIGHBOURHOOD = "neighbourhood"          # kept as an alias of neighbourhood_wse

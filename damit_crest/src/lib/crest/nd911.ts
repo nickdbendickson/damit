@@ -7,7 +7,7 @@ import { fetchNsi, NSI_ID_PREFIX, NSI_OFFLINE, structureSource } from "./nsi.ts"
 import type { Analysis, DamRecord, ReceptorSeed } from "./types.ts";
 
 /**
- * ND NG911 Site/Structure Address Points near the flood strip (Nick, 2026-10-30: "is it possible to show the 911
+ * ND NG911 Site/Structure Address Points near the flood strip (PierreD, 2026-10-30: "is it possible to show the 911
  * address points").
  *
  * Source: ND GIS Hub (NDGISHUB, ND Department of Emergency Services) "NDGISHUB Site Structure Address Points" feature

@@ -1,4 +1,4 @@
-"""Novice usability (2026-11-23, Nick: "Do small ones and 2-8").
+"""Novice usability (2026-11-23, PierreD: "Do small ones and 2-8").
 
 What a first-time user hit, each pinned here:
   - a Python traceback when Ollama was not running or a model was missing (now one plain line);

@@ -219,7 +219,7 @@ class TestScripts(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bash"), "no bash")
     def test_one_desk_with_a_launcher_per_profile(self):
-        """DamIT Desk (Nick, 2026-11-22: the one desk) replaces DamIT Crest and the North Dakota Crest desk. Its block
+        """DamIT Desk (PierreD, 2026-11-22: the one desk) replaces DamIT Crest and the North Dakota Crest desk. Its block
         installs damit_desk/, writes qgis-process-damit.sh and -damsafety.sh outside --sandbox too, and one launcher
         per desk profile that names the profile and both qgis_process launchers but sets no QGIS_CUSTOM_CONFIG_PATH
         itself (one desk process switches plugin sets per job). The old desks' launchers are removed."""
@@ -360,7 +360,7 @@ class TestScripts(unittest.TestCase):
         """QGIS keeps a profile's settings in <profile>/qgis.org/QGIS3.ini on macOS (Qt uses the
         organisation domain there) and in <profile>/QGIS/QGIS3.ini elsewhere. install-all wrote
         QGIS/QGIS3.ini on a Mac too, so the engine paths and enabled plugins it set were never read
-        (Nick's MacBook, 2026-11-16: QgsSettings().fileName() was .../damsafety/qgis.org/QGIS3.ini)."""
+        (PierreD's MacBook, 2026-11-16: QgsSettings().fileName() was .../damsafety/qgis.org/QGIS3.ini)."""
         with open(os.path.join(SI, "install-all.sh"), encoding="utf-8") as fh:
             sh = fh.read()
         darwin = sh[sh.index('QINI="QGIS/QGIS3.ini"'):sh.index('PROFILES="$HOME/.local/share/QGIS')]
@@ -403,7 +403,7 @@ class TestScripts(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("bash"), "no bash")
     def test_missing_offline_files_are_named(self):
-        """2026-11-18 (Nick's osx-64 install): the installer said '1 file(s) are missing' without
+        """2026-11-18 (PierreD's osx-64 install): the installer said '1 file(s) are missing' without
         naming it; it was damit_ai/offline/ollama/Ollama-darwin.zip, outside offline/. The
         installer's offline check is run here on a fake package folder."""
         import tempfile
@@ -445,7 +445,7 @@ class TestScripts(unittest.TestCase):
             os.makedirs(d)
             for i in range(25):
                 open(os.path.join(d, "p{}.conda".format(i)), "w").close()
-            r = go("Darwin")                    # Nick's case: only the Ollama installer
+            r = go("Darwin")                    # PierreD's case: only the Ollama installer
             self.assertEqual(r.returncode, 1, r.stderr)
             self.assertIn("Missing (1):\n  damit_ai/offline/ollama/Ollama-darwin.zip", r.stdout)
             os.makedirs(os.path.join(here, "damit_ai", "offline", "ollama"))

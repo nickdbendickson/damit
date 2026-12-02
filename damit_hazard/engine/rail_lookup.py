@@ -7,17 +7,17 @@ the user, as an explicit input:
 
     RAIL_TRAINS_LOOKUP (damit:classify): a CSV with the columns
         field, value, trains_per_day, source
-    e.g.  SUBDIV,KO,15,"DamSafety 2801 pass (BNSF KO subdivision) - needs Nick's ruling"
+    e.g.  SUBDIV,KO,15,"DamSafety 2801 pass (BNSF KO subdivision) - needs PierreD's ruling"
 
 A rail line whose own trains_per_day is empty and whose attribute <field> equals <value> (case-insensitive,
 first matching row wins) gets that number. Every value applied this way is flagged in the report
-(trains_lookup, needs Nick's ruling) so a High that rests on it is never silent. A row without a source is
+(trains_lookup, needs PierreD's ruling) so a High that rests on it is never silent. A row without a source is
 refused.
 """
 import csv
 
 COLUMNS = ("field", "value", "trains_per_day", "source")
-RULING_NOTE = "needs Nick's ruling"
+RULING_NOTE = "needs PierreD's ruling"
 
 
 class LookupError_(ValueError):

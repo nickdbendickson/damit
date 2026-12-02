@@ -8,7 +8,7 @@ ACER TM 11 chart sign-off (chart file for the Breach Runner / Screening) (ndhaza
 ----------------
 Description
 ----------------
-Writes acer_tm11_charts.json - the depth-velocity danger chart file that ND Dam Breach Runner and ND Dam Breach Screening (core/nd_hazard.py) read - from ND Dam Hazard's own curves (the REG_05.2026 table, sampled every 0.1 ft/s), so all three tools use the same chart. One engineer's sign-off is enough: the file is marked 'digitized' and signed off by the name in 'Signed off by' (a second engineer may be recorded in 'Checked by'; tick 'Require a second checker' to demand one). Without a name the polygons are written for review with status 'not digitized' and the other tools refuse the chart method. With 'Install in the plugins' the signed-off file replaces core/acer_tm11_charts.json of the installed Runner and Screening, so their chart method uses it at once. The plugins ship with the file signed off by Nicholas Bendickson (2026-10-12).
+Writes acer_tm11_charts.json - the depth-velocity danger chart file that ND Dam Breach Runner and ND Dam Breach Screening (core/nd_hazard.py) read - from ND Dam Hazard's own curves (the REG_05.2026 table, sampled every 0.1 ft/s), so all three tools use the same chart. One engineer's sign-off is enough: the file is marked 'digitized' and signed off by the name in 'Signed off by' (a second engineer may be recorded in 'Checked by'; tick 'Require a second checker' to demand one). Without a name the polygons are written for review with status 'not digitized' and the other tools refuse the chart method. With 'Install in the plugins' the signed-off file replaces core/acer_tm11_charts.json of the installed Runner and Screening, so their chart method uses it at once. The plugins ship with the file signed off by the dam safety engineer (2026-10-12).
 
 To check the curves against the printed figures, give a scan (PNG / JPEG) of TM 11 Figure 2 and / or 3 and a calibration: two or more reference points 'x_px, y_px = velocity_ft/s, depth_ft' separated by ';' (two points: the axes are taken parallel to the image edges; three: exact affine fit; four or more: least squares with a residual). The SVGs show the curves on the scan with a grid and a legend. Without a scan the curves are drawn on a plain chart.
 
@@ -48,7 +48,7 @@ DIGITIZED_FROM: Digitized from (source document) (optional)
 		- field:FIELD_NAME to use a data defined value taken from the FIELD_NAME field
 		- expression:SOME EXPRESSION to use a data defined value calculated using a custom QGIS expression
 DIGITIZED_BY: Signed off by (engineer; digitized by) (optional)
-	Default value:	Nicholas Bendickson
+	Default value:	Dam safety engineer
 	Argument type:	string
 	Acceptable values:
 		- String value

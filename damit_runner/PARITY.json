@@ -111,12 +111,12 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "8fe917bd191ec91db8cb59428ff7875d936081ed884728a888d55a6744375174",
+   "diff": "338efc7584433c1af26db7f967fe9587ed1bf2f94793be8c27ec7f5887f0a408",
    "from": "DamSafety_Runner/algorithms.py",
    "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges. DamIT Runner 0.22.0 also matches a Finder crest line (PREFIX-8HEX, find_id/finder_id) ahead of this pin; the matching DWR edit is DWR_Plugins PR 568, not in 480c9aa4."
   },
   "damit_runner/compat/nodata_sample.py": {
-   "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
+   "diff": "b9d60e7ac61a3583f9900c1f201f2273ca4ad95de297d8550dde0167f9eb913b",
    "from": "DamSafety_Core/damsuite/nodata_sample.py"
   },
   "damit_runner/core/__init__.py": {
@@ -170,7 +170,7 @@
    "note": "Docstring only: DamIT's own provenance line (DamSafety ported it from DamIT #150)."
   },
   "damit_runner/core/basemap.py": {
-   "diff": "064612b15cb3ef8cba97f1ae3480f1d63bbd78f174b822778f6ddb8f5b7d69d2",
+   "diff": "7ef3db785a133d22d492206af577d4c9166939cf7f2ab2bbac7ba2f4d1234399",
    "from": "DamSafety_Runner/core/basemap.py"
   },
   "damit_runner/core/batch_workers.py": {
@@ -182,7 +182,7 @@
    "from": "DamSafety_Runner/core/benchmark.py"
   },
   "damit_runner/core/breach.py": {
-   "diff": "8db132fc5a8c5e752ae6f2526a63e7997531542b69433bce051399f8c3959657",
+   "diff": "a78bbb70a67d86db60200868f476d0373259c8b5f6e1372fa7eb86481e0f508d",
    "from": "DamSafety_Runner/core/breach.py"
   },
   "damit_runner/core/bridge_snap.py": {
@@ -219,7 +219,7 @@
    "from": "DamSafety_Runner/core/crestburn.py"
   },
   "damit_runner/core/culvert_guess.py": {
-   "diff": "75f29747af25b574073e34a118427e8d47bdb95a4ccfb6f5369f33958ac938c6",
+   "diff": "39eb2b11d6d13ee49725fcd39419df6a8cfe8cb8a9b55629d42dfe3a5ea8b178",
    "from": "DamSafety_Runner/core/culvert_guess.py"
   },
   "damit_runner/core/culvert_precheck.py": {
@@ -231,7 +231,7 @@
    "from": "DamSafety_Runner/core/culvert_prep.py"
   },
   "damit_runner/core/dam_point_check.py": {
-   "diff": "6312ec6cf34ce3ba40796e671ba9a2e37e0a23ed196d0ef532cfe3a0b121f13a",
+   "diff": "41c3aa24e11deac4260fe1c27089de41a8f06271abc0d23866bc01a4e1037a2a",
    "from": "DamSafety_Runner/core/dam_point_check.py",
    "note": "Deliberate DamIT difference: DEFAULT_MODE = warn (DamSafety: move); docstring names the NID point."
   },
@@ -281,7 +281,7 @@
    "from": "DamSafety_Runner/core/grid.py"
   },
   "damit_runner/core/grid_default.py": {
-   "diff": "2106070ceab7146435bdc3c855e28aece049e5fca7a25629ce463e30f0a25fac",
+   "diff": "4acb1d4afb516e5fbec7b09edd2a3c89518cf4fc30d606b5b9e4859ac20140d1",
    "from": "DamSafety_Runner/core/grid_default.py"
   },
   "damit_runner/core/handoff.py": {
@@ -289,11 +289,11 @@
    "from": "DamSafety_Runner/core/handoff.py"
   },
   "damit_runner/core/hecras.py": {
-   "diff": "d0727c4d6f8c79f0469f5983a96f9cff81dbf083e69a8b6afd89e9dbfe2b0ca2",
+   "diff": "0551fc00dbfbd12bd4bc1060213fd927e9c9c4383e161c7521244bdc1fba89ef",
    "from": "DamSafety_Runner/core/hecras.py"
   },
   "damit_runner/core/hecras_bands.py": {
-   "diff": "",
+   "diff": "6a5412a3ea0b8bd4bd39fe010e3c3a1fec26a5117fcff3fbcf839508f59e9e26",
    "from": "DamSafety_Runner/core/hecras_bands.py"
   },
   "damit_runner/core/hecras_breaklines.py": {
@@ -313,7 +313,7 @@
    "from": "DamSafety_Runner/core/hecras_fine.py"
   },
   "damit_runner/core/hecras_model.py": {
-   "diff": "5381cb0285c65eb245ba1fd9f3d9991fe9f996dc105290a6979743e2923c81b7",
+   "diff": "fa759f541d9fa668a0bbf2591c8d2f8dc82c0c848c22a9a29bc266abe02b6d73",
    "from": "DamSafety_Runner/core/hecras_model.py"
   },
   "damit_runner/core/hecras_package.py": {
@@ -325,7 +325,7 @@
    "from": "DamSafety_Runner/core/hecras_seeds.py"
   },
   "damit_runner/core/hecras_solver.py": {
-   "diff": "",
+   "diff": "b8e1a8acfc38a46a3783f0fca820a2f73a6258bc9aedcb0a5c9105d098b8c0e2",
    "from": "DamSafety_Runner/core/hecras_solver.py"
   },
   "damit_runner/core/hecras_structures.py": {
@@ -349,7 +349,7 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "ab7f4228bd8c935451a3dfd84907a4978e07018af5c0ccd512edde5efad0bc5e",
+   "diff": "88fddc09839b35b7763d59d3bfebaa8fd9865395a446ca8635c74546583dfeb7",
    "from": "DamSafety_Runner/core/lisflood.py",
    "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT Boann home (damit_runner/boann, BOANN.lock) and version wording only. Docstring names scripts/patch_lisflood.py (the patch the release applies) ahead of this pin; the matching DWR wording is DWR_Plugins PR 567, not in 480c9aa4."
   },
@@ -392,7 +392,7 @@
    "note": "DamIT Runner 0.16.0 catch-up to DWR Runner 3.107.0 (0ac37751): DamIT's Boann home (damit_runner/boann, BOANN.lock) and version wording only"
   },
   "damit_runner/core/qa_maps.py": {
-   "diff": "",
+   "diff": "0077084f9de54f966020f54af1b6af7e95dd16d4ea43f3886db0590d2df02e8d",
    "from": "DamSafety_Runner/core/qa_maps.py"
   },
   "damit_runner/core/refine.py": {
@@ -414,11 +414,11 @@
    "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
   },
   "damit_runner/core/results_info.py": {
-   "diff": "acd2dfceba670fbefb1866a1e7a62f25b62dcd26c99cdcd1bf26dfcdfae44e37",
+   "diff": "bb6b7f5e28cc9d4c59393c2984e1b656fb3b1cf0af2c3332d9448d5ddc08fecf",
    "from": "DamSafety_Runner/core/results_info.py"
   },
   "damit_runner/core/review_record.py": {
-   "diff": "",
+   "diff": "9d79ab4e432682786ca9d6c1e4e5387d9713250fa2f5c31a8987ea8694927742",
    "from": "DamSafety_Runner/core/review_record.py"
   },
   "damit_runner/core/road_profile.py": {
@@ -447,7 +447,7 @@
    "from": "DamSafety_Runner/core/sensitivity.py"
   },
   "damit_runner/core/sgc.py": {
-   "diff": "c2fddb46c5629f7fd0764032a770630c12817c87390e206cd9d090816840357f",
+   "diff": "b86586c489817a8834b408ed09b6795e3083ab365e90350f24b1bb21d82c8d99",
    "from": "DamSafety_Runner/core/sgc.py",
    "note": "Runner 0.10.0 catch-up to DWR_Plugins c86ba915 (Runner 3.93.0 / Boann 6.0.0): curve presets (CURVES, resolve_curve, curve_name, curve_key; #496) ported. Deliberate DamIT difference: DEFAULT_CURVE = BIEGER_2015_US and CURVES lists Bieger first (index 0 = default); SGC_CURVES kept for 0.9.x scripts."
   },
@@ -465,7 +465,7 @@
    "from": "DamSafety_Runner/core/structures.py"
   },
   "damit_runner/core/terrain.py": {
-   "diff": "",
+   "diff": "371291cdd935a7655bfe31848413e224916d8e3330a30ee06ba24c49d0487c86",
    "from": "DamSafety_Runner/core/terrain.py"
   },
   "damit_runner/core/terrain_breach.py": {
@@ -477,7 +477,7 @@
    "from": "DamSafety_Runner/core/units.py"
   },
   "damit_runner/core/vdatum_run.py": {
-   "diff": "7dd5b7a69bcb6213ca5640237a0cd986acd0d13bb29ee90edf017eeda5cb832d",
+   "diff": "c87aa6f2e40fce5d504b1ea5f60ff1cff93d83f83cff899ba024f4635e73f4da",
    "from": "DamSafety_Runner/core/vdatum_run.py"
   },
   "damit_runner/core/verification.py": {
@@ -493,12 +493,12 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "5662c277b53e76c80d2af24ab377b97e3e31ff3872f563b40c830de0696ec078",
+   "diff": "4895e33b6595ceb43a6f6f43b46501700e4f23d82fb71a8952312c8d42078025",
    "from": "DamSafety_Runner/core/workflow.py",
    "note": "the valley reservoir bed (DamSafety Runner 3.113.0) ported ahead of DWR_Plugins PR 566 (DamIT Runner 0.20.0); re-record when it merges"
   },
   "damit_runner/flood/breach.py": {
-   "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
+   "diff": "22387df52e40d37dab49aa5e93adf5f77dd1cb593954c7906d17dadc4067a365",
    "from": "DamSafety_Runner/core/breach.py"
   }
  },

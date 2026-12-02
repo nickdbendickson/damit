@@ -95,7 +95,7 @@ describe("resume skip-set from a truncated file (the fix end to end)", () => {
   });
 });
 
-describe("NID-only selection (Nick 2026-11-09: the dam inventory is the NID)", () => {
+describe("NID-only selection (PierreD 2026-11-09: the dam inventory is the NID)", () => {
   it("parses --all / --county / --ids and --nid-state; no DWR kinds, statuses or watersheds", () => {
     const o = inChild(`return m.parseArgs(argv);`, "--all", "--list");
     assert.equal(o.by, "state");

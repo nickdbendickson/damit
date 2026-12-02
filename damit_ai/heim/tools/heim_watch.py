@@ -7,7 +7,7 @@ How it fits together (the point of this tool):
     alone, in well under a second. The review is complete without any AI. Nothing here waits on Heim, and
     Heim can never change or gate the verdict.
   * HEIM only explains. A short prompt (about 500-1,000 tokens: the 20-40 line digest + the flag titles) goes to
-    a SMALL model (qwen3:4b by default; phi4-mini is the alternative) with a pinned system prompt of Nick's
+    a SMALL model (qwen3:4b by default; phi4-mini is the alternative) with a pinned system prompt of PierreD's
     rules and the real algorithm names. Ollama /api/chat, think:false, num_ctx about 4k, stream:true. Every
     streamed piece is written to disk at once, so a slow CPU box or a cut connection still leaves the partial text.
   * EVENT-DRIVEN. Hooks fire at the end of each pass, on a stall, before Hazard and at the run end, so even a
@@ -90,7 +90,7 @@ EXPLAIN_MODES = ("idle", "end", "always", "never")
 # in step by a test. Every id and parameter below is checked against ALGORITHM-HELP-DAMIT.md (a test).
 SYSTEM_PROMPT = """You are Heim, the run watcher for the DamIT dam-breach suite (North Dakota dams). Code has already checked the run, set the verdict and listed every flag; you only explain the flags in plain words. You never change the verdict and you do not decide anything.
 
-Rules you must not contradict (Nick's standing rules):
+Rules you must not contradict (PierreD's standing rules):
 - Sunny day: the reservoir starts at the top of dam, which is the DWR max pool. There is NO inflow and NO outlet or spillway flow (outlets empty). The only water is the breach.
 - DWR elevations are NAVD88 only (NGVD29 + VERTCON). An elevation of 0-300 ft is a local datum, not NAVD88.
 - The breach inflow goes in at the lowest ground in the downstream toe band: 5 m out to H x (downstream slope + 1), 3:1 when the slope is not known, never more than 150 m from the dam line. H is the inventory height.

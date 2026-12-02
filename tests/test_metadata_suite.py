@@ -85,7 +85,7 @@ class Metadata(unittest.TestCase):
             self.assertEqual(m["qgisMinimumVersion"], "3.28")
             self.assertEqual(m["qgisMaximumVersion"], "4.99")
             self.assertEqual(m["supportsQt6"], "True")
-            self.assertEqual(m["author"], "N.D. Bendickson")
+            self.assertEqual(m["author"], "PierreD")
             self.assertEqual(m["repository"], "https://github.com/nickdbendickson/damit")
             self.assertEqual(m["hasProcessingProvider"], provider, folder)
             self.assertEqual(m.get("plugin_dependencies"), dep, folder)

@@ -47,7 +47,7 @@ def test_nd_m1_high_danger_is_high():
 
 
 def test_nd_judgment_zone_is_medium_and_flagged():
-    # Nick's ruling (Nov 10, 2026): in ND a structure in the TM-11 judgment zone gives Medium, still flagged
+    # PierreD's ruling (Nov 10, 2026): in ND a structure in the TM-11 judgment zone gives Medium, still flagged
     res = run(preset("ND"), [home("h", depth=4.0, vel=1.0)], scenario="S3")
     assert "judgment_zone" in codes(res, "warning")
     assert "M1" not in methods_hit(res, 3)
@@ -501,10 +501,10 @@ def test_m9a_trains_lookup_is_explicit_and_flagged(tmp_path=None):
     d = tmp_path or tempfile.mkdtemp()
     path = os.path.join(str(d), "trains.csv")
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write("field,value,trains_per_day,source\nSUBDIV,KO,15,DamSafety 2801 pass - needs Nick's ruling\n")
+        fh.write("field,value,trains_per_day,source\nSUBDIV,KO,15,DamSafety 2801 pass - needs PierreD's ruling\n")
     rows = RL.load(path)
     assert rows == [{"field": "SUBDIV", "value": "KO", "trains_per_day": 15.0,
-                     "source": "DamSafety 2801 pass - needs Nick's ruling"}]
+                     "source": "DamSafety 2801 pass - needs PierreD's ruling"}]
     # no lookup: unknown trains stay Medium and say how to give the number; nothing is assumed
     narn = R.make("rail:60", "rail", None, depth_ft=3.88, velocity_fps=1.0, SUBDIV="KO", RROWNER1="BNSF")
     res = run(preset("ND"), [narn], scenario="S3")
@@ -517,7 +517,7 @@ def test_m9a_trains_lookup_is_explicit_and_flagged(tmp_path=None):
     res = run(preset("ND"), [narn2], scenario="S3")
     assert {h["receptors"][0]: h["class"] for h in res["hits"] if h["method"] == "M9a"} == {"rail:60": 3}
     f = [x for x in res["flags"] if x["code"] == "trains_lookup"]
-    assert f and "needs Nick's ruling" in f[0]["message"]
+    assert f and "needs PierreD's ruling" in f[0]["message"]
     # malformed lookups are refused, not guessed
     for body in ("field,value,trains_per_day\nSUBDIV,KO,15\n", "field,value,trains_per_day,source\nSUBDIV,KO,many,x\n",
                  "field,value,trains_per_day,source\nSUBDIV,KO,15,\n"):

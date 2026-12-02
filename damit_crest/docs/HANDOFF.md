@@ -31,7 +31,7 @@ shows before the desktop server answers, `src/lib/crest/handoff.ts`. Tests pin b
 In the North Dakota profile (*Settings > Dam inventory profile*, or `?profile=nd`; `src/lib/crest/profile.ts`) the
 page sends `profile: "nd"` with every job and `?profile=nd` with `/api/handoff`, and the server runs the job under it
 (`desktop/damit_desktop/profile.py`). The buttons then hand off to the DWR DamSafety plugins, as the old dwr_crest desk
-did (Nick, 2026-11-22: damit-desk is the one desk). The US profile above is unchanged, and still refuses ND ids.
+did (PierreD, 2026-11-22: damit-desk is the one desk). The US profile above is unchanged, and still refuses ND ids.
 
 | Role | ND default id | Provided by |
 |---|---|---|
@@ -148,7 +148,7 @@ Details:
   polygons into the dam folder; the app reports `RUN_FOLDER` and those paths.
 - **Rail trains per day.** When the dam has `railTrainsLookup` or `DAMIT_RAIL_TRAINS_LOOKUP` names a CSV (`field,
   value, trains_per_day, source`), classify gets it as `RAIL_TRAINS_LOOKUP` (DamIT Hazard 0.1.2). No default is sent;
-  values from it are flagged in the report as needing Nick's ruling.
+  values from it are flagged in the report as needing PierreD's ruling.
 - **Classify** needs the model run's maximum depth raster: the dam folder's `Depth (Max).tif` (and `Velocity
   (Max).tif`) from the Runner when *Depth raster* is blank, else type its path under *Depth raster* (velocity, depth ×
   velocity, water-surface elevation, non-breach depth and arrival-time rasters are optional and sent as `VELOCITY`,
@@ -237,7 +237,7 @@ sample dam. The desk's `dam.json` export carries it too (`is_new`).
 
 ## Failure mode default
 
-A failure mode the user did not choose (missing, blank or unknown) is **piping**, never overtopping (Nick,
+A failure mode the user did not choose (missing, blank or unknown) is **piping**, never overtopping (PierreD,
 2026-11-05, carried over from Crest): in the desk (`blankDam`, the engine), in what the page sends (`handoff.ts`), in
 `dam.json` (`failure_mode`), in the `rundam` `METHOD` option and in the CLI's `runner_config.json`
 (`breach.failure_mode`).

@@ -60,7 +60,7 @@ class CatalogContent(unittest.TestCase):
         self.assertEqual(nd["label"], "North Dakota (REG_05.2026)")
         self.assertEqual(nd["scenarios"], ["S3", "S7"])
         self.assertEqual(set(nd["methods"]), {"M1", "M2", "M6", "M8a", "M8b", "M9a", "M11a"})
-        # judgment_class 2: Nick's ruling (Nov 10, 2026), the TM-11 judgment zone is Medium in ND (still flagged)
+        # judgment_class 2: PierreD's ruling (Nov 10, 2026), the TM-11 judgment zone is Medium in ND (still flagged)
         self.assertEqual(nd["methods"]["M1"], {"charts": ["houses_on_foundations", "mobile_homes"], "require_2d": True,
                                                "judgment_class": 2})
         self.assertTrue(nd["methods"]["M2"]["only_if_1d"])
@@ -251,7 +251,7 @@ def inst(found, floor, dv=1.0, ground=None, **kw):
 
 
 class AcceptedRecommendations(unittest.TestCase):
-    """Nick's decisions on PR #5's open questions (catalog 2026.11.09.3): USBR M1 marks lives and M5 sets
+    """PierreD's decisions on PR #5's open questions (catalog 2026.11.09.3): USBR M1 marks lives and M5 sets
     the class; M3 institutions split Significant / Low at the foundation and test High at the floor;
     preset status (NRCS unverified, NY draft) lives in presets.json; NY R2 / R8 variants are catalog data."""
 
@@ -488,7 +488,7 @@ class Combination(unittest.TestCase):
 class Nov2026Summaries(unittest.TestCase):
     """Catalog 2026.11.09.4 follows the two attached documents: the Corrected Edition (Appendix A, unchanged)
     and the In-Depth Summaries (Nov. 2026): new AL / NC / USACE / TVA presets, Summaries corrections, and the
-    agencies with no preset documented. Nick's M1 / M3 / status decisions stay as they were."""
+    agencies with no preset documented. PierreD's M1 / M3 / status decisions stay as they were."""
 
     @classmethod
     def setUpClass(cls):

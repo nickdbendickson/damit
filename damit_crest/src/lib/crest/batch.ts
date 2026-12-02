@@ -1,5 +1,5 @@
 /**
- * Batch screening (Nick, 2026-11-05): pick many dams (one by one, by county, or the whole state) from the NID main dams
+ * Batch screening (PierreD, 2026-11-05): pick many dams (one by one, by county, or the whole state) from the NID main dams
  * of the chosen state (the dam inventory is the NID only; nid-state.ts), and run each one through the SAME path a single dam takes on
  * the desk: analyze() -> the inundation layer the gate picks (buildInundationReach) -> the 911 address points inside
  * it -> pads from 3DEP -> analyze() again -> triageDam(). Nothing here is a second engine.

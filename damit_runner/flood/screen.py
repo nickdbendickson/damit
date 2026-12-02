@@ -20,7 +20,7 @@ warning when none is found).
     kept and flagged partial.
 
 DamIT changes against DamSafety Screening: the inflow cells sit across the breach at the toe-band inflow point
-(geom.place_inflow, Nick's rule: 5 m to H x (downstream slope + 1), 3:1 default, 150 m cap, side check) instead
+(geom.place_inflow, PierreD's rule: 5 m to H x (downstream slope + 1), 3:1 default, 150 m cap, side check) instead
 of 2.5 x breach height + 5 m along the azimuth; no reservoir-in-grid, cascade, buildings or baseline options."""
 import math
 import os
