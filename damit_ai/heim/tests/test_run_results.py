@@ -1,6 +1,6 @@
 """run_results.py (heim runs): dam-breach results in a database Heim answers from exactly.
 
-Nick asked whether the local AI could hold the run results so he can ask "what is the depth at
+PierreD asked whether the local AI could hold the run results so he can ask "what is the depth at
 this structure" or "what was the peak flow". The document index cannot do that reliably: a
 passage search can return the neighbour's row and a model can round or swap a number. These
 tests hold the parts that make the answers exact: what is read from each kind of run folder

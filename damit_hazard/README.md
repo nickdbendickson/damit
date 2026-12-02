@@ -124,7 +124,7 @@ dropped by the scenario, development and cutoff filters), it reports `layer_none
 
 **NoData receptors (0.2.6, 0.4.3, 0.4.4, 0.4.5).** When the cell under a structure (or every cell in its footprint) is NoData and a neighbour is wet, neighbourhood sampling applies only when the depth-grid cell (larger side, converted to metres from the raster CRS units) is strictly greater than `NODATA_NEIGHBOURHOOD_MIN_CELL_M` = 20 m. The sampled depth is physical: `max(0, the highest neighbouring water surface − the receptor's own ground)` (`sampling=neighbourhood_wse`). Water surface comes from the WSE raster, or from neighbour depth plus neighbour ground. Ground comes from the run's *source* DEM / terrain (the `TERRAIN` input, or `steps.json` / `run_setup` beside the depth raster), sampled at the receptor point (`ground_source=source_dem_point`). The Runner uses bilinear ground from its interpolated model-resolution DEM (`ground_source=model_dem_bilinear`); the two can disagree on the same house (DWR-2659 house 19616: 0.13 ft in Hazard vs about 0.9 ft, Docs & QA's 50 m cell-mean estimate, not a measured Runner bilinear sample). Raw neighbour depth is never used. When no ground is available the receptor is scored dry (`sampling=centre_nodata_no_ground`, flag `nodata_no_ground_review`). A **TRUE_HOLE** (`nodata_true_hole`) is a 4-connected non-wet component that does not touch the raster border and has at most `TRUE_HOLE_MAX_CELLS` = 25 cells. 4-connectivity is used on purpose: a corner-only (diagonal) path to the border does not connect a pocket to the exterior. A larger enclosed component is not a hole: it still gets the WSE-minus-ground test, like the rim of a border-touching dry area, and is flagged `nodata_oversize_component` for review. At 20 m or finer the NoData cell is still scored dry (`sampling=centre_nodata_dry`) and flagged for review (`nodata_dry_review`), hole or edge. The report *Inputs* line records the cell size, the threshold, the cap, the connectivity and which path this run uses, plus the receptor ground, the ground source, and the highest neighbouring water surface used. A dry (finite 0) cell stays dry (`RECEPTOR_DRY_NEXT_TO_WET`). A NoData cell with no wet neighbour is left dry and is not flagged. The hole / oversize mask is cached on the Raster object (not on a plain numpy array). The true-hole helper ships inside the plugin at `damit_hazard/lib/true_hole.py` (a copy of `damit_core/lib/true_hole.py`), so Hazard imports with only damit_hazard and damit_catalog installed. The Runner ships its own copy at `damit_runner/lib/true_hole.py` and loads with only damit_runner and damit_catalog installed.
 
-**Peak depth, peak velocity and depth × velocity (0.4.3).** Classification uses peak depth and peak velocity over the structure's wet cells, even when those peaks come from different cells (Nick's option C, 1 Nov 2026). When they do, the receptor is flagged `dv_cells_differ`. Depth × velocity (`dv_ft2s`, `dv_source=cells`, also `dv_same_cell_ft2s`) is still the largest product of one wet cell, as merged in #111 / #114, so the DV thresholds (M3, M10b) score the same; the product of the two peaks is reported as `dv_peak_ft2s`. A DV raster, when supplied, is still used as `dv_source=raster`.
+**Peak depth, peak velocity and depth × velocity (0.4.3).** Classification uses peak depth and peak velocity over the structure's wet cells, even when those peaks come from different cells (PierreD's option C, 1 Nov 2026). When they do, the receptor is flagged `dv_cells_differ`. Depth × velocity (`dv_ft2s`, `dv_source=cells`, also `dv_same_cell_ft2s`) is still the largest product of one wet cell, as merged in #111 / #114, so the DV thresholds (M3, M10b) score the same; the product of the two peaks is reported as `dv_peak_ft2s`. A DV raster, when supplied, is still used as `dv_source=raster`.
 
 
 Attribute names are matched case-insensitively; the first of these per field is used
@@ -154,12 +154,12 @@ DamIT assumes **no default**. Give the number explicitly with `RAIL_TRAINS_LOOKU
 
 ```
 field,value,trains_per_day,source
-SUBDIV,KO,15,"DamSafety DWR-2801 pass (BNSF KO subdivision) - needs Nick's ruling"
+SUBDIV,KO,15,"DamSafety DWR-2801 pass (BNSF KO subdivision) - needs PierreD's ruling"
 ```
 
 (the row above is an example of the format, not a shipped value). A rail line whose own `trains_per_day` is empty
 and whose attribute `field` equals `value` (case-insensitive, first matching row wins) takes that number. Every
-value used this way is flagged `trains_lookup` ("needs Nick's ruling"). DamIT Crest passes the file from the dam's
+value used this way is flagged `trains_lookup` ("needs PierreD's ruling"). DamIT Crest passes the file from the dam's
 `railTrainsLookup` or the `DAMIT_RAIL_TRAINS_LOOKUP` environment variable.
 
 ## Outputs
@@ -275,7 +275,7 @@ The list is the report section *Receptors needing review* (JSON `needs_review`, 
   `HABITABLE_RULE` ("Only ND 911 address points and structures an engineer reviewed habitable") applies the 911 / review
   rule to M6 and the class instead. Whichever is chosen, the report has a *Habitability* section: the wet structures
   counted under both rules, how many they disagree on, and when they disagree, what M6 and the class would be under the
-  other rule (flag `habitable_rule_differs`, a warning). It is the engineer's / Nick's call which rule the class of record
+  other rule (flag `habitable_rule_differs`, a warning). It is the engineer's / PierreD's call which rule the class of record
   follows; this version only reports the difference.
 
 File-path inputs through `processing.run` or the Processing Toolbox leave nothing beside the

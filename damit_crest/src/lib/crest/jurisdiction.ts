@@ -66,7 +66,7 @@ export function presetForState(state: string | undefined | null): string | undef
 
 /**
  * The preset a record starts on when the user has not chosen one: its state's preset (the state is the first two
- * letters of its NID ID, the hand-off's own id rule), else FEMA 333. Nick, 2026-11-09: an ND dam (e.g. ND00199,
+ * letters of its NID ID, the hand-off's own id rule), else FEMA 333. PierreD, 2026-11-09: an ND dam (e.g. ND00199,
  * bundled North Dakota NID) starts on North Dakota REG_05.2026, not FEMA 333.
  */
 export function defaultPresetFor(dam: Pick<DamRecord, "id"> & Partial<Pick<DamRecord, "nid" | "nidId" | "isNew">> | undefined | null): string {

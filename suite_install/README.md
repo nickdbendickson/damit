@@ -11,7 +11,7 @@ and macOS (Apple Silicon or Intel, macOS 13+):
 | **ANUGA 4.1 + gmsh 4.15** (the Runners mesh with gmsh) | conda env `ndanuga` |
 | **LISFLOOD-FP 8.3** with the Runner patch (`inittm_depth` + sub-grid channels) | `~/dam-suite/bin` (Windows/Linux: shipped binary; macOS: built at install, with the Metal GPU back end when Apple's Metal compiler is installed: `lisflood/build/README.txt`) |
 | **Local AIs**: Heim (code triage) and Vor (literature), with Ollama, models and library | `~/local-ai`, `~/Vor` (damit_ai's own installers) |
-| **DamIT Desk** (the `damit-desk` repository): the one desk, with a United States and a North Dakota profile, on the `ndqgis` env; it opens in the browser. It replaces DamIT Crest and the North Dakota Crest desk (Nick, 2026-11-22) | `~/dam-suite/damit_desk` |
+| **DamIT Desk** (the `damit-desk` repository): the one desk, with a United States and a North Dakota profile, on the `ndqgis` env; it opens in the browser. It replaces DamIT Crest and the North Dakota Crest desk (PierreD, 2026-11-22) | `~/dam-suite/damit_desk` |
 | A launcher per QGIS profile, one per desk profile, `build-offline-pack.sh`, and the Absaraka Dam (DWR-2801) run folder | `~/dam-suite` |
 
 Everything installs for you only: **no sudo or admin, no pip, no system packages.** Your data

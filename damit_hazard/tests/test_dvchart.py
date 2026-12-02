@@ -271,7 +271,7 @@ def test_report_links_and_embeds_the_chart_and_says_unverified():
 
 
 def test_chart_lines_are_drawn_smooth_and_zones_stay_on_the_table():
-    """0.4.1 (Nick 2026-11-16): the PNG draws a smoothed line through the table; the zones do not change."""
+    """0.4.1 (PierreD 2026-11-16): the PNG draws a smoothed line through the table; the zones do not change."""
     def rough(pts):
         d = [p[1] for p in pts]
         return sum(abs(d[i - 1] - 2 * d[i] + d[i + 1]) for i in range(1, len(d) - 1))

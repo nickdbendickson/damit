@@ -1,6 +1,6 @@
 /**
  * "Apply to this record" / "New record from NID" keep the record's elevations (GUI chain walk on ND00199, Absaraka,
- * 2026-11-09; Nick: Apply keeps the elevations unless the NID actually supplies replacements, and it has none).
+ * 2026-11-09; PierreD: Apply keeps the elevations unless the NID actually supplies replacements, and it has none).
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

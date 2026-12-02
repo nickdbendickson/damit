@@ -822,7 +822,7 @@ def _rails(ctx, mid):
 def _trains_ruling(ctx, mid, r):
     if r.get("trains_needs_ruling"):
         ctx.flag(WARNING, "trains_lookup", "trains per day {:g} from the RAIL_TRAINS_LOOKUP input ({}): not in "
-                 "the rail layer, needs Nick's ruling before a class resting on it is used".format(
+                 "the rail layer, needs PierreD's ruling before a class resting on it is used".format(
                      r["trains_per_day"], r.get("trains_source") or "no source"), mid, r["id"])
 
 

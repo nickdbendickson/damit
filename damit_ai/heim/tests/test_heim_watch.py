@@ -203,7 +203,7 @@ class TestPayload(Base):
         self.assertIs(req["think"], False)
         self.assertIs(req["stream"], True)
         self.assertEqual(req["options"]["num_ctx"], 4096)
-        self.assertIn("Nick's standing rules", req["messages"][0]["content"])
+        self.assertIn("PierreD's standing rules", req["messages"][0]["content"])
 
 
 class TestStreaming(Base):

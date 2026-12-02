@@ -35,7 +35,7 @@ what changed is the posture and the hand-off:
 - **Local only.** No web deploy, server-side state, sign-in, OAuth or client secret: Crest's TanStack Start / Vercel
   web app, its CI and its secret-scanning allowlists were left out.
 
-**The dam inventory is the NID only** (USACE National Inventory of Dams; Nick, 2026-11-09). The Record step's
+**The dam inventory is the NID only** (USACE National Inventory of Dams; PierreD, 2026-11-09). The Record step's
 *Fill from the NID* picker and the Batch screen list the NID main dams of one **state** the user picks: the desktop
 server downloads that state's NID bulk CSV once (`GET /api/nid/state?state=XX`, `desktop/damit_desktop/nid.py`),
 converts it and caches it in the settings folder (`<settings>/nid/nid_XX.json`; *Download latest from the NID*

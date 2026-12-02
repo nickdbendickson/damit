@@ -67,7 +67,7 @@ export function receptorFilesText(alg: string): string {
   return alg === ND_ALGORITHMS.classify ? `${ND_RECEPTOR_FILES.join(", ")} in outputs/Classification` : DAMIT_RECEPTOR_FILE;
 }
 
-/** Piping unless overtopping was chosen (Nick, 2026-11-05): a missing or unknown mode is never overtopping. */
+/** Piping unless overtopping was chosen (PierreD, 2026-11-05): a missing or unknown mode is never overtopping. */
 export function handoffFailureMode(mode: unknown): FailureMode {
   return mode === "overtopping" ? "overtopping" : "piping";
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build an NID state extract (the dam picker's inventory) from the USACE National Inventory of Dams bulk CSV for one
- * state. The dam inventory in DamIT Crest is the NID only (Nick, 2026-11-09): no state dam-safety, dugout or other
+ * state. The dam inventory in DamIT Crest is the NID only (PierreD, 2026-11-09): no state dam-safety, dugout or other
  * inventory. The committed offline example is src/lib/crest/data/nid_ND.json (North Dakota); the desktop app
  * downloads and caches any other state at runtime (desktop/damit_desktop/nid.py, the same conversion in Python).
  * Run by hand only (`npm run data:nid`), never chained into build, dev or test.
@@ -13,7 +13,7 @@
  *   ... --out <file>                             write somewhere else (tests)
  *
  * One bulk CSV per state, no per-dam NID API calls (decision 11). No new dependencies: a small RFC 4180 CSV parser lives here.
- * Never reads "Owner Names" (an NID owner can be a private person; Nick has not decided on showing them), so no
+ * Never reads "Owner Names" (an NID owner can be a private person; PierreD has not decided on showing them), so no
  * owner text reaches the bundle or the picker.
  */
 import { createHash } from "node:crypto";

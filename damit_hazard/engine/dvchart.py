@@ -6,7 +6,7 @@ every point in the high and judgment zones, and a CSV of the plotted points. Wri
 (the Runner's and the Screener's result rasters, or rasters imported from elsewhere, e.g. DSS-WISE); the title names
 the source.
 
-WHICH STRUCTURES (0.4.0, Nick 2026-11-12): ONLY an ND 911 address point is habitable by itself (engine.core.
+WHICH STRUCTURES (0.4.0, PierreD 2026-11-12): ONLY an ND 911 address point is habitable by itself (engine.core.
 reviewed_status); every other structure is "unverified" until an engineer reviews it in Hazard
 (habitable_review.json, reviewed_habitable true / false: a structure reviewed habitable is drawn as an orange
 diamond). Unverified wet structures are NOT plotted: they are a count in the chart note and a worklist CSV
@@ -264,7 +264,7 @@ def zone_polygons(charts, cid):
     return {"low": low, "judgment": jud, "high": high}
 
 
-# Drawing only (0.4.1, Nick 2026-11-16): the chart lines looked bumpy. The tables are hand
+# Drawing only (0.4.1, PierreD 2026-11-16): the chart lines looked bumpy. The tables are hand
 # digitizations (houses every 0.5 ft/s, mobile homes every 0.25 ft/s), and straight lines between
 # their points show every small digitizing step as a kink. The PNG now DRAWS a smoothed line through
 # the same table (Gaussian-weighted local-linear fit, DRAW_SMOOTH_WIDTH x the table spacing; a line
