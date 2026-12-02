@@ -63,6 +63,39 @@ Options: `--no-damsafety`, `--no-damit`, `--no-ai`, `--no-heim`, `--no-vor`,
 If a plugin set has no zips, or a plugin is missing at the self-check, the installer stops with an **ERROR** and
 exit code 1 (before 2026-11-21 it said "Done, with warnings" and exited 0 with nothing installed).
 
+### ANUGA now or later: `--skip-anuga` / `--only-anuga`
+
+The `ndanuga` env (ANUGA + gmsh) is the biggest download after QGIS, and not every machine runs the Runners'
+ANUGA tier. It can be left out and added later to the same install:
+
+| | Linux / macOS | Windows |
+|---|---|---|
+| Install everything but ANUGA | `bash install-all.sh --skip-anuga` | `install-all-windows.cmd -SkipAnuga` |
+| Add ANUGA to that install later | `bash install-all.sh --only-anuga` | `install-all-windows.cmd -OnlyAnuga` |
+
+- **`--skip-anuga`** does the whole install as usual, except that no `ndanuga` env is built and none of its
+  packages is downloaded (download-all is asked for the other envs only). The Runners' ANUGA setting is not
+  written and the launchers set an empty `NDBREACH_ANUGA_PYTHON`, the same as `--qgis-env` without `--anuga-env`:
+  the ANUGA tier is off, and LISFLOOD-FP and the built-in engine work as usual. The self-check does not count
+  it as a warning. The summary and `INSTALLED.txt` say ANUGA was skipped and give the exact `--only-anuga`
+  command for this install (with the same `--sandbox` / `--root` / `--prefix` / profile options).
+- **`--only-anuga`** builds only `ndanuga`, in the Miniforge of the install that the same `--prefix` /
+  `--sandbox` / `--root` / `--qgis-profiles-path` / profile options point at, then points that install at it as a
+  full install would: the Runner settings in each profile that has a Runner plugin (`NDBREACH_ANUGA_PYTHON`, and
+  `ndsuite/anuga_python` in the DamSafety profile), the `NDBREACH_ANUGA_PYTHON` line of the QGIS launchers (and,
+  on Linux / macOS, of `qgis-process-*.sh`), and the ANUGA entry in `INSTALLED.txt`. Nothing else is touched: no
+  plugins, no QGIS env, no LISFLOOD-FP, no desks, no local AIs, no shortcuts. Close QGIS first and open it again
+  afterwards. `--offline` works as usual (the `ndanuga` packages from `offline/`, nothing downloaded); otherwise
+  only the missing `ndanuga` packages are fetched.
+- `--only-anuga` stops with an **ERROR**, before writing anything, when there is no install there to add to: no
+  conda (Miniforge) found, no `ndqgis` env in it, or no Runner plugin in either profile. A failed `ndanuga` build
+  is an error too (the installed suite is left as it was).
+- Refused combinations (exit before anything is done): `--skip-anuga` with `--only-anuga`; `--skip-anuga` with
+  `--anuga-env`; `--only-anuga` with `--qgis-env` / `--anuga-env`. `--qgis-env` builds no env at all, so for an
+  install made with it, run it again with `--anuga-env DIR` (an ANUGA env you already have) instead.
+- `--skip-anuga` does not remove an `ndanuga` env or an ANUGA setting left by an earlier install; a later full
+  install (without `--skip-anuga`) builds the env as usual.
+
 ### Installing from a git checkout
 
 This README describes the **built package** (`tools/make_package.sh` adds `plugins/`, `lisflood/` and
@@ -83,7 +116,7 @@ This README describes the **built package** (`tools/make_package.sh` adds `plugi
 bash suite_install/install-all.sh --sandbox ~/damit-sb --qgis-env ~/miniforge3/envs/qgis334 --no-damsafety --no-ai
 ```
 On Windows the options are `-NoDamSafety`, `-NoDamIT`, `-NoAI`, `-NoHeim`, `-NoVor`,
-`-SkipLisflood`, `-Offline`, `-Check` and `-NoShortcuts`.
+`-SkipLisflood`, `-SkipAnuga`, `-OnlyAnuga`, `-Offline`, `-Check` and `-NoShortcuts`.
 
 **A test install beside your normal one.** `--root DIR` puts the suite folder in `DIR/dam-suite`, the QGIS
 profiles in `DIR/qgis/profiles` (QGIS's own layout for `--profiles-path`; before 2026-11-19 they went to

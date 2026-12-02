@@ -910,5 +910,217 @@ class TestWindowsEnvBuild(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.strip(), "{} {}".format(want, length), (cache, offline, longon, forced))
 
+
+def _windows_powershell():
+    """pwsh, or Windows PowerShell 5.1 on Windows (the installer's own host there); None elsewhere."""
+    if os.name != "nt":
+        return None
+    return shutil.which("pwsh") or shutil.which("powershell")
+
+
+class TestAnugaSwitches(unittest.TestCase):
+    """-SkipAnuga / -OnlyAnuga (install-all-windows.ps1) and --skip-anuga / --only-anuga (install-all.sh), 2026-12-02:
+    an install without the ndanuga env (nothing of it downloaded or built), and ANUGA added to that install later.
+    Contradictory options and -OnlyAnuga without an installed suite stop before anything is written."""
+
+    # ---- static: the switches reach every step they must change ----
+    def test_windows_switches_reach_every_step(self):
+        ps = slurp(SI, "install-all-windows.ps1")
+        self.assertIn("[switch]$SkipAnuga, [switch]$OnlyAnuga", ps)
+        for needle in ("if ($SkipAnuga -and $OnlyAnuga) { throw", "if ($SkipAnuga -and $AnugaEnv) { throw",
+                       "if ($OnlyAnuga -and $QgisEnv) { throw",
+                       "if ($SkipAnuga) { $Roles = @($Roles | Where-Object { $_ -ne 'ndanuga' }) }",
+                       "if ($OnlyAnuga) { $Roles = @('ndanuga') }",
+                       "if ($SkipAnuga -or $OnlyAnuga) { $dl.Envs = $Roles }",
+                       "if ($OnlyAnuga) { $dl.NoExtras = $true; $dl.NoLibrary = $true }",
+                       "elseif ($SkipAnuga) { Ok 'ANUGA skipped (-SkipAnuga)' }",
+                       "$OnlyAnugaCmd"):
+            self.assertIn(needle, ps)
+        # the checks come before anything is written (the log folder) and before step 1's download
+        pre = ps.index("if ($OnlyAnuga) {\n  $again =")
+        self.assertLess(ps.index("$Conda = Find-Conda"), pre)
+        self.assertLess(pre, ps.index("New-Item -ItemType Directory -Force -Path (Join-Path $Prefix 'logs')"))
+        self.assertLess(pre, ps.index("# 1. offline files"))
+        # -OnlyAnuga stops after pointing the profiles: before the plugins, LISFLOOD-FP, desks and the AIs
+        only = ps.index("if ($OnlyAnuga) {\n  Say \"ANUGA -> the installed suite")
+        self.assertLess(ps.index("QPy -c \"import qgis.core\""), only)
+        block = ps[only:ps.index("# 3. plugins")]
+        self.assertIn("exit 0", block)
+        self.assertIn('"set `"NDBREACH_ANUGA_PYTHON=$AnugaPy`""', block)
+        self.assertIn('Processing/Configuration/NDBREACH_ANUGA_PYTHON', block)
+        self.assertIn('ndsuite/anuga_python', block)
+        # a failed ndanuga is the end of an -OnlyAnuga run, a warning otherwise
+        self.assertIn("if ($OnlyAnuga) { Die 'the ANUGA env could not be built", ps)
+        self.assertIn("if ($OnlyAnuga) { Die \"anuga/gmsh do not import", ps)
+
+    def test_linux_mac_switches_reach_every_step(self):
+        sh = slurp(SI, "install-all.sh")
+        for needle in ("--skip-anuga) SKIP_ANUGA=1 ;;  --only-anuga) ONLY_ANUGA=1 ;;",
+                       'if [ "$SKIP_ANUGA" = 1 ] && [ "$ONLY_ANUGA" = 1 ]; then',
+                       'if [ "$SKIP_ANUGA" = 1 ] && [ -n "$ANUGA_ENV" ]; then',
+                       'if [ "$ONLY_ANUGA" = 1 ] && [ -n "$QGIS_ENV" ]; then',
+                       '[ "$SKIP_ANUGA" = 1 ] && ROLES="${ROLES/ndanuga/}"',
+                       '[ "$ONLY_ANUGA" = 1 ] && { ROLES="ndanuga"; BUILD_ROLES=""; }',
+                       'DLX=(--envs "$DL_ENVS")', 'DLX+=(--no-extras)',
+                       '[ -n "$ANUGA_PY" ] || [ "$SKIP_ANUGA" = 1 ] || { warn "no ANUGA tier"; FAIL=1; }',
+                       'ONLY_ANUGA_CMD="bash install-all.sh --only-anuga$PLACE_ARGS"'):
+            self.assertIn(needle, sh)
+        pre = sh.index('if [ "$ONLY_ANUGA" = 1 ]; then\n  AGAIN=')
+        self.assertLess(sh.index("locate_conda\n"), pre)
+        self.assertLess(pre, sh.index('mkdir -p "$PREFIX/logs"'))
+        self.assertLess(pre, sh.index("# 1. offline files"))
+        only = sh.index('if [ "$ONLY_ANUGA" = 1 ]; then\n  say "ANUGA -> the installed suite')
+        self.assertLess(only, sh.index("# 3. plugins"))
+
+    def test_download_scripts_filter_envs_and_extras(self):
+        ps = slurp(SI, "download-all-windows.ps1")
+        self.assertIn("[AllowEmptyCollection()][string[]]$Envs = @('all'), [switch]$NoExtras", ps)
+        self.assertIn("if ($Envs -notcontains 'all' -and $Envs -notcontains $lf.BaseName) { continue }", ps)
+        self.assertIn("-and -not $NoExtras", ps)
+        sh = slurp(SI, "download-all.sh")
+        self.assertIn('case " $ENVS " in *" all "*|*" $(basename "$lf" .lock) "*) cat "$lf" ;; esac', sh)
+        self.assertIn("{ grep -v '^#' || true; }", sh)
+        self.assertIn('[ "$NO_EXTRAS" = 1 ] || awk', sh)
+
+    # ---- Windows: run the installer up to where it refuses (nothing is installed or written) ----
+    def run_ps(self, *args, extra_env=None):
+        exe = _windows_powershell()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("DAMSUITE_")}
+        env.update(extra_env or {})
+        return subprocess.run([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                               os.path.join(SI, "install-all-windows.ps1"), *args],
+                              env=env, capture_output=True, text=True, timeout=120)
+
+    @unittest.skipUnless(_windows_powershell(), "Windows only (PowerShell)")
+    def test_windows_refuses_contradictions(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            envdir = os.path.join(t, "env"); os.makedirs(os.path.join(envdir, "conda-meta"))
+            for args, says in ((["-SkipAnuga", "-OnlyAnuga", "-Check"], "cannot be given together"),
+                               (["-OnlyAnuga", "-QgisEnv", envdir, "-Check"], "not combined with -QgisEnv"),
+                               (["-SkipAnuga", "-QgisEnv", envdir, "-AnugaEnv", envdir, "-Check"], "give one of them")):
+                r = self.run_ps(*args)
+                self.assertNotEqual(r.returncode, 0, args)
+                self.assertIn(says, " ".join((r.stdout + r.stderr).split()), args)
+
+    @unittest.skipUnless(_windows_powershell(), "Windows only (PowerShell)")
+    def test_windows_only_anuga_needs_an_installed_suite(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            sbx = os.path.join(t, "sb")
+            r = self.run_ps("-OnlyAnuga", "-Sandbox", sbx)
+            out = " ".join((r.stdout + r.stderr).split())
+            self.assertEqual(r.returncode, 1, out)
+            # (the temp folder may come back as its 8.3 short name or its long one)
+            self.assertIn("no conda (Miniforge) was found in ", out)
+            self.assertIn(os.path.join("sb", "miniforge3") + ". Install the suite there first", out)
+            self.assertFalse(os.path.exists(sbx), "nothing may be written")
+            # a conda without the suite's ndqgis env, then with it but no Runner plugin in either profile
+            base = os.path.join(t, "base"); os.makedirs(base)
+            conda = os.path.join(base, "conda.cmd")
+            with open(conda, "w") as fh:
+                fh.write("@echo off\r\necho " + base + "\r\n")
+            r = self.run_ps("-OnlyAnuga", "-Sandbox", sbx, extra_env={"DAMSUITE_CONDA": conda})
+            out = " ".join((r.stdout + r.stderr).split())
+            self.assertEqual(r.returncode, 1, out)
+            self.assertIn("has no ndqgis env", out)
+            os.makedirs(os.path.join(base, "envs", "ndqgis", "conda-meta"))
+            r = self.run_ps("-OnlyAnuga", "-Sandbox", sbx, extra_env={"DAMSUITE_CONDA": conda})
+            out = " ".join((r.stdout + r.stderr).split())
+            self.assertEqual(r.returncode, 1, out)
+            self.assertIn("no Runner plugin is installed", out)
+            self.assertFalse(os.path.exists(sbx), "nothing may be written")
+
+    # ---- Linux / macOS ----
+    def run_sh(self, *args, home, extra_env=None):
+        env = {"HOME": home, "PATH": "/usr/bin:/bin", "LANG": "C", "DAMSUITE_ALLOW_ROOT": "1"}
+        env.update(extra_env or {})
+        return subprocess.run(["bash", os.path.join(SI, "install-all.sh"), *args],
+                              env=env, capture_output=True, text=True, timeout=60)
+
+    @unittest.skipUnless(shutil.which("bash"), "no bash")
+    @unittest.skipIf(os.name == "nt", "install-all.sh is the Linux/macOS installer")
+    def test_linux_mac_refuse_contradictions(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            envdir = os.path.join(t, "env"); os.makedirs(os.path.join(envdir, "conda-meta"))
+            for args, says in ((["--skip-anuga", "--only-anuga", "--check"], "cannot be given together"),
+                               (["--only-anuga", "--qgis-env", envdir, "--check"], "not combined with --qgis-env"),
+                               (["--skip-anuga", "--qgis-env", envdir, "--anuga-env", envdir, "--check"], "give one of them")):
+                r = self.run_sh(*args, home=t)
+                self.assertEqual(r.returncode, 2, args)
+                self.assertIn(says, r.stderr, args)
+
+    @unittest.skipUnless(shutil.which("bash"), "no bash")
+    @unittest.skipIf(os.name == "nt", "install-all.sh is the Linux/macOS installer")
+    def test_linux_mac_only_anuga_needs_an_installed_suite(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            home = os.path.join(t, "home"); os.makedirs(home)
+            sbx = os.path.join(t, "sb")
+            r = self.run_sh("--only-anuga", "--sandbox", sbx, home=home)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("no conda (Miniforge) was found in " + sbx + "/miniforge3", r.stderr)
+            self.assertFalse(os.path.exists(sbx), "nothing may be written")
+            base = os.path.join(t, "base"); os.makedirs(os.path.join(base, "bin"))
+            for name, body in (("conda", '#!/bin/sh\necho "' + base + '"\n'), ("mamba", "#!/bin/sh\nexit 0\n")):
+                p = os.path.join(base, "bin", name)
+                with open(p, "w") as fh:
+                    fh.write(body)
+                os.chmod(p, 0o755)
+            fake = {"DAMSUITE_CONDA": os.path.join(base, "bin", "conda")}
+            r = self.run_sh("--only-anuga", "--sandbox", sbx, home=home, extra_env=fake)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("has no ndqgis env", r.stderr)
+            os.makedirs(os.path.join(base, "envs", "ndqgis", "conda-meta"))
+            r = self.run_sh("--only-anuga", "--sandbox", sbx, home=home, extra_env=fake)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("no Runner plugin is installed", r.stderr)
+            self.assertFalse(os.path.exists(sbx), "nothing may be written")
+            self.assertEqual(os.listdir(home), [])
+
+    @unittest.skipUnless(shutil.which("bash"), "no bash")
+    @unittest.skipIf(os.name == "nt", "install-all.sh is the Linux/macOS installer")
+    def test_only_anuga_rewrites_the_launchers_and_the_record(self):
+        """The --only-anuga step on an install made with --skip-anuga: the launcher's empty NDBREACH_ANUGA_PYTHON gets
+        the new python (a path with a space, shell-quoted), its LISFLOOD-FP part is kept, and INSTALLED.txt's ANUGA
+        entry is replaced (the 'skipped' line goes)."""
+        import tempfile
+        sh = slurp(SI, "install-all.sh")
+        a = sh.index('if [ "$ONLY_ANUGA" = 1 ]; then\n  say "ANUGA -> the installed suite')
+        block = sh[a:sh.index("\n  exit 0\nfi\n", a)] + "\nfi\n"
+        with tempfile.TemporaryDirectory() as t:
+            prefix = os.path.join(t, "suite"); os.makedirs(prefix)
+            anuga = os.path.join(t, "mini forge", "envs", "ndanuga", "bin", "python")
+            launcher = os.path.join(prefix, "open-damsafety-qgis.sh")
+            with open(launcher, "w") as fh:
+                fh.write("#!/bin/bash\nexport NDBREACH_ANUGA_MESHER=gmsh NDBREACH_ANUGA_PYTHON='' "
+                         "NDBREACH_LISFLOOD=/opt/lf/lisflood\necho \"A=$NDBREACH_ANUGA_PYTHON L=$NDBREACH_LISFLOOD\"\n")
+            os.chmod(launcher, 0o755)
+            with open(os.path.join(prefix, "INSTALLED.txt"), "w") as fh:
+                fh.write("Installed by x\n  platform linux-64 | QGIS 3.34.9 | ANUGA python none (skipped) | LISFLOOD-FP /opt/lf/lisflood\n"
+                         "  ANUGA skipped (--skip-anuga); add it later with:  bash install-all.sh --only-anuga\n"
+                         "  DamSafety -> profile damsafety\n")
+            code = ('set -eo pipefail\nsay(){ :; }; ok(){ :; }; warn(){ echo "WARN $*"; }; die(){ echo "DIE $*"; exit 1; }\n'
+                    'qpy(){ cat >/dev/null; echo "QPY $3 $4"; }\n'
+                    'ONLY_ANUGA=1; ANUGA_TARGETS="damsafety damit"; QINI=QGIS/QGIS3.ini; STAMP=test\n'
+                    'PREFIX="$1"; ANUGA_PY="$2"; DS_DIR="$3/damsafety"; DI_DIR="$3/damit"; DS_PROFILE=damsafety; DI_PROFILE=damit\n'
+                    + block)
+            r = subprocess.run(["bash", "-c", code, "x", prefix, anuga, os.path.join(t, "profiles")],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("QPY damsafety " + anuga, r.stdout)
+            self.assertIn("QPY damit " + anuga, r.stdout)
+            self.assertIn("WARN no launcher " + prefix + "/open-damit-qgis.sh", r.stdout)
+            out = subprocess.run(["bash", launcher], capture_output=True, text=True).stdout.strip()
+            self.assertEqual(out, "A=%s L=/opt/lf/lisflood" % anuga)
+            self.assertTrue(os.access(launcher, os.X_OK))
+            rec = slurp(prefix, "INSTALLED.txt")
+            self.assertIn("| ANUGA python %s | LISFLOOD-FP /opt/lf/lisflood\n" % anuga, rec)
+            self.assertNotIn("ANUGA skipped", rec)
+            self.assertIn("(--only-anuga)", rec)
+            self.assertIn("  DamSafety -> profile damsafety\n", rec)
+
+
 if __name__ == "__main__":
     unittest.main()
