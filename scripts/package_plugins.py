@@ -87,14 +87,14 @@ def package_plugin(name, out_dir):
                     count += 1
 
     size_kb = os.path.getsize(zip_path) / 1024
-    print("  {} v{}: {} files, {:.0f} KB → {}".format(name, version, count, size_kb, zip_name))
+    print("  {} v{}: {} files, {:.0f} KB -> {}".format(name, version, count, size_kb, zip_name))
     return zip_path
 
 
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "dist")
     os.makedirs(out_dir, exist_ok=True)
-    print("Packaging DamIT QGIS plugins → {}\n".format(out_dir))
+    print("Packaging DamIT QGIS plugins -> {}\n".format(out_dir))
 
     results = []
     for name in PLUGINS:
