@@ -31,6 +31,17 @@
 #   bash install-all.sh --check          # report what is installed
 #   options: --no-damsafety --no-damit --no-crest (no desk) --no-ai --no-heim --no-vor --skip-lisflood --rebuild-lisflood
 #
+#   ANUGA (the ndanuga env, the biggest after QGIS) can be left out and added later:
+#     --skip-anuga              everything as usual but no ndanuga env (none of its packages downloaded,
+#                               nothing built); the Runners' ANUGA tier is off, as with --qgis-env and no
+#                               --anuga-env
+#     --only-anuga              only build ndanuga in the Miniforge of an install already made with the same
+#                               --prefix / --sandbox / --root / --qgis-profiles-path / profile options, and
+#                               point that install's Runner settings and launchers at it; nothing else is
+#                               installed. Stops if that install (its conda, ndqgis env and a Runner plugin)
+#                               is not there. --offline works as usual. Not with --skip-anuga, nor with
+#                               --qgis-env / --anuga-env.
+#
 #   Somewhere other than your normal QGIS profiles and home folder (for a test install):
 #     --prefix DIR              the suite folder (launchers, LISFLOOD-FP, desks); default ~/dam-suite
 #                               (env DAMSUITE_PREFIX)
@@ -91,8 +102,18 @@ DI_PLUGINS="damit_core damit_catalog damit_setup damit_data damit_screener damit
 LF_SGC_MARK="nd-breach-runner: SGC arrival depth"   # printed by the Runner patch's SGC edit
 REBUILD_LF=0
 DO_DS=1; DO_DI=1; DO_HEIM=1; DO_VOR=1; DO_CREST=1; SKIP_LISFLOOD=0; OFFLINE_ONLY=0; MODE=install
+SKIP_ANUGA=0; ONLY_ANUGA=0
+# PLACE_ARGS: the options that say where an install is, as given: --skip-anuga's summary repeats them in the
+# --only-anuga command that adds ANUGA to that same install later
+PLACE_ARGS=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --prefix|--qgis-profiles-path|--damsafety-profile|--damit-profile|--root|--sandbox)
+      [ $# -lt 2 ] || PLACE_ARGS="$PLACE_ARGS $(printf '%s %q' "$1" "$2")" ;;
+    --no-damsafety|--no-damit|--offline) PLACE_ARGS="$PLACE_ARGS $1" ;;
+  esac
+  case "$1" in
+    --skip-anuga) SKIP_ANUGA=1 ;;  --only-anuga) ONLY_ANUGA=1 ;;
     --no-damsafety) DO_DS=0 ;;  --no-damit) DO_DI=0 ;;  --no-crest) DO_CREST=0 ;;
     --no-ai) DO_HEIM=0; DO_VOR=0 ;;  --no-heim) DO_HEIM=0 ;;  --no-vor) DO_VOR=0 ;;
     --skip-lisflood) SKIP_LISFLOOD=1 ;;  --rebuild-lisflood) REBUILD_LF=1 ;;  --offline) OFFLINE_ONLY=1 ;;  --check) MODE=check ;;
@@ -142,6 +163,19 @@ if [ -n "$QGIS_ENV" ]; then QGIS_ENV="$(abs_path "$QGIS_ENV")"; QGIS_ENV="${QGIS
   [ -d "$QGIS_ENV/conda-meta" ] || { echo "--qgis-env: $QGIS_ENV is not a conda env (no conda-meta)" >&2; exit 2; }; fi
 if [ -n "$ANUGA_ENV" ]; then ANUGA_ENV="$(abs_path "$ANUGA_ENV")"; ANUGA_ENV="${ANUGA_ENV%/}"
   [ -d "$ANUGA_ENV/conda-meta" ] || { echo "--anuga-env: $ANUGA_ENV is not a conda env (no conda-meta)" >&2; exit 2; }; fi
+# --skip-anuga / --only-anuga (2026-12-02): ndanuga is the biggest env after QGIS and some machines never run the ANUGA
+# tier, so it can be left out of an install and added to that install later. The pairs below each ask for two
+# different things, so they stop here, before anything is looked at or written.
+if [ "$SKIP_ANUGA" = 1 ] && [ "$ONLY_ANUGA" = 1 ]; then
+  echo "--skip-anuga and --only-anuga cannot be given together: --skip-anuga installs everything but ANUGA, --only-anuga adds only ANUGA to a suite installed before. Give one of them." >&2; exit 2; fi
+if [ "$SKIP_ANUGA" = 1 ] && [ -n "$ANUGA_ENV" ]; then
+  echo "--skip-anuga leaves ANUGA out, and --anuga-env names an ANUGA env to use: give one of them" >&2; exit 2; fi
+# --qgis-env builds no conda env and takes the ANUGA env, if any, from --anuga-env as it is. --only-anuga with it would
+# have to guess between building ndanuga (in which conda?) and only pointing the profiles at a given env, so it
+# refuses: for an install made with --qgis-env, run that install again with --anuga-env DIR.
+if [ "$ONLY_ANUGA" = 1 ] && [ -n "$QGIS_ENV" ]; then
+  echo "--only-anuga builds the ndanuga env in the Miniforge of a suite installed before; it is not combined with --qgis-env / --anuga-env. For an install made with --qgis-env, run it again with the same options and --anuga-env DIR (an ANUGA env you already have)." >&2; exit 2; fi
+ONLY_ANUGA_CMD="bash install-all.sh --only-anuga$PLACE_ARGS"
 
 say()  { printf '\n\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '  OK  %s\n' "$*"; }
@@ -305,6 +339,22 @@ if [ "$MODE" = check ]; then
   exit 0
 fi
 
+# --only-anuga adds ANUGA to a suite installed here before (e.g. with --skip-anuga), found by the same --prefix /
+# --sandbox / --root / --qgis-profiles-path / profile options. It installs nothing else (no Miniforge, no ndqgis, no
+# plugins), so without that install there is nothing to add ANUGA to: it stops here, before anything is downloaded
+# or written (not even the log folder). ANUGA_TARGETS: the plugin sets whose Runner gets the ANUGA setting.
+ANUGA_TARGETS=""
+if [ "$ONLY_ANUGA" = 1 ]; then
+  AGAIN="Install the suite there first (the same options without --only-anuga; add --skip-anuga to leave ANUGA out), then run --only-anuga again with the same options."
+  [ -n "$CONDA_EXE" ] || die "--only-anuga adds ANUGA to an installed dam suite, and no conda (Miniforge) was found$( [ -n "$SANDBOX" ] && [ -z "${DAMSUITE_CONDA:-}" ] && echo " in $MINIFORGE_DIR"). $AGAIN"
+  B0="$("$CONDA_EXE" info --base)"
+  [ -x "$B0/bin/mamba" ] || die "--only-anuga: $CONDA_EXE has no mamba next to it, so it is not the suite's Miniforge. $AGAIN"
+  [ -d "$B0/envs/ndqgis/conda-meta" ] || die "--only-anuga: the conda $CONDA_EXE has no ndqgis env ($B0/envs/ndqgis), so the dam suite is not installed with it (ndanuga goes next to ndqgis, and the QGIS settings are written with it). $AGAIN"
+  [ "$DO_DS" = 1 ] && [ -d "$DS_DIR/python/plugins/DamSafety_Runner" ] && ANUGA_TARGETS="damsafety"
+  [ "$DO_DI" = 1 ] && [ -d "$DI_DIR/python/plugins/damit_runner" ] && ANUGA_TARGETS="$ANUGA_TARGETS damit"
+  [ -n "$ANUGA_TARGETS" ] || die "--only-anuga: no Runner plugin is installed in profile '$DS_PROFILE' or '$DI_PROFILE' under $PROFILES, so there is no ANUGA setting to point. $AGAIN"
+fi
+
 mkdir -p "$PREFIX/logs"
 LOG="$PREFIX/logs/install_$(date +%Y%m%d_%H%M%S).log"
 # Mirror everything to the log. Process substitution needs /dev/fd, which a few minimal
@@ -327,6 +377,8 @@ say "$STAMP on $P ($OS $ARCH).  Log: $LOG"
 DS_ZIPS="$HERE/plugins/damsafety"; DI_ZIPS="$HERE/plugins/damit"
 has_zips() { ls "$1"/*_[0-9]*.zip >/dev/null 2>&1; }
 CHECKOUT=""; [ -f "$HERE/../scripts/package_plugins.py" ] && [ -d "$HERE/../damit_core" ] && CHECKOUT="$(cd "$HERE/.." && pwd)"
+# (--only-anuga installs no plugin, so it needs no zips)
+if [ "$ONLY_ANUGA" = 0 ]; then
 if [ "$DO_DS" = 1 ] && ! has_zips "$DS_ZIPS"; then
   die "no DamSafety plugin zips in $DS_ZIPS. They come only in a package made by tools/make_package.sh (from DWR_Plugins)$( [ -n "$CHECKOUT" ] && echo '; this is a git checkout of damit'). To install the DamIT plugins only, add  --no-damsafety"
 fi
@@ -345,6 +397,7 @@ if [ "$DO_DI" = 1 ] && ! has_zips "$DI_ZIPS" && [ -n "$CHECKOUT" ]; then
 fi
 if [ "$DO_DI" = 1 ] && ! has_zips "$DI_ZIPS"; then
   die "no DamIT plugin zips in $DI_ZIPS, so nothing would be installed. Use a package made by tools/make_package.sh, or from a git checkout of damit run:  python3 scripts/package_plugins.py suite_install/plugins/damit"
+fi
 fi
 
 # Install test 2026-11-30: Miniforge's installer refuses a folder with a space ("Cannot install into directories
@@ -370,12 +423,16 @@ fi
 # ---------------------------------------------------------------------------
 ROLES="ndqgis ndanuga"
 [ $((DO_HEIM + DO_VOR)) -gt 0 ] && ROLES="$ROLES ndvor"
+BUILD_ROLES="ndbuild"                    # the LISFLOOD-FP build tools, where a lock has them
+[ "$SKIP_ANUGA" = 1 ] && ROLES="${ROLES/ndanuga/}"   # --skip-anuga: none of its packages
+# --only-anuga: its packages only (Miniforge, ndqgis and the rest are there already)
+[ "$ONLY_ANUGA" = 1 ] && { ROLES="ndanuga"; BUILD_ROLES=""; }
 # a locked package's local copy: offline/conda/<P>/<channel subdir>/<file> (noarch kept apart,
 # so conda reads each package's own subdir from the file:// URL)
 pkg_path() { local u="${1%/*}"; echo "$CONDA_PKGS/${u##*/}/${1##*/}"; }
 missing_files() {   # prints each locked file for this platform that is absent, one per line,
   local url name    # as a path relative to this folder
-  for r in $ROLES ndbuild; do
+  for r in $ROLES $BUILD_ROLES; do
     [ -z "$QGIS_ENV" ] || continue     # --qgis-env: no conda env is built, so no package is needed
     [ -f "$HERE/locks/$P/$r.lock" ] || continue
     while read -r url _ _; do case "$url" in ''|\#*) continue ;; esac
@@ -384,6 +441,7 @@ missing_files() {   # prints each locked file for this platform that is absent, 
     done < "$HERE/locks/$P/$r.lock"
   done
   while read -r pl kind path _; do case "$pl" in ''|\#*) continue ;; esac
+    if [ "$ONLY_ANUGA" = 1 ]; then continue; fi    # Miniforge, Ollama, LISFLOOD-FP source: not used to add ANUGA
     if [ -n "$QGIS_ENV" ]; then case "$kind" in miniforge|lisflood-src) continue ;; ollama) [ $((DO_HEIM + DO_VOR)) -gt 0 ] || continue ;; esac; fi
     if [ "$pl" = "$P" ] && [ "$kind" != ollama-pull ] && [ ! -f "$HERE/$path" ]; then echo "$path"; fi
   done < "$HERE/locks/extra.lock"
@@ -405,8 +463,16 @@ if [ "$MISS" -gt 0 ]; then
   fi
   say "$MISS file(s) not in offline/ yet: fetching them (pinned, sha256-checked)."
   LIBFLAG=""; [ "$DO_VOR" = 1 ] || LIBFLAG="--no-library"
+  # --skip-anuga / --only-anuga: download-all fetches only the envs above (so never ndanuga's packages with
+  # --skip-anuga; none at all with --qgis-env), and with --only-anuga none of the other installers or the library
+  DLX=()
+  if [ "$SKIP_ANUGA" = 1 ] || [ "$ONLY_ANUGA" = 1 ]; then
+    DL_ENVS="$ROLES $BUILD_ROLES"; [ -z "$QGIS_ENV" ] || DL_ENVS=""
+    DLX=(--envs "$DL_ENVS")
+  fi
+  [ "$ONLY_ANUGA" = 0 ] || { DLX+=(--no-extras); LIBFLAG="--no-library"; }
   # models are pulled later by the AI installer itself if offline/models is empty
-  bash "$HERE/download-all.sh" --platform "$P" --no-models $LIBFLAG || warn "download-all reported problems (continuing; checked below)"
+  bash "$HERE/download-all.sh" --platform "$P" --no-models $LIBFLAG ${DLX[@]+"${DLX[@]}"} || warn "download-all reported problems (continuing; checked below)"
 else
   ok "every installer file is in offline/ (nothing will be downloaded)"
 fi
@@ -487,10 +553,17 @@ if [ -n "$QGIS_ENV" ]; then
   QP="$QGIS_ENV"; ok "QGIS env: $QP (--qgis-env: used as it is, nothing built)"
   ANUGA_PREFIX="$ANUGA_ENV"
 else
-make_env ndqgis ndqgis || die "the QGIS env could not be built"
-make_env ndanuga ndanuga || warn "the ANUGA env could not be built: the ANUGA tier will be off"
+if [ "$ONLY_ANUGA" = 1 ]; then ok "conda env ndqgis: $(env_prefix ndqgis) (--only-anuga: kept as it is)"
+else make_env ndqgis ndqgis || die "the QGIS env could not be built"; fi
 QP="$(env_prefix ndqgis)"
-ANUGA_PREFIX="$(env_prefix ndanuga)"
+if [ "$SKIP_ANUGA" = 1 ]; then
+  ANUGA_PREFIX=""
+else
+  # --only-anuga is here for this env alone: its failure is the run's failure (nothing has been changed yet)
+  make_env ndanuga ndanuga || { [ "$ONLY_ANUGA" = 0 ] || die "the ANUGA env could not be built (see above); the installed suite was not changed"
+                                warn "the ANUGA env could not be built: the ANUGA tier will be off"; }
+  ANUGA_PREFIX="$(env_prefix ndanuga)"
+fi
 fi
 qpy() { env PYTHONPATH="$QP/share/qgis/python:$QP/share/qgis/python/plugins" QT_PLUGIN_PATH="$QP/plugins" \
             QGIS_PREFIX_PATH="$QP" PROJ_DATA="$QP/share/proj" GDAL_DATA="$QP/share/gdal" QT_QPA_PLATFORM=offscreen \
@@ -500,8 +573,64 @@ qpy() { env PYTHONPATH="$QP/share/qgis/python:$QP/share/qgis/python/plugins" QT_
 qpy -c "import qgis.core" >/dev/null 2>&1 || die "QGIS does not import in env ndqgis$( [ -L "$QP" ] && echo " (a link to $(readlink "$QP")); remove the link with: rm \"$QP\" and run this again to build a fresh one") (see $LOG)"
 if [ -n "$ANUGA_PREFIX" ]; then
 ANUGA_PY="$ANUGA_PREFIX/bin/python"
-"$MAMBA" run -p "$ANUGA_PREFIX" python -c "import anuga, gmsh" >/dev/null 2>&1 || { warn "anuga/gmsh do not import: ANUGA tier off"; ANUGA_PY=""; }
+"$MAMBA" run -p "$ANUGA_PREFIX" python -c "import anuga, gmsh" >/dev/null 2>&1 || {
+  [ "$ONLY_ANUGA" = 0 ] || die "anuga/gmsh do not import in $ANUGA_PREFIX; the installed suite was not changed"
+  warn "anuga/gmsh do not import: ANUGA tier off"; ANUGA_PY=""; }
+elif [ "$SKIP_ANUGA" = 1 ]; then
+  # --skip-anuga: no ndanuga env (none of its packages were fetched in step 1), and no ANUGA python goes into the
+  # profiles or launchers, the same as --qgis-env without --anuga-env: the Runners' ANUGA tier is off until --only-anuga
+  ANUGA_PY=""; ok "ANUGA skipped (--skip-anuga): no ndanuga env is built; add it later with --only-anuga"
 else ANUGA_PY=""; warn "--qgis-env without --anuga-env: ANUGA tier off"; fi
+
+# ---------------------------------------------------------------------------
+# --only-anuga: point the installed suite at the new env, as a full install would, and stop
+# ---------------------------------------------------------------------------
+# Only the ANUGA keys a full install writes (write_settings below) are set; the plugins, LISFLOOD-FP path, threads and
+# everything else in the profiles stay as they are. The launchers (open-*-qgis.sh/.command, qgis-process-*.sh) get
+# their NDBREACH_ANUGA_PYTHON rewritten in place (an install with ANUGA off wrote it empty), keeping the rest of that
+# line, and INSTALLED.txt's ANUGA entry is updated.
+if [ "$ONLY_ANUGA" = 1 ]; then
+  say "ANUGA -> the installed suite ($ANUGA_PY)"
+  AL="export NDBREACH_ANUGA_MESHER=gmsh NDBREACH_ANUGA_PYTHON="
+  ANUGA_NEW="$(printf '%s%q NDBREACH_LISFLOOD=' "$AL" "$ANUGA_PY")"
+  for set in $ANUGA_TARGETS; do
+    if [ "$set" = damsafety ]; then pdir="$DS_DIR"; prof="$DS_PROFILE"; else pdir="$DI_DIR"; prof="$DI_PROFILE"; fi
+    mkdir -p "$(dirname "$pdir/$QINI")"
+    qpy - "$pdir/$QINI" "$set" "$ANUGA_PY" <<'PY' || die "could not write the ANUGA setting to $pdir/$QINI (see above)"
+import sys
+from qgis.PyQt.QtCore import QSettings
+ini, which, anuga = sys.argv[1:4]
+s = QSettings(ini, QSettings.IniFormat)
+s.setValue("Processing/Configuration/NDBREACH_ANUGA_PYTHON", anuga)
+if which == "damsafety":
+    s.setValue("ndsuite/anuga_python", anuga)
+s.sync()
+print("  wrote", ini)
+PY
+    found=0
+    for f in "$PREFIX/open-$set-qgis.sh" "$PREFIX/open-$set-qgis.command" "$PREFIX/qgis-process-$set.sh"; do
+      [ -f "$f" ] || continue
+      found=1
+      # the line's NDBREACH_LISFLOOD part is kept as it was written; `cat >` keeps the file's mode
+      ANUGA_NEW="$ANUGA_NEW" AL="$AL" awk 'index($0, ENVIRON["AL"]) == 1 { i = index($0, " NDBREACH_LISFLOOD=")
+          if (i) { print ENVIRON["ANUGA_NEW"] substr($0, i + 19); next } } { print }' "$f" > "$f.tmp" \
+        && cat "$f.tmp" > "$f" && rm -f "$f.tmp" && ok "$f (NDBREACH_ANUGA_PYTHON)"
+    done
+    [ "$found" = 1 ] || warn "no launcher $PREFIX/open-$set-qgis.sh: profile '$prof' has the ANUGA setting, but QGIS opened another way gets no NDBREACH_ANUGA_PYTHON"
+  done
+  if [ -f "$PREFIX/INSTALLED.txt" ]; then
+    NEW="$ANUGA_PY" awk '/^  ANUGA skipped \(--skip-anuga\)/ { next }
+      { i = index($0, "| ANUGA python "); if (i) { r = substr($0, i + 15); j = index(r, " |")
+          if (j) $0 = substr($0, 1, i + 14) ENVIRON["NEW"] substr(r, j) } print }' "$PREFIX/INSTALLED.txt" > "$PREFIX/INSTALLED.txt.tmp" \
+      && mv "$PREFIX/INSTALLED.txt.tmp" "$PREFIX/INSTALLED.txt"
+    echo "  ANUGA added by $STAMP (--only-anuga) on $(date): $ANUGA_PY" >> "$PREFIX/INSTALLED.txt"
+  fi
+  say "Done: ANUGA $("$ANUGA_PY" -c 'import anuga,gmsh;print(anuga.__version__,"| gmsh",gmsh.__version__)' 2>/dev/null | tail -n 1 || true) added to:$(for s in $ANUGA_TARGETS; do [ "$s" = damsafety ] && printf " '%s'" "$DS_PROFILE" || printf " '%s'" "$DI_PROFILE"; done)"
+  echo "  ANUGA python: $ANUGA_PY"
+  echo "  Close QGIS if it is open, and open it again with its launcher so the Runner picks up the setting."
+  echo "  Check later:  bash install-all.sh --check"
+  exit 0
+fi
 
 # ---------------------------------------------------------------------------
 # 3. plugins (zips in plugins/; Core first so every dependency is in place)
@@ -872,7 +1001,8 @@ FAIL=0
 QV="$(qpy -c 'import qgis.core as q, numpy; print(q.Qgis.QGIS_VERSION, "| numpy", numpy.__version__)' 2>/dev/null | tail -n 1 || true)"
 case "$QV" in 3.34.*) ok "QGIS $QV" ;; *) warn "QGIS 3.34 does not import"; FAIL=1 ;; esac
 [ -n "$ANUGA_PY" ] && ok "ANUGA $("$ANUGA_PY" -c 'import anuga,gmsh;print(anuga.__version__,"| gmsh",gmsh.__version__)' 2>/dev/null | tail -n 1)"
-[ -n "$ANUGA_PY" ] || { warn "no ANUGA tier"; FAIL=1; }
+[ -z "$ANUGA_PY" ] && [ "$SKIP_ANUGA" = 1 ] && ok "ANUGA skipped (--skip-anuga)"    # asked for, so not a warning
+[ -n "$ANUGA_PY" ] || [ "$SKIP_ANUGA" = 1 ] || { warn "no ANUGA tier"; FAIL=1; }
 [ -n "$LISFLOOD_EXE" ] || [ "$SKIP_LISFLOOD" = 1 ] || FAIL=1
 MISSING_PLUGINS=""
 chk() { local dir="$1" p; shift; for p in "$@"; do
@@ -886,7 +1016,9 @@ if [ $((DO_HEIM + DO_VOR)) -gt 0 ]; then [ -n "$AI_OK" ] && ok "local AIs instal
 
 { echo "Installed by $STAMP on $(date)"
   if [ -f "$HERE/plugins/VERSIONS.md" ]; then grep -E '^Source|^- ' "$HERE/plugins/VERSIONS.md" | head -4 || true; fi
-  echo "  platform $P | QGIS ${QV:-?} | ANUGA python ${ANUGA_PY:-none} | LISFLOOD-FP ${LISFLOOD_EXE:-built-in engine}"
+  echo "  platform $P | QGIS ${QV:-?} | ANUGA python ${ANUGA_PY:-none$( [ "$SKIP_ANUGA" = 1 ] && echo ' (skipped)')} | LISFLOOD-FP ${LISFLOOD_EXE:-built-in engine}"
+  # --only-anuga drops this line again when it adds ANUGA
+  [ "$SKIP_ANUGA" = 0 ] || echo "  ANUGA skipped (--skip-anuga); add it later with:  $ONLY_ANUGA_CMD"
   [ -z "$LF_WHY" ] || echo "  NO LISFLOOD-FP: $LF_WHY"
   [ -z "$MISSING_PLUGINS" ] || echo "  NOT INSTALLED:$MISSING_PLUGINS"
   [ "$DO_DS" = 1 ] && echo "  DamSafety -> profile $DS_PROFILE  (open: $PREFIX/open-damsafety-qgis.sh)"
@@ -913,6 +1045,13 @@ cat <<EOF
   Open one profile at a time with its launcher$( [ "$OS" = Darwin ] && echo ' (or double-click the .command file)').
   Absaraka run folder: $RUN     Check later:  bash install-all.sh --check
 EOF
+if [ "$SKIP_ANUGA" = 1 ]; then cat <<EOF
+
+  ANUGA was skipped (--skip-anuga): no ndanuga env, and the Runners' ANUGA tier is off (LISFLOOD-FP and the
+  built-in engine work as usual). To add it later, to this same install, run:
+    $ONLY_ANUGA_CMD
+EOF
+fi
 [ "$OS" = Linux ] && cat <<'EOF'
   If QGIS will not open on Linux ("could not load the Qt platform plugin xcb"), install once:
     openSUSE:      sudo zypper install Mesa-libGL1 libxcb-cursor0 xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil libxkbcommon-x11-0

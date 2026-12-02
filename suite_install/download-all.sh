@@ -20,6 +20,9 @@
 #   bash download-all.sh --no-models --no-library # just the installers + conda packages
 #   bash download-all.sh --models "qwen3:14b nomic-embed-text"
 #   bash download-all.sh --pack                   # also zip each platform's set (offline-<platform>.zip)
+#   bash download-all.sh --envs "ndqgis ndvor"    # only these envs' conda packages (locks/<platform>/<env>.lock;
+#                                                 # default all, "" none): install-all --skip-anuga / --only-anuga
+#   bash download-all.sh --no-extras              # no Miniforge, Ollama or LISFLOOD-FP source (install-all --only-anuga)
 #
 # Every file is checked against the sha256 pinned in locks/ (or, for models, Ollama's own
 # digests) before it is put in place. A cut-off download is resumed, not restarted, and up to 4
@@ -31,7 +34,7 @@
 set -eo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LOCKS="$HERE/locks"
-PLATS=""; DO_MODELS=1; DO_LIBRARY=1; PACK=0
+PLATS=""; DO_MODELS=1; DO_LIBRARY=1; PACK=0; ENVS=all; NO_EXTRAS=0
 MODELS="${DAMSUITE_MODELS:-qwen3:30b-a3b qwen3:14b nomic-embed-text qwen3-embedding:0.6b}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -40,7 +43,9 @@ while [ $# -gt 0 ]; do
     --models) shift; MODELS="${1:-}" ;;
     --no-library) DO_LIBRARY=0 ;;
     --pack) PACK=1 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --envs) [ $# -gt 1 ] || { echo '--envs needs a value ("" for none)' >&2; exit 2; }; shift; ENVS="$1" ;;
+    --no-extras) NO_EXTRAS=1 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac; shift
 done
@@ -133,10 +138,14 @@ for P in $PLATS; do
   say "Platform $P"
   LIST="$(mktemp)"
   # conda packages (one copy of each, even when several envs use it)
-  cat "$LOCKS/$P"/*.lock | grep -v '^#' | awk -v d="$HERE/offline/conda/$P" 'NF>=3 {k=split($1,a,"/"); print $1, d"/"a[k-1]"/"a[k], $2}' | sort -u -k2,2 > "$LIST"
+  # --envs: only the envs the installer will build (install-all --skip-anuga never fetches ndanuga's packages);
+  # `|| true`: with no env at all grep finds no line, and pipefail would end the script here
+  for lf in "$LOCKS/$P"/*.lock; do
+    case " $ENVS " in *" all "*|*" $(basename "$lf" .lock) "*) cat "$lf" ;; esac
+  done | { grep -v '^#' || true; } | awk -v d="$HERE/offline/conda/$P" 'NF>=3 {k=split($1,a,"/"); print $1, d"/"a[k-1]"/"a[k], $2}' | sort -u -k2,2 > "$LIST"
   echo "  conda packages: $(wc -l < "$LIST" | tr -d ' ')"
   # Miniforge, Ollama, LISFLOOD-FP source
-  awk -v p="$P" -v h="$HERE" '!/^#/ && $1==p && $2!="ollama-pull" {print $4, h"/"$3, $5}' "$LOCKS/extra.lock" >> "$LIST"
+  [ "$NO_EXTRAS" = 1 ] || awk -v p="$P" -v h="$HERE" '!/^#/ && $1==p && $2!="ollama-pull" {print $4, h"/"$3, $5}' "$LOCKS/extra.lock" >> "$LIST"
   fetch_list "$LIST"; rm -f "$LIST"
   # damit_ai's installers check the Ollama file against this list
   OD="$HERE/damit_ai/offline/ollama"
