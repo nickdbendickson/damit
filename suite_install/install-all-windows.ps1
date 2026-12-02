@@ -642,8 +642,9 @@ if ($AnugaPy) { Ok ("ANUGA " + (& $AnugaPy -c "import anuga,gmsh;print(anuga.__v
 if (-not $Lisflood -and -not $SkipLisflood) { $Fail = $true }
 foreach ($pair in @(@($DoDs, $DsDir, $DsPlugins), @($DoDi, $DiDir, $DiPlugins))) {
   if (-not $pair[0]) { continue }
-  foreach ($p in $pair[2]) { $d = Join-Path $pair[1] "python\plugins\$p"
-    if (Test-Path (Join-Path $d 'metadata.txt')) { Ok "$p $(VerOf $d)" } else { Warn "$p missing"; $Fail = $true; $MissingPlugins += $p } } }
+  # Not $p: PowerShell names ignore case, so a $p loop would overwrite the platform $P printed in INSTALLED.txt below.
+  foreach ($plug in $pair[2]) { $d = Join-Path $pair[1] "python\plugins\$plug"
+    if (Test-Path (Join-Path $d 'metadata.txt')) { Ok "$plug $(VerOf $d)" } else { Warn "$plug missing"; $Fail = $true; $MissingPlugins += $plug } } }
 if (($DoHeim -or $DoVor) -and -not $AiOk) { $Fail = $true }
 
 $rec = @("Installed by $Stamp on $(Get-Date)",
