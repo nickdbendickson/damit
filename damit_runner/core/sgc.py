@@ -49,7 +49,7 @@ from .terrain import priority_flood
 # Bieger, Rathjens, Allen & Arnold (2015), conterminous US: W = a A^b, D = c A^f (m, A km2)
 BIEGER_2015_US = (2.70, 0.352, 0.30, 0.213)
 # North Dakota, fitted 2026-11-23 to 79 USGS gauges (tools/validation/nd_hydraulic_geometry/; the
-# same curve as metalterrain.prism.ND_USGS_2026). The default since 3.53.0 (Nick, 2026-11-23).
+# same curve as metalterrain.prism.ND_USGS_2026). The default since 3.53.0 (PierreD, 2026-11-23).
 ND_USGS_2026 = (1.946, 0.304, 0.221, 0.256)
 # DamIT: the default stays the national curve (Bieger 2015), because DamIT is used in every
 # state; DamSafety 3.53.0 made ND_USGS_2026 its default. sgc_curve / curve= selects ND_USGS_2026

@@ -155,7 +155,7 @@ Heim can watch a DamIT Runner run, but the review does not depend on the model. 
    (e.g. BNSF KO = 15 trains/day). It prints a 20-40 line summary and machine flags (JSON), and **the code sets the
    verdict, OK / WATCH / PROBLEM, from the flags alone.**
 2. **`heim_watch.py`, Heim explains.** A 500-1,000 token prompt (the digest and flag titles, plus a pinned system
-   prompt of Nick's rules and the real tool names) goes to a **small model** (default `qwen3:4b`; `phi4-mini` is the
+   prompt of PierreD's rules and the real tool names) goes to a **small model** (default `qwen3:4b`; `phi4-mini` is the
    alternative; `HEIM_WATCH_MODEL` or `--model`), through Ollama `/api/chat` with `think:false`, `num_ctx` about 4k and
    `stream:true`. Every streamed piece is saved at once, so a slow box leaves partial text; there is no hard timeout that
    throws it away. Heim never changes or gates the verdict, and if it does not answer in a few seconds the review stands.

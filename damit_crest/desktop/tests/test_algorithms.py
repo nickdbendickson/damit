@@ -722,7 +722,7 @@ class ClassificationTests(Base):
         qr.run_classify(dam, ANALYSIS, str(self.root / "work"), self.log)
         self.assertNotIn("--RAIL_TRAINS_LOOKUP=", self.classify_run())
         lookup = self.root / "trains.csv"
-        lookup.write_text("field,value,trains_per_day,source\nSUBDIV,KO,15,needs Nick's ruling\n", encoding="utf-8")
+        lookup.write_text("field,value,trains_per_day,source\nSUBDIV,KO,15,needs PierreD's ruling\n", encoding="utf-8")
         self.calls.write_text("", encoding="utf-8")
         with mock.patch.dict(os.environ, {"DAMIT_RAIL_TRAINS_LOOKUP": str(lookup)}):
             qr.run_classify(dam, ANALYSIS, str(self.root / "work2"), self.log)

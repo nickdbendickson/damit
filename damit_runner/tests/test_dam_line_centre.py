@@ -71,7 +71,7 @@ def inflow_side_check_on_an_arched_dam_line():
 
 @test
 def crest_raised_warning_is_added_once_per_run():
-    # Nick's 2026-11-16 two-dam run listed it once per LISFLOOD-FP pass (six times on DWR-4031)
+    # PierreD's 2026-11-16 two-dam run listed it once per LISFLOOD-FP pass (six times on DWR-4031)
     w = []
     assert workflow.add_crest_raised_warning(w, 12, "at the crest point")
     assert not workflow.add_crest_raised_warning(w, 12, "at the crest point")

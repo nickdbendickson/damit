@@ -145,7 +145,7 @@ class RulingTests(unittest.TestCase):
                          {"label": "High", "hits": 3, "unruled": 2, "why": ["BNSF KO 15 trains/day from the lookup"]})
 
     def test_a_flag_saying_needs_a_ruling_counts_and_ruled_classes_say_nothing(self):
-        res = {"hits": [{"class": 3, "receptors": ["rail:9"]}], "flags": [{"code": "x", "message": "needs Nick's ruling", "receptors": ["rail:9"]}]}
+        res = {"hits": [{"class": 3, "receptors": ["rail:9"]}], "flags": [{"code": "x", "message": "needs PierreD's ruling", "receptors": ["rail:9"]}]}
         self.assertEqual(qgis_run.unruled_top(res)["unruled"], 1)
         self.assertIsNone(qgis_run.unruled_top({"hits": self.RES["hits"], "flags": []}))
         ruled = {"hits": [{"class": 3, "receptors": ["roads:4"]}], "flags": self.RES["flags"]}

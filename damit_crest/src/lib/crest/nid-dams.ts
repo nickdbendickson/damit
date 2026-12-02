@@ -12,7 +12,7 @@
  * - H = NID Height (whole ft, rounded). V = NID Storage (= max(Max, Normal)); chip says which. Surface area is never
  *   filled.
  * - Elevations are never filled from the NID (it has none); the user enters them or ties them to a DEM. Filling a
- *   record that already is this NID dam keeps its elevations and datum (Nick, 2026-11-09).
+ *   record that already is this NID dam keeps its elevations and datum (PierreD, 2026-11-09).
  * - NID hazard is shown as reported (FEMA class), never used by the screen and never the class of record.
  */
 import type { DamRecord, NidHazard, NidRef, Provenance } from "./types.ts";
@@ -285,7 +285,7 @@ export function isSameNidDam(d: Pick<NidDam, "nid">, current: Pick<DamRecord, "n
  * Decision 6-8: the patch "Fill this record from the NID" applies, its provenance, and the replaced-field list.
  * Elevations are never filled from the NID (it has none). Applied to a record that already is this NID dam, the
  * record's crest, breach bottom, DEM crest, datum (and its offset / note), spillway and normal pool are kept: the NID
- * has no replacement for them (Nick, 2026-11-09: "Apply to this record" wiped the DWR crest of ND00199). With no
+ * has no replacement for them (PierreD, 2026-11-09: "Apply to this record" wiped the DWR crest of ND00199). With no
  * current record, or a record of a different dam (or none named), they are cleared (NaN, datum unset), so neither a
  * blank record's placeholders nor another dam's elevations carry over; its drawn geometry, class of record, notes and
  * surface area are cleared too.

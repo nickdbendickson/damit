@@ -1,4 +1,4 @@
-"""The interactive Q&A persona (`heim`, `heim-chat`) carries Nick's standing rules and the real tool ids.
+"""The interactive Q&A persona (`heim`, `heim-chat`) carries PierreD's standing rules and the real tool ids.
 
 The 11 Nov 2026 install test (qwen3:8b) asked the persona directly, with no retrieval, and it reversed the sunny-day
 rule ("inflow equals reservoir capacity, outlets fully operational") and invented algorithm names

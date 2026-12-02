@@ -100,7 +100,7 @@ export type DamRecord = {
   /** "" = not chosen yet (a record filled from the NID, which has no elevations or datum). */
   statedDatum: DatumName | "";
   demCrestFt: number;
-  /** Piping when not chosen (Nick, 2026-11-05); the hand-off fills piping for a missing or unknown value. */
+  /** Piping when not chosen (PierreD, 2026-11-05); the hand-off fills piping for a missing or unknown value. */
   failureMode: FailureMode;
   method: BreachMethod;
   engine: EngineName;
@@ -173,7 +173,7 @@ export type DamRecord = {
   /** Terrain outline built on request from 3DEP terrain (outline.ts), with the input fingerprint it was built for. */
   outline?: OutlineCache;
   /** Old option: ACER TM 11 judgment zone counts as probable loss of life (High, 5.3). Default false: a judgment-zone
-   *  home is Medium by rule (Nick, 2026-10-30), as damsuite classify_nd now defaults. */
+   *  home is Medium by rule (PierreD, 2026-10-30), as damsuite classify_nd now defaults. */
   judgmentAsProbable?: boolean;
   /**
    * Where the hazard-screen structures come from. "nd911" (picked ND dams): ND NG911 address points inside the flood

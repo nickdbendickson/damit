@@ -2,7 +2,7 @@
  * The desk's profile: "us" (any state, NID only; the default) or "nd" (North Dakota: the NID plus the ND Department of
  * Water Resources' own dam values, joined on NID ID).
  *
- * One desk serves both (Nick, 2026-11-22: damit-desk is the one desk codebase, with ND and US profiles; the ND-only
+ * One desk serves both (PierreD, 2026-11-22: damit-desk is the one desk codebase, with ND and US profiles; the ND-only
  * dwr_crest desk and damit_crest retire into it). The profile only changes what the Record step offers to fill a
  * record from: in "nd", the dam picker is nd-dams.ts / NdDamPicker (NID + DWR height, NAVD 88 elevations after the
  * user confirms, DWR areas, DWR dugouts for reference, DWR-only dams). It never changes the engine, the jurisdiction

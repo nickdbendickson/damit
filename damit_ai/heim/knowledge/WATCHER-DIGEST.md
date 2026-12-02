@@ -9,7 +9,7 @@ Reference for the DamIT run watcher (`tools/run_digest.py`, `tools/heim_watch.py
   from its flags alone: the highest severity present (INFO flags never count). It takes well under a
   second and needs no AI. The review is complete without Heim.
 - **Heim only explains.** It gets the 20-40 line digest text and the flag titles (about 500-1,000 tokens),
-  a pinned system prompt of Nick's rules, and writes one bullet per flag, **INFO notes included** (1.2.0), to `heim_<event>.md`, under a
+  a pinned system prompt of PierreD's rules, and writes one bullet per flag, **INFO notes included** (1.2.0), to `heim_<event>.md`, under a
   **complete flag list that code wrote first** (every flag of every severity, with its receptor ids, nothing capped; a footer names any flag
   Heim skipped, INFO ones too, or any flag-like id it invented). It never changes,
   gates or delays the verdict. If Heim does not answer within a few seconds the review still stands, and

@@ -2293,7 +2293,7 @@ class RunDamAlgorithm(_Base):
                               _safe_name(dam.dam_id))
         feedback.pushInfo("Model CRS {}; DEM elevations in {}".format(work.authid(), src.z_note))
         self._crest_ids = _dwr_ids(dam.dam_id, getattr(self, "_dam_rec", None))
-        # v3.13.0 (Nick): the toe band's downstream slope from the DWR record when DS_SLOPE is empty
+        # v3.13.0 (PierreD): the toe band's downstream slope from the DWR record when DS_SLOPE is empty
         n = dam_slope.apply_to_dam(dam, folder, getattr(self, "_dam_rec", None))
         if n:
             feedback.pushInfo(n)

@@ -16,7 +16,7 @@ Resolution order for every role (first hit wins):
 There is deliberately no fallback to the North Dakota suite's ids (``nddam:*``, ``ndbreach:*``) or to
 ``ndbreach_cli.py``: a legacy id given as an override is refused with a message, never started.
 
-The North Dakota profile (profile.py; Nick, 2026-11-22: damit-desk is the one desk, and the ND DWR desk dwr_crest
+The North Dakota profile (profile.py; PierreD, 2026-11-22: damit-desk is the one desk, and the ND DWR desk dwr_crest
 retires into it) hands off to the DWR DamSafety suite instead, as dwr_crest did: ``nddam:preflight`` /
 ``nddam:runchain`` (DamSafety Screening), ``ndbreach:rundam`` (DamSafety Runner, CLI ``ndbreach_cli.py``),
 ``ndhazard:classify`` (DamSafety Hazard), ``ndpmp:atlas14_point`` (DamSafety PMP) and ``ndfind:embankments``

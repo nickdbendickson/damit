@@ -49,7 +49,7 @@ owns the one real copy; each plugin's `damsuite/` is a shim).
 
 ## Run-watcher rules (pinned; Heim has got these backwards before)
 
-These are Nick's standing rules, pinned in the watcher's system prompt (`heim_watch.py`) and checked by the
+These are PierreD's standing rules, pinned in the watcher's system prompt (`heim_watch.py`) and checked by the
 digest (`run_digest.py`). A local model once reversed the first one. The sunny-day, Vw and real-tool-name rules are
 also pinned in the Q&A persona's SYSTEM prompt (`prompts/persona_rules.txt`, copied into every installer), because
 the model can be asked directly, with nothing looked up (`heim-chat --bare`, or `heim-chat` when nothing is indexed);
