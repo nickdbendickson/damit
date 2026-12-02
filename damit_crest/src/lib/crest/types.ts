@@ -184,6 +184,12 @@ export type DamRecord = {
   receptorSource?: "nd911" | "nsi";
   /** Set once the 911 points inside the strip were added automatically, so removals stick. */
   nd911AutoAdded?: boolean;
+  /**
+   * "I checked: keep my value": the user confirmed a crest more than 5 ft from the DEM crest (engine.ts DEM_STOP_FT),
+   * so the mismatch is a warning, not a stop. Set by DamIT Desk; DamIT Crest has no control for it yet, so a crest more
+   * than 5 ft off the DEM crest holds the screen at Review until the crest or the DEM crest is corrected.
+   */
+  demCheckedKeep?: boolean;
   /** Set when the record was filled from the NID (ND dam picker). Optional, so crest-desk-v2 state still loads. */
   nidId?: string;
   /** The NID's hazard class (FEMA) as reported to the NID. Shown on Record and Screen; never used by the screen and

@@ -74,13 +74,13 @@ describe("warning catalogue", () => {
         ["W-V1", "warn"],
       ],
     );
-    assert.deepEqual(floodFlags({ flood: { warnings: ["Drawn area not applied: no breach location."] } })[0].code, "W-V1");
+    assert.deepEqual(floodFlags({ flood: { warnings: ["Downstream area not applied: no breach location."] } })[0].code, "W-V1");
     // A spread analysis with `warnings` blanked (the dashboard tests do this) leaves stale `flags` behind: warnings win.
     assert.deepEqual(datumFlags({ datum: { ...a.datum, warnings: [] } }), []);
   });
 
   it("classifies the free texts the producers still write, and leaves the text alone", () => {
-    const t = "The schematic flood is still 0.3 ft deep where the valley leaves the drawn area (1.0 km downstream; wet limit 3.0 km). The drawn area may be too small.";
+    const t = "The schematic flood is still 0.3 ft deep where the valley leaves the downstream area (1.0 km downstream; wet limit 3.0 km). The downstream area may be too small.";
     const w = classifyWarning(t, "flood");
     assert.equal(w.code, "W-R1");
     assert.equal(w.text, t);
