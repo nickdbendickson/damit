@@ -1,17 +1,11 @@
 {
   "_comment": "Files that must match line for line between crest (src/lib/crest) and damit (damit_crest/src/lib/crest), and the only line pairs allowed to differ. Keep this file identical in both repos. Checked by scripts/check-engine-sync.mjs.",
-  "files": [
-    "engine.ts",
-    "spread.ts",
-    "outline.ts",
-    "routing.ts",
-    "warnings.ts"
-  ],
+  "files": ["engine.ts", "spread.ts", "outline.ts", "routing.ts", "warnings.ts"],
   "allow": [
     {
       "file": "engine.ts",
-      "crest": "import { vertconShiftFt } from \"./vertcon_nd.ts\";",
-      "damit": "import { vertconShiftFt } from \"./vertcon.ts\";",
+      "crest": "import { cachedVertconShiftFt } from \"./vertcon_nd.ts\";",
+      "damit": "import { cachedVertconShiftFt } from \"./vertcon.ts\";",
       "why": "crest ships the ND-only VERTCON grid (vertcon_nd.ts); DamIT ships the national one (vertcon.ts)."
     },
     {
