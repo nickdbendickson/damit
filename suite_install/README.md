@@ -13,6 +13,8 @@ and macOS (Apple Silicon or Intel, macOS 13+):
 | **Local AIs**: Heim (code triage) and Vor (literature), with Ollama, models and library | `~/local-ai`, `~/Vor` (damit_ai's own installers) |
 | **DamIT Desk** (the `damit-desk` repository): the one desk, with a United States and a North Dakota profile, on the `ndqgis` env; it opens in the browser. It replaces DamIT Crest and the North Dakota Crest desk (Nick, 2026-11-22) | `~/dam-suite/damit_desk` |
 | A launcher per QGIS profile, one per desk profile, `build-offline-pack.sh`, and the Absaraka Dam (DWR-2801) run folder | `~/dam-suite` |
+| **DamIT Desk shortcuts**: "DamIT Desk" and "DamIT Desk (North Dakota)" | macOS `~/Applications`, Linux application menu, Windows Desktop and Start menu |
+| `installed.json` (what was installed and where) and `kit/` (a copy of the locks, `VERSION` and, on Linux and Windows, the shipped LISFLOOD-FP) | `~/dam-suite` |
 
 Everything installs for you only: **no sudo or admin, no pip, no system packages.** Your data
 folders, offline packs and other QGIS profiles are not touched.
@@ -58,7 +60,39 @@ deleted, and nothing downloaded is piped into a shell.
 
 Options: `--no-damsafety`, `--no-damit`, `--no-ai`, `--no-heim`, `--no-vor`,
 `--skip-lisflood`, `--rebuild-lisflood` (build LISFLOOD-FP again, e.g. after installing the Metal toolchain),
-`--lisflood-exe PATH` (use this LISFLOOD-FP 8.3 with the Runner patch as it is), `--offline` (never download), `--check` (report what's installed).
+`--lisflood-exe PATH` (use this LISFLOOD-FP 8.3 with the Runner patch as it is), `--skip-anuga` and `--only-anuga`
+(ANUGA now or later, below), `--no-shortcuts` (no DamIT Desk app or menu entry outside the suite folder),
+`--offline` (never download), `--check` (report what's installed).
+
+**ANUGA now or later** (2026-12-01). The `ndanuga` env is a large part of the install (about 200-340 MB of
+packages, about 1.7 GB on disk), and only the Runners' ANUGA tier needs it.
+
+- `--skip-anuga` (Windows `-SkipAnuga`): the env is not built and its packages are not asked for in `offline/`.
+  The ANUGA tier is off, the self-check does not count that as a failure, and `INSTALLED.txt` says
+  `ANUGA python none (skipped)`. An `ndanuga` env that is already there is still used as it is (one that is there
+  and does not import is a failed check, as without the switch). An ANUGA python that an earlier install wrote
+  into the QGIS settings and that is no longer on disk is taken out of them. The switch skips the build, not
+  always the download: it saves the 200-340 MB only when `offline/` is already filled or `--offline` is given.
+  When Linux or Windows fetch other missing files, `download-all` (which cannot leave one env out) fetches the
+  ANUGA packages with the rest.
+- `--only-anuga` (Windows `-OnlyAnuga`): adds ANUGA to an install that is already there and changes nothing
+  else. It builds (or reuses) `ndanuga` from `offline/conda`, checks `import anuga, gmsh`, then writes that
+  python into what exists: the QGIS settings of each installed profile (`NDBREACH_ANUGA_PYTHON`, and
+  `ndsuite/anuga_python` in the DamSafety profile), the `NDBREACH_ANUGA_PYTHON` value in each launcher,
+  `INSTALLED.txt` and `installed.json`. Plugins, DamIT Desk, LISFLOOD-FP, the local AIs, every other setting,
+  the Absaraka folder and the shortcuts are not touched. It needs the conda of that install and never installs
+  Miniforge: with no conda it stops and says to run the full install first (a Miniforge placed with
+  `DAMSUITE_MINIFORGE` or `DAMSUITE_CONDA` is found again from `installed.json`). It never downloads: when
+  `ndanuga` packages are missing from `offline/conda/<platform>` it names them and stops. Give it the same
+  `--prefix`, `--sandbox`, `--qgis-profiles-path`, `--root` and profile-name options as the install, so it finds
+  the same install; the closing text of a `--skip-anuga` install prints the whole call. When the options point at
+  no QGIS settings file of that install, or at the settings of another install (`installed.json` records where
+  they are), it stops with exit code 1 and changes nothing. It cannot be combined with `--qgis-env` (no env is
+  built there; use `--anuga-env`), `--skip-anuga` or `--check`. It exits 0 only when ANUGA imports and its python
+  is in the QGIS settings of every installed profile it found (at least one). A launcher or `INSTALLED.txt` that
+  cannot be written is left as it was, with a warning. On Windows a tool that reads the exit code calls
+  `powershell -NoProfile -ExecutionPolicy Bypass -File install-all-windows.ps1 -OnlyAnuga`, because
+  `install-all-windows.cmd` ends with `pause` and does not pass the code on.
 
 If a plugin set has no zips, or a plugin is missing at the self-check, the installer stops with an **ERROR** and
 exit code 1 (before 2026-11-21 it said "Done, with warnings" and exited 0 with nothing installed).
@@ -75,21 +109,29 @@ This README describes the **built package** (`tools/make_package.sh` adds `plugi
   (`-NoDamSafety`); without it the installer stops and says so.
 - **LISFLOOD-FP:** a checkout has no LISFLOOD-FP binary. Without `--qgis-env` it is built from the offline set's
   source (`offline/lisflood-src/`) when that is there; with `--qgis-env` nothing is built. Either way, when there is
-  no LISFLOOD-FP the installer prints a boxed **NO LISFLOOD-FP INSTALLED** warning with the reason, `INSTALLED.txt`
-  repeats it, and the Runners use their built-in engine. Pass `--lisflood-exe PATH` to use one you already have.
+  no LISFLOOD-FP the installer prints a boxed **NO LISFLOOD-FP INSTALLED** warning with the reason, and
+  `INSTALLED.txt` repeats it (`LISFLOOD-FP not installed`). The two Runners then differ: a DamSafety Runner run
+  whose flood model is LISFLOOD-FP (the default) stops and asks for the executable (its Boann models and
+  "Recommended (auto)" need no LISFLOOD-FP where Boann can run: a Mac GPU, the Boann CPU libraries shipped for
+  Windows, or a C++ compiler; with none of those "Recommended (auto)" finds no flood engine either), and the
+  DamIT Runner falls back to its slow built-in engine, with a warning. Pass `--lisflood-exe PATH` to use one you
+  already have. A shipped binary that does not run on the computer is not left in `bin/`. With `--skip-lisflood`
+  on an install that already has a usable one in `bin/`, that one stays and the record says so.
 
 ```bash
 # from the damit checkout, into one throw-away folder, with a QGIS 3.34 env you already have
 bash suite_install/install-all.sh --sandbox ~/damit-sb --qgis-env ~/miniforge3/envs/qgis334 --no-damsafety --no-ai
 ```
 On Windows the options are `-NoDamSafety`, `-NoDamIT`, `-NoAI`, `-NoHeim`, `-NoVor`,
-`-SkipLisflood`, `-Offline`, `-Check` and `-NoShortcuts`.
+`-SkipLisflood`, `-SkipAnuga`, `-OnlyAnuga`, `-Offline`, `-Check` and `-NoShortcuts`.
 
 **A test install beside your normal one.** `--root DIR` puts the suite folder in `DIR/dam-suite`, the QGIS
 profiles in `DIR/qgis/profiles` (QGIS's own layout for `--profiles-path`; before 2026-11-19 they went to
 `DIR/qgis/QGIS3/profiles`, which QGIS never read, so the launchers opened empty profiles) (the launchers open QGIS with `--profiles-path DIR/qgis`, so your usual
 QGIS profiles are not touched) and, when Miniforge is not installed yet, Miniforge in `DIR/miniforge3`. The local
-AIs always use your home folder, so `--root` leaves them out unless you add `--ai` after it. The parts can also be
+AIs always use your home folder, so `--root` leaves them out unless you add `--ai` after it. The DamIT Desk
+shortcuts of a `--root` install are made in `DIR/dam-suite` only, so it never takes over the ones of your normal
+install. The parts can also be
 set one by one: `--prefix DIR`, `--qgis-profiles-path DIR`, `--damsafety-profile NAME`, `--damit-profile NAME`.
 Windows: `-Root`, `-Prefix`, `-QgisProfilesPath`, `-DamSafetyProfile`, `-DamitProfile`, `-AI`. Use the same
 options with `--check` to see that install.
@@ -108,7 +150,8 @@ deleting `DIR` removes the install completely (stop its Ollama first: `kill $(ca
 | the commands (`heim`, `vor`, ...) and environment | `DIR/env.sh` (`. DIR/env.sh`); Windows `DIR\env.ps1` / `DIR\env.cmd` |
 
 - No lines go into `~/.bashrc` / `~/.zshrc`, no PowerShell-profile edits, no Windows user environment variables,
-  no Desktop shortcuts, no Start-menu or registry entries for Miniforge.
+  no Desktop shortcuts, no Start-menu or registry entries for Miniforge. The DamIT Desk shortcuts are made in `DIR`
+  only (never in `~/Applications`, the application menu, the Desktop or the Start menu).
 - The sandbox's Ollama runs on **port 11435** (`--ollama-port N` / `-OllamaPort N`), so it never meets your
   usual Ollama on 11434; its models are in `DIR/local-ai/models` and its key in `DIR/local-ai/.ollama`. If
   something else already answers on that port the AI installer stops and says so.
@@ -116,8 +159,9 @@ deleting `DIR` removes the install completely (stop its Ollama first: `kill $(ca
   `~/.cache/conda` are not touched; your `~/.condarc` is still read.
 - `--qgis-env PATH` (`-QgisEnv`) uses an existing QGIS 3.34 conda env as it is instead of building `ndqgis`:
   no conda package is needed and no env is built (ANUGA only with `--anuga-env PATH`; LISFLOOD-FP is not
-  built: the shipped Linux binary is used when the package has one, else `--lisflood-exe PATH`, else the Runners'
-  built-in engine, with a loud warning). Handy for a quick sandbox on a machine that already has the suite.
+  built: the shipped Linux binary is used when the package has one, else `--lisflood-exe PATH`, else there is no
+  LISFLOOD-FP, with a loud warning that says what each Runner then does). Handy for a quick sandbox on a machine
+  that already has the suite.
 - macOS: the local AIs can't be sandboxed yet (their Mac installers always use `~/local-ai` and `~/.zshrc`),
   so `--sandbox` leaves them out there.
 - `--prefix` and `DAMSUITE_PREFIX` keep their old meaning (the suite folder only, profiles stay in QGIS's
@@ -180,6 +224,34 @@ profile option, so the installer writes `~/dam-suite/qgis-process-damit.sh` and 
 `profiles/default` is a link to the real profile, and the desk calls the one for its profile.
 An install from before 2026-11-22 had DamIT Crest (`damit_crest/`) and the North Dakota Crest desk (`nd_crest/`);
 the installer removes their launchers and leaves the folders for you to delete.
+
+**DamIT Desk shortcuts** (2026-12-01). The installer leaves a "DamIT Desk" and a "DamIT Desk (North Dakota)"
+shortcut, each starting the suite's own desk launcher (the one that activates the conda env): on macOS two apps
+in `~/Applications` (what the desk prints goes to `~/dam-suite/logs/damit-desk.log` and `damit-desk-nd.log`), on
+Linux two entries in the application menu (`damit-desk.desktop`, `damit-desk-nd.desktop`; each opens a terminal,
+and Ctrl+C there closes the desk), on Windows two shortcuts on the Desktop and in the Start menu. On macOS and
+Linux a copy is always in `~/dam-suite` too, and `--no-shortcuts` makes none outside the suite folder; `--sandbox`
+and `--root` never do. On Windows `-NoShortcuts` makes none at all, `-Sandbox` puts them in the sandbox folder
+only and `-Root` in the suite folder only. The names are fixed, so the last install without those options owns
+the shortcuts. The closing text and `INSTALLED.txt` name the ones that were made. A real package has no desk
+icon file for macOS or Linux yet (`tools/make_package.sh` does not ship the desk's `share/` folder), so there
+the app and the menu entry show a plain icon; Windows uses `app\desktop\damit_desk.ico`. On Linux a suite folder
+with a `%` in its path gets no menu entry (the desktop cannot start one), with a warning.
+
+**`installed.json` and `kit/`** (2026-12-01). A full install writes `~/dam-suite/installed.json`, one JSON object
+(`"schema": 1`) for DamIT Desk and other tools: the installer's stamp and time, the platform, the suite folder,
+the package folder it ran from (`package_dir`, where `offline/conda/<platform>` is), `kit_dir`, the conda and
+mamba used, the QGIS env, the ANUGA python (empty when none) and whether it was skipped, the LISFLOOD-FP
+executable (empty when none), whether it was skipped and why there is none, `lisflood_platform` (the folder name
+under `lisflood/` in the package and the kit: `linux-x64`, `windows-x64`, `""` on macOS; it is not the same word
+as `platform`, e.g. `linux-64`), the QGIS profiles folder, each profile's name, folder, settings file, QGIS
+launcher and `qgis_process` launcher, the desk folder and its two launchers, the shortcuts, and the sandbox folder
+(or `""`). `~/dam-suite/kit/` is a copy of `locks/` (which files, with their sha256), `VERSION` and, on Linux and
+Windows, the shipped LISFLOOD-FP, which is enough to put LISFLOOD-FP back without the package folder. Adding ANUGA
+still needs the package folder (the installer and `offline/conda`): the conda packages are not copied, and
+`package_dir` says where they were. Both are written again by every full install, `--only-anuga` updates only the
+two ANUGA keys, and `--check` says whether `installed.json` is there. A failure to write them is a warning, not
+an error, and is named once more under the closing "Done" line.
 
 The DamSafety offline pack from Terminal, without opening QGIS:
 `~/dam-suite/build-offline-pack.sh` (default folder `~/ND_Suite_Data`; give another folder as the
