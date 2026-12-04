@@ -27,3 +27,7 @@ jobs:
           node-version: 22
       - name: Check engine core against the manifest
         run: node damit_crest/scripts/check-engine-core.mjs
+      - name: Confirm this repo is the canonical engine-core source
+        # damit is the source of truth. damit-desk and DWR_Plugins fetch this repo's core-manifest.json and fail if
+        # theirs has drifted (their check-engine-source.mjs); here the same shared script is a documented no-op.
+        run: node damit_crest/scripts/check-engine-source.mjs

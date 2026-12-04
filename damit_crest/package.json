@@ -27,6 +27,7 @@
     "test:desktop": "python3 desktop/tests/run_tests.py",
     "typecheck": "tsc --noEmit",
     "check:engine": "node scripts/check-engine-core.mjs",
+    "check:engine:source": "node scripts/check-engine-source.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "data:nid": "node scripts/build-nid-dams.mjs",

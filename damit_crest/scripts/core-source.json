@@ -1,0 +1,4 @@
+{
+  "role": "source",
+  "note": "damit is the canonical source of the shared crest engine core. damit-desk and DWR_Plugins compare their core-manifest.json against this repo's via scripts/check-engine-source.mjs; there is nothing for the source to compare."
+}
