@@ -694,6 +694,15 @@ def m8a(ctx):
             # The catalog takes the highest matching rule, so AADT raises a Low
             # road class (a private road with AADT over 2,000 is High).
             cls = ca if cls is None or ca > cls else cls
+        if cls is None and a is None and c in P.get("no_count_classes", ()):
+            # 0.8.0 (DamSafety rule, PR 614 there): a public road below the US / state class
+            # with no traffic count is Low pending a real count, not unscored. Flagged so the
+            # engineer gets the count; US / state highways keep their class above.
+            cls = int(P.get("unknown_aadt_class", 1))
+            why.append("no AADT: {} pending a real count".format(
+                {1: "Low", 2: "Significant", 3: "High"}.get(cls, cls)))
+            ctx.flag(WARNING, "m8a_no_count", "public road with no AADT: scored {} pending a "
+                     "real count".format(cls), "M8a", r["id"])
         if cls is None:
             ctx.flag(WARNING, "m8a_unknown", "road class and AADT unknown: not scored", "M8a",
                      r["id"])
