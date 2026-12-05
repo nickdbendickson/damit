@@ -243,7 +243,16 @@
   "M8a": {
    "receptor_kinds": [
     "road"
-   ]
+   ],
+   "params": {
+    "no_count_classes": [
+     "township_county",
+     "municipal",
+     "other_public"
+    ],
+    "unknown_aadt_class": 1,
+    "unknown_aadt_note": "A public road below the US / state class with no AADT takes this class pending a real count (1 = Low, the DamSafety rule), flagged m8a_no_count. Set 2 to keep the old Significant / Medium assumption. A road whose class and AADT are both unknown is still not scored (m8a_unknown)."
+   }
   },
   "M8b": {
    "receptor_kinds": [

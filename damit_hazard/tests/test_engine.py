@@ -108,6 +108,24 @@ def test_nd_m8a_aadt_bands():
     assert "m8a_unknown" in codes(res, "warning")
 
 
+def test_nd_m8a_public_road_no_count_is_low_pending_count():
+    def hits(**kw):
+        res = run(preset("ND"), [road("r", **kw)], scenario="S3")
+        return [h["class"] for h in res["hits"] if h["method"] == "M8a"], codes(res, "warning")
+    for c in ("county", "municipal", "local"):
+        got, warn = hits(cls=c)
+        assert got == [1] and "m8a_no_count" in warn, c
+    got, warn = hits(cls="county", aadt=800)      # a real count still decides
+    assert got == [2] and "m8a_no_count" not in warn
+    got, warn = hits(cls="us_state")              # US / state highway keeps Significant
+    assert got == [2] and "m8a_no_count" not in warn
+    got, warn = hits()                            # class and count both unknown: not scored
+    assert got == [] and "m8a_unknown" in warn
+    res = run(preset("ND", overrides={"M8a": {"unknown_aadt_class": 2}}), [road("r", cls="county")],
+              scenario="S3")
+    assert [h["class"] for h in res["hits"] if h["method"] == "M8a"] == [2]
+
+
 def test_nd_m8b_m9a_m11a_and_labels():
     recs = [road("r", cls="county", aadt=50, sole_access=True),
             rail("x", trains_per_day=3), rail("y", trains_per_day=12), rail("z", passenger=True),
