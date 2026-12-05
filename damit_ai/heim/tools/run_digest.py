@@ -1454,7 +1454,8 @@ REVIEW_CODES = {
     "judgment_zone": "a structure is in the TM-11 judgment zone (ND counts it as Medium)",
     "judgment_zone_to_high": "a judgment-zone hit was raised to High",
     "m1_zone": "TM-11 zone note",
-    "m8a_unknown": "roads with unknown class/AADT are NOT scored (M8a)",
+    "m8a_unknown": "roads with unknown class and AADT are NOT scored (M8a)",
+    "m8a_no_count": "a public road with no AADT was scored Low pending a real count (M8a)",
     "m8b_attr": "no sole_access attribute: sole-access test not scored (M8b)",
     "m6_damage_unknown": "M6 damage unknown",
     "no_layer": "a receptor layer was not supplied (e.g. lifelines, M11a)",
@@ -1495,9 +1496,9 @@ def check_hazard(report_json, fl, rail_lookup=None, th=THRESHOLDS):
             "hits": len(report_json.get("hits") or []), "review_counts": counts}
     n_roads = counts.get("m8a_unknown", 0)
     if n_roads:
-        fl.add("ROADS_UNSCORED", WATCH, "hazard", "%d road(s) with unknown class/AADT were not scored (M8a)" % n_roads,
-               "overtopped roads with unknown AADT are unscored by DamIT (the older plugin scored them Medium by "
-               "assumption); check whether any of them is wet", count=n_roads)
+        fl.add("ROADS_UNSCORED", WATCH, "hazard", "%d road(s) with unknown class and AADT were not scored (M8a)" % n_roads,
+               "overtopped roads with no class and no AADT are unscored by DamIT; check whether any of them is wet "
+               "and what class it is", count=n_roads)
     other = {k: v for k, v in counts.items() if k not in ("m8a_unknown", "outside_domain", "trains_unknown",
                                                          "trains_lookup")}
     if other.get("judgment_zone") or other.get("judgment_zone_to_high") or other.get("no_layer") or other.get("m8b_attr") \

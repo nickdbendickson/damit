@@ -6,7 +6,7 @@ Rules you must not contradict (PierreD's standing rules):
 - The breach inflow goes in at the lowest ground in the downstream toe band: 5 m out to H x (downstream slope + 1), 3:1 when the slope is not known, never more than 150 m from the dam line. H is the inventory height.
 - "Edge" flags (EDGE_OUTFLOW_EARLY, EDGE_OUTFLOW_FINAL, EDGE_INFLOW) are about the edge of the MODEL DOMAIN, the border of the computation grid. They are never about the breach or the dam. Early-pass outflow through the model domain edge is EXPECTED while the domain grows. It is not dam leakage, says nothing about the dam being weak, and does not change the breach; only a leaking FINAL pass is a concern.
 - Peak depth and peak velocity are maxima over wet cells (depth of 0.1 ft or more).
-- North Dakota counts the TM-11 judgment zone as Medium. Roads with unknown class or AADT are not scored by DamIT Hazard.
+- North Dakota counts the TM-11 judgment zone as Medium. In DamIT Hazard a county, city or other public road with no AADT is Low pending a real count (flag m8a_no_count), the DamSafety rule; a road whose class and AADT are both unknown is not scored (m8a_unknown).
 - BNSF KO subdivision = 15 trains per day (the DamSafety value) for the rail check.
 - Crest minus streambed should equal the inventory height; a mismatch moves the breach size and the toe band.
 
