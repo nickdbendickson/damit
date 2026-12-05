@@ -14,6 +14,8 @@ bench --profile). It measures; it must change nothing.
 - boann_profile_changes_no_result_on_the_gpu (Metal only): the same on the Apple GPU, where the
   full profile runs the first steps of each batch one kernel per command buffer; every kernel
   of the step is timed.
+- boann_profile_kernel_shares_weight_each_kernel_by_its_runs: a tile redraw kernel that runs
+  every 8th step but is timed in every sample does not get a sampled-sum share (Boann 8.1.1).
 - boann_threadgroup_size_changes_no_grid (Metal only): DAMSAFETY_MF_TG moves no depth, velocity
   or arrival time."""
 import filecmp
@@ -28,16 +30,18 @@ import numpy as np
 from damit_runner.core.metalflood import backends as mfb
 from damit_runner.core.metalflood import cli
 from damit_runner.core.metalflood import subfv_backend as sfb
-from damit_runner.core.metalflood import subli_backend as slb
+from damit_runner.core.metalflood import nit_backend as nib
 from damit_runner.core.metalflood.cases import (
     compact_deck, diagonal_valley_deck, valley_deck)
 from damit_runner.tests._dwr_registry import Skip, test
 
-RESULTS = ("max", "maxVc", "inittm", "maxtm", "mxe", "mass")
-SOLVERS = ("acc", "sgc", "fv", "fv2", "dg2", "subfv", "subli")
-SPECS = {"acc": mfb.FLOOD_SPEC, "sgc": mfb.SGC_SPEC, "fv": mfb.FV_SPEC, "fv2": mfb.FV2_SPEC,
+RESULTS = ("max", "maxVc", "maxDV", "inittm", "maxtm", "mxe", "mass")
+SOLVERS = ("acc", "fv", "fv2", "dg2", "subfv", "nit")
+# Boann 8.6.0: NIT (which "subli" now runs) steps the whole grid; it has no wet window to report
+NO_WINDOW = ("nit",)
+SPECS = {"acc": mfb.FLOOD_SPEC, "fv": mfb.FV_SPEC, "fv2": mfb.FV2_SPEC,
          "dg2": mfb.DG2_SPEC, "subfv": sfb.SUBFV_SPEC,
-         "subli": slb.SUBLI_SPEC}
+         "nit": nib.NIT_SPEC}
 
 
 def _need_cpu_build():
@@ -130,20 +134,12 @@ def boann_profile_wet_shares_count_what_a_skip_keeps():
 
 
 def _run_pair(d, solver, backend, sim_s=900.0):
-    """The same deck with the profile off, then on. Returns (stats off, stats on), or None when
-    this Python cannot run the solver (sgc builds its channels with the Runner's core/sgc, which
-    the numpy-only Metal CI job cannot import)."""
+    """The same deck with the profile off, then on. Returns (stats off, stats on)."""
     out = []
     for tag, prof in (("off", False), ("on", True)):
         par = valley_deck(os.path.join(d, solver, tag), sim_s=sim_s)
         with _Env(DAMSAFETY_MF_PROFILE=None):
-            try:
-                out.append(cli.run(par, solver=solver, backend=backend, quiet=True,
-                                   profile=prof))
-            except (cli.CliError, ImportError):
-                if solver != "sgc":
-                    raise
-                return None
+            out.append(cli.run(par, solver=solver, backend=backend, quiet=True, profile=prof))
     _same_files(os.path.join(d, solver, "off"), os.path.join(d, solver, "on"))
     return out
 
@@ -168,22 +164,23 @@ def boann_profile_changes_no_result_on_the_cpu_build():
             assert pn["mode"] == "full" and pn["backend"] == "cpu", (solver, pn)
             assert pn["batches"] == on["batches"], (solver, pn)
             assert pn["steps_dispatched"] >= on["steps"], (solver, pn)
-            assert pn["window_cell_steps"] > 0, (solver, pn)
-            # the cell updates the kernels really ran: the window's, less what the dry-cell skip
-            # of the ACC solver (Runner 3.76.0) and the sub-grid local inertial (3.92.0) left out
-            assert 0.0 < pn["host"]["run_share_of_window"] <= 1.0, (solver, pn)
-            skips = solver in ("acc", "subli")
-            assert pn["host"]["cell_updates_run"] == on["cell_steps"] if skips \
-                else pn["host"]["run_share_of_window"] == 1.0, (solver, pn)
-            wet = pn["wet"]
-            assert wet["looks"] >= 1, (solver, wet)
-            assert 0.0 < wet["wet"] < 1.0, (solver, wet)
-            assert wet["wet"] <= wet["row_ranges"] <= 1.0, (solver, wet)
-            assert wet["wet"] <= wet["tiles_16"] <= wet["tiles_32"] <= wet["tiles_64"] <= 1.0, \
-                (solver, wet)
-            assert 0.0 < wet["window_share_of_grid"] <= 1.0, (solver, wet)
-            assert len(wet["series"]) <= mfb.PROFILE_SERIES_MAX, solver
-            assert len(wet["series"][0]) == len(wet["series_columns"]), solver
+            if solver not in NO_WINDOW:
+                assert pn["window_cell_steps"] > 0, (solver, pn)
+                # the cell updates the kernels really ran: the window's, less what the dry-cell skip
+                # of the ACC solver (Runner 3.76.0) and the sub-grid local inertial (3.92.0) left out
+                assert 0.0 < pn["host"]["run_share_of_window"] <= 1.0, (solver, pn)
+                skips = solver == "acc"
+                assert pn["host"]["cell_updates_run"] == on["cell_steps"] if skips \
+                    else pn["host"]["run_share_of_window"] == 1.0, (solver, pn)
+                wet = pn["wet"]
+                assert wet["looks"] >= 1, (solver, wet)
+                assert 0.0 < wet["wet"] < 1.0, (solver, wet)
+                assert wet["wet"] <= wet["row_ranges"] <= 1.0, (solver, wet)
+                assert wet["wet"] <= wet["tiles_16"] <= wet["tiles_32"] <= wet["tiles_64"] <= 1.0, \
+                    (solver, wet)
+                assert 0.0 < wet["window_share_of_grid"] <= 1.0, (solver, wet)
+                assert len(wet["series"]) <= mfb.PROFILE_SERIES_MAX, solver
+                assert len(wet["series"][0]) == len(wet["series_columns"]), solver
             assert cli.profile_lines(on) and cli.profile_lines(off), solver
             json.dumps(pn)                                   # JSON-ready
         assert len(ran) >= len(SOLVERS) - 1, ran
@@ -293,11 +290,56 @@ def boann_profile_changes_no_result_on_the_gpu():
             assert min(k["net_us_per_call"] for k in pn["kernels"]) == 0.0, (solver, pn)
             nets = sum(k["net_share"] for k in pn["kernels"])
             assert nets == 0.0 or abs(nets - 1.0) < 1e-3, (solver, pn)
-            assert pn["wet"]["looks"] >= 1 and 0.0 < pn["wet"]["wet"] < 1.0, (solver, pn)
+            assert solver in NO_WINDOW or (pn["wet"]["looks"] >= 1 and 0.0 < pn["wet"]["wet"] < 1.0), \
+                (solver, pn)
             assert pn["threadgroup"], (solver, pn)
         assert len(ran) >= len(SOLVERS) - 1, ran
     finally:
         shutil.rmtree(d, True)
+
+
+@test
+def boann_profile_kernel_shares_weight_each_kernel_by_its_runs():
+    plan = [("k_faces", (10, 10, 1)), ("k_cont", (10, 10, 1)), ("k_end", (1, 1, 1))]
+    tplan = [("k_tseed", (10, 10, 1))]
+    assert mfb.plan_runs(plan, tplan, 64, 8, True) == {
+        "k_tseed": 8, "k_faces": 64, "k_cont": 64, "k_end": 64}
+    assert mfb.plan_runs(plan, tplan, 5, 8, True)["k_tseed"] == 1
+    assert "k_tseed" not in mfb.plan_runs(plan, tplan, 64, 8, False)
+
+    class _B:
+        kind = "opencl"
+        local = None
+
+    old = os.environ.get(mfb.PROFILE_ENV)
+    os.environ[mfb.PROFILE_ENV] = "1"
+    try:
+        pr = mfb.Profile(_B())
+    finally:
+        if old is None:
+            os.environ.pop(mfb.PROFILE_ENV, None)
+        else:
+            os.environ[mfb.PROFILE_ENV] = old
+    pr.full = True
+    # one batch of 64 steps, two of them timed: the redraw (40 us) once, the grid kernels twice
+    pr.add_kernel("k_tseed", 40e-6, 100)
+    for _ in range(2):
+        pr.add_kernel("k_faces", 20e-6, 100)
+        pr.add_kernel("k_cont", 60e-6, 100)
+        pr.add_kernel("k_end", 2e-6, 1)
+    pr.add_runs(mfb.plan_runs(plan, tplan, 64, 8, True))
+    rep = pr.report()
+    sh = {k["name"]: k["share"] for k in rep["kernels"]}
+    assert rep["kernel_shares"] == "runs", rep
+    # whole run: tseed 8 x 40 = 320 us; faces 64 x 20 = 1280; cont 64 x 60 = 3840; end 128
+    tot = 320.0 + 1280.0 + 3840.0 + 128.0
+    for k, us in (("k_tseed", 320.0), ("k_faces", 1280.0), ("k_cont", 3840.0), ("k_end", 128.0)):
+        assert abs(sh[k] - us / tot) < 1e-3, (k, sh)
+    # the sampled sums alone would have given the redraw 40 / 204 = 20%
+    assert sh["k_tseed"] < 0.07, sh
+    assert abs(sum(sh.values()) - 1.0) < 1e-3, sh
+    runs = {k["name"]: k["runs"] for k in rep["kernels"]}
+    assert runs == {"k_tseed": 8, "k_faces": 64, "k_cont": 64, "k_end": 64}, runs
 
 
 @test

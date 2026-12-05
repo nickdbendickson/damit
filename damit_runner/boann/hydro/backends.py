@@ -47,8 +47,6 @@ FV2_KERNEL_SOURCE = os.path.join(HERE, "kernels_fv2.metal")
 FV2_CPU_SOURCE = os.path.join(HERE, "cpu_kernels_fv2.cpp")
 DG2_KERNEL_SOURCE = os.path.join(HERE, "kernels_dg2.metal")
 DG2_CPU_SOURCE = os.path.join(HERE, "cpu_kernels_dg2.cpp")
-SGC_KERNEL_SOURCE = os.path.join(HERE, "kernels_sgc.metal")
-SGC_CPU_SOURCE = os.path.join(HERE, "cpu_kernels_sgc.cpp")
 
 S_WORDS = 32
 KERNELS = ("k_begin", "k_faces", "k_scale", "k_limit", "k_cont", "k_end",
@@ -75,8 +73,6 @@ FV2_KERNELS = ("k_stage_p_fv2", "k_begin_fv2", "k_save_fv2", "k_faces_fv2", "k_c
 DG2_KERNELS = ("k_stage_p_dg2", "k_begin_dg2", "k_save_dg2", "k_limit_dg2", "k_faces_dg2",
                "k_cont_dg2", "k_stage_c_dg2", "k_end_dg2",
                "k_tclear_dg2", "k_tseed_dg2", "k_tgrow_dg2")
-SGC_KERNELS = ("k_begin_sgc", "k_faces_sgc", "k_scale_sgc", "k_limit_sgc", "k_cont_sgc",
-               "k_speed_sgc", "k_end_sgc")
 
 
 class BackendError(RuntimeError):
@@ -90,13 +86,14 @@ class Params(ctypes.Structure):
         "fric2d", "clip_end", "inflow_lf_order")] + [(n, ctypes.c_float) for n in (
             "dx", "dt0", "alpha", "g", "dry", "maxhflow", "velmin", "arr_depth", "t0", "t_end",
             "theta")] + [("rain", ctypes.c_uint32), ("n_wl", ctypes.c_uint32),
-                         ("src_cfl", ctypes.c_uint32)]
-    # "rain" is kernels.metal's rainfall switch (ACC and FV1; FV2 / DG2 / SGC declare that word
+                         ("src_cfl", ctypes.c_uint32), ("advect", ctypes.c_uint32)]
+    # "rain" is kernels.metal's rainfall switch (ACC and FV1; FV2 / DG2 declare that word
     # as an unused float pad4, left 0 = 0.0f). "n_wl" (Boann 6.8.0) counts the water-level (HFIX /
     # HVAR) boundary faces, listed in s_cell / s_series after the n_src point sources; 0 in every
-    # deck without one (SGC declares the word and never reads it). "src_cfl" (Boann 6.13.0) turns
-    # on the ACC engine's inflow-aware time step ("sourcecfl" in the .par); FV1 / FV2 / DG2 / SGC
-    # declare it to keep the layout and never read it.
+    # deck without one. "src_cfl" (Boann 6.13.0) turns
+    # on the ACC engine's inflow-aware time step ("sourcecfl" in the .par); FV1 / FV2 / DG2
+    # declare it to keep the layout and never read it. "advect" (Boann 8.1.0) turns on the ACC
+    # engine's advection term ("advection" in the .par); FV1 / FV2 / DG2 declare it the same way.
 
 
 def _wl_counts(ny, nx, n_src, n_wl):
@@ -125,9 +122,10 @@ def buffer_layout(ny, nx, n_src, n_series, n_values, n_wl=0):
 
 
 def fv_buffer_layout(ny, nx, n_src, n_series, n_values, n_wl=0):
-    """[(name, dtype, count)] in the order of kernels_fv.metal's buffer indices 0..25.
-    tseed and ton are the dry-tile skip (one uint per tile of the whole grid). Params is bound
-    at 26."""
+    """[(name, dtype, count)] in the order of kernels_fv.metal's buffer indices 0..27.
+    fxs / fys are the normal momentum flux + bed term seen by the face's + side cell (Boann 8.9.0,
+    Xia et al. 2017 surface reconstruction: fxhu / fyhv carry the - side's), one float per face;
+    tseed and ton are the dry-tile skip (one uint per tile of the whole grid). Params is bound at 28."""
     cells = ny * nx
     nsrcb, n_src = _wl_counts(ny, nx, n_src, n_wl)
     xf, yf = ny * (nx + 1), (ny + 1) * nx
@@ -139,6 +137,7 @@ def fv_buffer_layout(ny, nx, n_src, n_series, n_values, n_wl=0):
             ("ser_t", f, n_values), ("ser_q", f, n_values), ("cursor", u, n_series),
             ("st", u, S_WORDS), ("fxh", f, xf), ("fxhu", f, xf), ("fxhv", f, xf),
             ("fyh", f, yf), ("fyhu", f, yf), ("fyhv", f, yf),
+            ("fxs", f, xf), ("fys", f, yf),
             ("tseed", u, tile_count(ny, nx)), ("ton", u, tile_count(ny, nx))]
 
 
@@ -150,7 +149,7 @@ def fv2_buffer_layout(ny, nx, n_src, n_series, n_values, n_wl=0):
     cells = ny * nx
     f, u = np.float32, np.uint32
     base = [b for b in fv_buffer_layout(ny, nx, n_src, n_series, n_values, n_wl)
-            if b[0] not in ("tseed", "ton")]
+            if b[0] not in ("tseed", "ton", "fxs", "fys")]
     return base + [("h0", f, cells), ("hu0", f, cells), ("hv0", f, cells), ("hs", f, cells),
                    ("tseed", u, tile_count(ny, nx)), ("ton", u, tile_count(ny, nx))]
 
@@ -174,24 +173,6 @@ def dg2_buffer_layout(ny, nx, n_src, n_series, n_values, n_wl=0):
             ("fyh", f, yf), ("fyhu", f, yf), ("fyhv", f, yf),
             ("Uh0", f, 3 * cells), ("Uhu0", f, 3 * cells), ("Uhv0", f, 3 * cells),
             ("tseed", u, tile_count(ny, nx)), ("ton", u, tile_count(ny, nx))]
-
-
-def sgc_buffer_layout(ny, nx, n_src, n_series, n_values):
-    """[(name, dtype, count)] in the order of kernels_sgc.metal's buffer indices 0..29. The ACC
-    buffers plus the channel/floodplain discharge split (qxc/qxf and their old qxco/qxfo, likewise
-    y) and the per-cell SGC geometry (width w, bankfull depth Dd so bed = z - Dd, channel n^2 nc2).
-    30 buffers + Params at index 30 = 31 slots, the Metal argument-table cap."""
-    cells = ny * nx
-    xf, yf = ny * (nx + 1), (ny + 1) * nx
-    f, u = np.float32, np.uint32
-    return [("z", f, cells), ("n2", f, cells), ("h", f, cells),
-            ("qxc", f, xf), ("qxf", f, xf), ("qyc", f, yf), ("qyf", f, yf),
-            ("src", f, cells), ("scl", f, cells), ("hmax", f, cells), ("tmax", f, cells),
-            ("arr", f, cells), ("vmax", f, 2 * cells), ("ok", np.uint8, cells),  # vmax: [0:cells) peak speed; [cells:) peak depth x speed
-            ("s_cell", u, n_src), ("s_series", u, n_src), ("ser_off", u, n_series + 1),
-            ("ser_t", f, n_values), ("ser_q", f, n_values), ("cursor", u, n_series),
-            ("st", u, S_WORDS), ("qxco", f, xf), ("qxfo", f, xf), ("qyco", f, yf), ("qyfo", f, yf),
-            ("vxf", f, xf), ("vyf", f, yf), ("w", f, cells), ("Dd", f, cells), ("nc2", f, cells)]
 
 
 class Spec:
@@ -301,18 +282,6 @@ DG2_SPEC = Spec("dg2", DG2_KERNEL_SOURCE, SHIM, DG2_CPU_SOURCE, DG2_KERNELS, Par
                 tile_plan=_dg2_tile_plan)
 
 
-def _sgc_plan(p):
-    one = (1, 1, 1)
-    faces = (p.wc + 1, p.wr + 1, 1)
-    cells = (p.wc, p.wr, 1)
-    return [("k_begin_sgc", one), ("k_faces_sgc", faces), ("k_scale_sgc", cells),
-            ("k_limit_sgc", faces), ("k_cont_sgc", cells), ("k_speed_sgc", cells),
-            ("k_end_sgc", one)]
-
-
-SGC_SPEC = Spec("sgc", SGC_KERNEL_SOURCE, SHIM, SGC_CPU_SOURCE, SGC_KERNELS, Params, _sgc_plan)
-
-
 # The C++ flags of every CPU build. -ffp-contract=off: never fuse a * b + c into one FMA. A compiler
 # that targets a CPU with FMA (Ubuntu 26.04's g++, every Apple Silicon clang) otherwise fuses some
 # sums and not others depending on how it vectorises a loop, and the one-core and multi-core builds
@@ -355,6 +324,20 @@ PROFILE_ENV = "DAMSAFETY_MF_PROFILE"
 # kernel's GPU time can be read (Apple GPUs sample counters at pass boundaries only); the rest of
 # the batch is one command buffer, as without the profile. Same dispatches in the same order.
 PROFILE_SPLIT_STEPS = 2
+
+
+def plan_runs(plan, tile_plan, nsteps, chunk, tiles):
+    """How many times each kernel of a batch runs: the step plan every step, the tile redraw
+    every chunk steps from step 0 (Boann 8.1.1, profile weighting). {kernel name: calls}."""
+    runs = {}
+    n = int(nsteps)
+    redraws = -(-n // int(chunk)) if tiles and chunk else 0
+    for name, _grid in tile_plan or []:
+        if redraws:
+            runs[name] = runs.get(name, 0) + redraws
+    for name, _grid in plan:
+        runs[name] = runs.get(name, 0) + n
+    return runs
 # full profile: the wet-share look after a batch is skipped while it has cost more than this share
 # of the time spent running batches
 PROFILE_WET_BUDGET = 0.02
@@ -462,6 +445,7 @@ class Profile:
         self.gpu_steps = 0
         self.kern = {}                 # Metal, full: kernel -> [gpu seconds, calls, threads]
         self.kern_order = []
+        self.runs = {}                 # full: kernel -> calls over the whole run (plan_runs)
         self.wet_s = 0.0
         self.wet_n = 0
         self.wet_w = 0                 # steps the wet look stands for
@@ -484,6 +468,10 @@ class Profile:
         k[0] += gpu_s
         k[1] += 1
         k[2] += int(threads)
+
+    def add_runs(self, runs):
+        for k, v in runs.items():
+            self.runs[k] = self.runs.get(k, 0) + int(v)
 
     def look(self, params, nsteps):
         """Full profile: the wet shares of the window the batch just ran, kept inside a small
@@ -565,7 +553,6 @@ class Profile:
                 cells = self.cell_steps * (self.gpu_steps / float(self.steps))
                 gpu["mcups_window"] = round(cells / self.gpu_s / 1e6, 3)
             out["gpu"] = gpu
-            tot = sum(v[0] for v in self.kern.values())
             # A command buffer costs the GPU a fixed time whatever it holds, and on a small
             # window that is most of a one-kernel buffer's time. The floor is the cheapest
             # one-thread kernel's time a call (it does next to nothing); a kernel's net time
@@ -576,15 +563,25 @@ class Profile:
             one = {k: bool(v[1]) and v[2] == v[1] for k, v in self.kern.items()}
             floor = min([per[k] for k in per if one[k]] or [0.0])
             net = {k: max(per[k] - floor, 0.0) for k in per}
-            net_tot = sum(net[k] for k in net if not one[k])
+            # Shares are weighted by how often each kernel runs over the whole run (Boann
+            # 8.1.1): the sampled steps hold a tile redraw (every 8th step) in every sample, so
+            # the raw sampled sums made the redraw kernels look ~4x as costly as they are (an
+            # Arc whole-run trace: k_tseed 2.5% of ACC's GPU time, not the 28% sampled). A
+            # backend that does not count its runs keeps the sampled weights.
+            w = {k: (self.runs.get(k, 0) if self.runs else self.kern[k][1]) for k in per}
+            est = {k: per[k] * w[k] for k in per}
+            tot = sum(est.values())
+            net_tot = sum(net[k] * w[k] for k in net if not one[k])
             out["kernels"] = [{"name": k, "gpu_s": r6(self.kern[k][0]),
-                               "share": round(self.kern[k][0] / tot, 4) if tot > 0 else 0.0,
+                               "share": round(est[k] / tot, 4) if tot > 0 else 0.0,
                                "net_us_per_call": round(1e6 * net[k], 3),
-                               "net_share": round(net[k] / net_tot, 4)
+                               "net_share": round(net[k] * w[k] / net_tot, 4)
                                if net_tot > 0 and not one[k] else 0.0,
                                "calls": self.kern[k][1],
+                               "runs": int(w[k]),
                                "threads_per_call": int(self.kern[k][2] / max(self.kern[k][1], 1))}
                               for k in self.kern_order]
+            out["kernel_shares"] = "runs" if self.runs else "sampled"
             out["kernel_floor_us"] = round(1e6 * floor, 3)
             out["split"] = {"steps": self.split_steps, "steps_per_batch": PROFILE_SPLIT_STEPS,
                             "host_s": r6(self.split_s)}
@@ -1210,6 +1207,7 @@ class MetalBackend:
             prof.split_steps += nsplit
             prof.wait_s += t3 - t2
             if prof.full:
+                prof.add_runs(plan_runs(plan, tplan, nsteps, chunk, tiles))
                 for name, grid, cb in split:
                     g = self._gpu_seconds(cb)
                     if g:
