@@ -1122,12 +1122,10 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         self._text("LISFLOOD_EXE", "LISFLOOD-FP executable (empty = provider setting or an "
                    "installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine "
                    "- a numpy approximation, NOT LISFLOOD-FP)", advanced=True)
-        # 3.121.0: Boann, fast is the default (index 1). Index 0 stays LISFLOOD-FP so a saved
-        # model that stored 0 still runs LISFLOOD-FP. Do not reorder this list.
+        # 3.22.0: the flood engine, a choice of its own (appended; LISFLOOD-FP stays the default)
         p = QgsProcessingParameterEnum("FLOOD_ENGINE", "Flood engine", FLOOD_ENGINES_TEXT,
-                                       defaultValue=1, optional=True)
-        _set_help(p, "Starting choice: Boann, fast (ACC / local inertial), the same scheme as "
-                  "LISFLOOD-FP's ACC. LISFLOOD-FP: the executable below, else the provider setting, else an "
+                                       defaultValue=0, optional=True)
+        _set_help(p, "LISFLOOD-FP: the executable below, else the provider setting, else an "
                   "installed one. Boann (GPU engine): LISFLOOD-FP 8.3's ACC (local inertial) scheme "
                   "rewritten as GPU kernels; it runs on the Apple GPU through Metal, and on other "
                   "computers on the CPU build of the same kernels (compiled once with a C++ "
