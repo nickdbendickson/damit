@@ -83,6 +83,7 @@ def windows_readme(m, info, notes, version, run_tool):
     """The plain-English steps (CRLF, so Notepad shows the lines)."""
     u = info["len_name"]
     b = info["breach"]
+    res2d = getattr(m, "reservoir_mode", "storage_area") == "2d"         # 3.116.0
     L = [
         "HEC-RAS 2D DAM-BREACH MODEL - {}".format(m.title),
         "Built by DamSafety Runner {} from the run made with {}.".format(version, run_tool),
@@ -99,10 +100,16 @@ def windows_readme(m, info, notes, version, run_tool):
         "",
         "WHAT IS IN THE FOLDER",
         "  {0}.prj   the HEC-RAS project - open this one".format(m.name),
-        "  {0}.g01   geometry: reservoir storage area, 2D area '{1}' ({2:,} cells of {3:g} {4}),".format(
-            m.name, hm.AREA_NAME, info["cells"], info["cell"], u),
-        "            the dam connection with the breach, the downstream boundary line",
-        "  {0}.u01   unsteady flow: starting reservoir level, inflow, normal depth".format(m.name),
+        ("  {0}.g01   geometry: 2D area '{1}' with the reservoir in it ({2:,} cells of {3:g} {4}),"
+         if res2d else
+         "  {0}.g01   geometry: reservoir storage area, 2D area '{1}' ({2:,} cells of {3:g} {4}),"
+         ).format(m.name, hm.AREA_NAME, info["cells"], info["cell"], u),
+        "            the dam connection with the breach, the downstream boundary line" +
+        (", the IC point" if res2d else ""),
+        ("  {0}.u01   unsteady flow: the reservoir's starting level at the IC point, normal depth"
+         if res2d else
+         "  {0}.u01   unsteady flow: starting reservoir level, inflow, normal depth").format(
+            m.name),
         "  {0}.p01   plan: {1:g} hours, {2} time step, {3}".format(
             m.name, info["sim_hours"], info["comp_interval"], info["equation"]),
         "  {0}.rasmap   RAS Mapper settings (projection, geometry)".format(m.name),
@@ -140,7 +147,11 @@ def windows_readme(m, info, notes, version, run_tool):
         "7. Run: in the main HEC-RAS window, Run > Unsteady Flow Analysis. Pick plan '{}',".format(
             m.title),
         "   tick Geometry Preprocessor, Unsteady Flow Simulation and Post Processor, and Compute.",
-        ("   The plan breaches the dam at {:g} h (a set time, after a quiet warm-up).".format(
+        (("   The plan breaches the dam at 0:00, after a {:g} h 2D warm-up that HEC-RAS runs "
+          "before t = 0.".format(m.ic_time_hr) if m.ic_time_hr else
+          "   The plan breaches the dam at 0:00 (no 2D warm-up).")
+         if b.get("start_mode") == "time" and not b.get("start_hr") else
+         "   The plan breaches the dam at {:g} h (a set time, after a quiet warm-up).".format(
             b.get("start_hr") or 0.0) if b.get("start_mode") == "time" else
          "   The plan breaches the dam at {:.2f} {} (water level in the reservoir).".format(
              b["trigger_wse"], u)),
@@ -212,6 +223,17 @@ def write_plugin_reference(pref, folder):
     return path
 
 
+def _run_manifest_sha(dam_folder):
+    """manifest_sha256 of the dam's run_manifest.json, or None (no manifest, unreadable)."""
+    try:
+        from . import provenance
+        p = os.path.join(dam_folder, hecras.MODEL_FOLDER, provenance.MANIFEST_NAME)
+        with open(p, encoding="utf-8") as f:
+            return json.load(f).get("manifest_sha256")
+    except Exception:                                            # noqa
+        return None
+
+
 def build_package(dam_folder, out_root=None, dt_min=hecras.DEFAULT_STEP_MIN, crs=None,
                   options=None, dem_path=None, log=None, progress=None, when=None,
                   make_zip=True):
@@ -225,9 +247,13 @@ def build_package(dam_folder, out_root=None, dt_min=hecras.DEFAULT_STEP_MIN, crs
         report = json.load(f)
     folder = package_folder(dam_folder, dam.dam_id, out_root, when)
     os.makedirs(folder)
+    # 3.120.0: the package keeps its checks in its own manifest and README; the source run's
+    # run_report.json is left as it is (record_run=True records them there too)
+    bopts = dict(options or {})
+    bopts.setdefault("record_run", False)
     try:
         r = hm.build_model(dam_folder, out_folder=folder, dem_path=dem_path, crs=crs,
-                           options=options, log=log, progress=progress)
+                           options=bopts, log=log, progress=progress)
     except Exception:
         # leave no half package behind
         import shutil
@@ -258,7 +284,9 @@ def build_package(dam_folder, out_root=None, dt_min=hecras.DEFAULT_STEP_MIN, crs
            "built": datetime.datetime.now().isoformat(timespec="seconds"),
            "source_run": {"dam_folder": os.path.abspath(dam_folder), "tool": run_tool,
                           "run_started": report.get("run_started"),
-                          "scenario": report.get("scenario")},
+                          "scenario": report.get("scenario"),
+                          # 3.123.0: which run_manifest.json (its own digest) the package is from
+                          "run_manifest_sha256": _run_manifest_sha(dam_folder)},
            "hecras_target": "HEC-RAS 6.6 (Windows)", "opened_in_hecras": False,
            "project": r["model"].name + ".prj",
            "crs": r["info"]["crs"], "units": r["info"]["units"],

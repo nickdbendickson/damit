@@ -57,7 +57,8 @@ class BoannLock(unittest.TestCase):
     def test_runner_lends_boann_its_host_functions(self):
         import damit_runner.core  # noqa: F401  (registers the hooks)
         from damit_runner.boann.hydro import host
-        self.assertIsNotNone(host.get("channel_builder"))
+        # Boann 8.8.0 retired its sub-grid channel solver, so the Runner no longer lends a channel builder
+        self.assertIsNone(host.get("channel_builder"))
         self.assertIsNotNone(host.get("priority_flood"))
 
     def test_engine_paths_point_into_the_vendored_copy(self):
@@ -65,7 +66,7 @@ class BoannLock(unittest.TestCase):
         from damit_runner.core import solve_gate as sg
         hydro = os.path.join(ROOT, "damit_runner", "boann", "hydro")
         self.assertEqual(os.path.realpath(lf.BOANN_DIR), os.path.realpath(hydro))
-        for e in (lf.GPU_EXE, lf.GPU_FV_EXE, lf.GPU_FV2_EXE, lf.GPU_DG2_EXE, lf.GPU_SGC_EXE,
+        for e in (lf.GPU_EXE, lf.GPU_FV_EXE, lf.GPU_FV2_EXE, lf.GPU_DG2_EXE,
                   lf.GPU_SUBFV_EXE, lf.GPU_SUBLI_EXE):
             self.assertTrue(os.path.isfile(e), e)
             self.assertTrue(sg.is_inprocess_engine(e), e)
