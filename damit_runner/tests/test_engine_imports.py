@@ -171,7 +171,7 @@ class SmokeSkipsInProcessEngines(unittest.TestCase):
         from unittest import mock
         from damit_runner.core import lisflood as lf
         from damit_runner.core import solve_gate as sg
-        engines = [lf.BUILTIN_EXE, lf.GPU_EXE, lf.GPU_SGC_EXE, lf.resolve_exe("gpu")]
+        engines = [lf.BUILTIN_EXE, lf.GPU_EXE, lf.resolve_exe("gpu")]
         with mock.patch.object(subprocess, "run", side_effect=AssertionError("started a program")):
             for exe in engines:
                 self.assertTrue(lf.is_inprocess(exe), exe)

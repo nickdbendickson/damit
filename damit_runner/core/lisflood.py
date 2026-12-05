@@ -181,6 +181,80 @@ def acc_default_cfl(exe):
     """The CFL an ACC-family run of `exe` takes when the .par names none: ACC_CFL, except the
     built-in numpy engine, which has its own fixed step (and ignores cfl)."""
     return DEFAULT_CFL if is_builtin(exe) else ACC_CFL
+
+
+def is_acc_family(exe, solver=None):
+    """3.114.0: True for the runs whose Courant number defaults to ACC_CFL: Boann ACC, Boann
+    sub-grid local inertial, and LISFLOOD-FP's own exe on its ACC solver (with or without its
+    sub-grid channels). False for the built-in engine (its own fixed
+    step), Boann's shock-capturing engines (FV1, FV2, DG2, sub-grid FV: their kernels cap the CFL
+    lower) and LISFLOOD-FP's FV2 / MWDG2 solvers."""
+    if not exe or is_builtin(exe):
+        return False
+    if (solver or SOLVER_ACC) != SOLVER_ACC:
+        return False
+    if is_gpu_any(exe):
+        return is_gpu(exe) or is_gpu_subli(exe)
+    return True
+
+
+def run_cfl(st):
+    """3.114.0: the Courant number a run of LisfloodSettings `st` uses - its own (written to the
+    .par) when set, else ACC_CFL for an ACC-family engine, which then takes it as its own default
+    (Boann 8.0.0) - for the run's stats. None for every other run without a CFL of its own (the
+    built-in engine, LISFLOOD-FP FV2 / MWDG2; a Boann shock-capturing engine caps its own)."""
+    solver = getattr(st, "solver", SOLVER_ACC)
+    if solver != SOLVER_ACC:
+        return None
+    cfl = getattr(st, "cfl", None)
+    if cfl is not None:
+        return float(cfl)
+    return acc_default_cfl(st.exe) if is_acc_family(getattr(st, "exe", None), solver) else None
+
+
+def boann_version():
+    """Boann's version (hydro/version.BOANN_VERSION); "" when it cannot be read."""
+    try:
+        from .metalflood.version import BOANN_VERSION
+        return str(BOANN_VERSION)
+    except Exception:                                            # noqa - a key part, never fatal
+        return ""
+
+
+# 3.114.0: a settings workbook (damsuite.settings) that sets the run tool's CFL at or over this, on
+# an ACC-family engine, is pointed out in the run log: it overrides the 0.6 default (ACC_CFL), most
+# likely from a workbook saved before Runner 3.105.0 / Boann 8.0.0. 0.65 still spiked in the tests
+# behind 3.105.0. A warning only; the workbook's value is used.
+WORKBOOK_CFL_WARN = 0.65
+
+
+def workbook_cfl_warning(applied, user_cfl, exe, solver=None, workbook=""):
+    """The run-log warning when the settings workbook set this tool's CFL (`applied`: the
+    [(parameter, value)] the workbook set, suite_settings_tools.apply_file_defaults) to
+    WORKBOOK_CFL_WARN or more, the run still uses that value (`user_cfl`) and the engine is ACC
+    family (is_acc_family). None otherwise."""
+    wb = None
+    for key, value in applied or ():
+        if key == "CFL":
+            try:
+                wb = float(value)
+            except (TypeError, ValueError):
+                wb = None
+    if wb is None or user_cfl is None or wb < WORKBOOK_CFL_WARN:
+        return None
+    try:
+        if abs(float(user_cfl) - wb) > 1e-9:
+            return None                                # the dialog's own value, not the workbook's
+    except (TypeError, ValueError):
+        return None
+    if not is_acc_family(exe, solver):
+        return None
+    return ("The suite settings workbook{} sets the flood solver's CFL to {:g}, which overrides "
+            "the ACC-family default of {:g} (ACC, sub-grid channels and sub-grid local inertial, "
+            "since Runner 3.105.0 / Boann 8.0.0). At 0.65 and above the ACC step was seen to go "
+            "unstable where the flow is fast. If the workbook was saved before 3.105.0, clear its "
+            "CFL row (empty = the engine's default); if you meant {:g}, nothing needs to change."
+            ).format(" ({})".format(workbook) if workbook else "", wb, ACC_CFL, wb)
 # DWR 3.106.0 / DamIT 0.15.0: fast-flow check on a finished ACC-family run. ACC (local inertial) leaves out momentum
 # advection, so where the flow runs fast through a steep, winding channel it does not bank water up
 # at bends and below drops: it holds less water in the channel and sends the flood on early. Soukup
@@ -224,8 +298,26 @@ def fast_flow_warning(info):
             "or more (median {:.2f}). ACC (local inertial) leaves out momentum advection, so in "
             "fast, steep, winding reaches it holds too little water in the channel and the flood "
             "arrives early downstream (Soukup Dam: 17 % less water held in the ravine, 1-4 h early "
-            "on the plain). Depth class is usually close; for arrival times (EAP) rerun with FV1 or "
-            "DG2.".format(100.0 * info["share"], FAST_FLOW_FROUDE, info["median_froude"]))
+            "on the plain). Depth class is usually close; for arrival times (EAP) rerun with Boann "
+            "FV1 (gpu-fv) on a {:g} m cell, or with DG2. The steep_fv1 setting makes that FV1 run "
+            "automatically.".format(100.0 * info["share"], FAST_FLOW_FROUDE,
+                                    info["median_froude"], STEEP_FV1_CELL_M))
+
+
+# 3.112.0: where a flagged run is sent. Soukup Dam (DWR-2653), whole domain, 24 h, real 3DEP
+# lidar: Boann FV1 on 4 m cells against FV1 on 2 m cells arrived within 0.01 h over the first
+# 5 mi and 0.1-0.7 h EARLY on the 5-10 mi plain (the ACC family: 4-7 h early at 9-10 mi), wet
+# area +4 %, in 61 min against 914. On the 3 mi ravine window FV1 at 4 m held 981,000 m3 at 2 h
+# against DG2 at 2 m's 978,000 (ACC at 2 m: 813,000). Coarser than 4 m was not tested.
+STEEP_FV1_CELL_M = 4.0
+
+
+def steep_fv1_engine(exe):
+    """The engine a flagged fast-flow run is repeated on - Boann FV1 (GPU_FV_EXE) - or None when
+    exe is not one of Boann's ACC engines without channels (ACC, sub-grid local inertial). The
+    built-in engine and LISFLOOD-FP have no FV1 that writes a velocity and an arrival time, and
+    FV1 has no sub-grid channels, so those runs keep the warning alone."""
+    return GPU_FV_EXE if (is_gpu(exe) or is_gpu_subli(exe)) else None
 
 
 STABILITY_KIND_MASS = "mass_balance"
@@ -379,8 +471,9 @@ def wall_limit_s(max_wall_s=None, cells=None, sim_time_s=None, cell_m=None, rate
 
 def dt_collapse_s(cell_m, cfl=None):
     """The time step below which a run is flagged: the CFL step of `cell_m` with
-    DT_COLLAPSE_DEPTH_M of water (cfl: the run's, else LISFLOOD-FP's own 0.7)."""
-    c = float(cfl) if cfl else 0.7
+    DT_COLLAPSE_DEPTH_M of water (cfl: the run's, run_cfl(); else DEFAULT_CFL, LISFLOOD-FP's own
+    when the .par names none - its FV2 / MWDG2 solvers; an ACC run always names one since 3.105.0)."""
+    c = float(cfl) if cfl else DEFAULT_CFL
     return c * float(cell_m) / math.sqrt(G_M_S2 * DT_COLLAPSE_DEPTH_M)
 
 
@@ -457,14 +550,18 @@ GPU_FV2_WORDS = ("gpu-fv2", "metal-fv2", "fv2", "muscl", "shock2", "gpu shock 2"
 GPU_DG2_EXE = os.path.join(BOANN_DIR, "engine_dg2.py")
 GPU_DG2_WORDS = ("gpu-dg2", "metal-dg2", "dg2", "rkdg2", "galerkin", "gpu dg2",
                  "discontinuous galerkin")
-# 3.36.0: Boann's sub-grid-channel solver (core/metalflood/engine_sgc): the ACC local-inertial
-# scheme WITH LISFLOOD-FP's sub-grid channels (Neal et al. 2012) - a rectangular channel narrower
-# than the cell and below the DEM conveys and stores a flood the grid cannot resolve, from the same
-# SGCwidth/SGCbank/SGCbed rasters LISFLOOD-FP reads (or built from the DEM). ACC-family, not
-# shock-capturing. Chosen only by name, never as a fallback.
-GPU_SGC_EXE = os.path.join(BOANN_DIR, "engine_sgc.py")
+# 3.36.0-3.130.0: Boann had a sub-grid-channel solver (gpu-sgc). 3.131.0 (Boann 8.8.0) retires it
+# (step 4 of the Boann 9.0 clean-engine plan). Its words and its old engine file stay known so a
+# saved setting, script or older manifest gets SGC_RETIRED_MSG instead of being read as a path.
+# LISFLOOD-FP's own sub-grid channels (the SGC tick box, run by LISFLOOD-FP) are not affected.
 GPU_SGC_WORDS = ("gpu-sgc", "metal-sgc", "sgc", "boann-sgc", "gpu sgc", "subgrid channels",
                  "sub-grid channels")
+SGC_RETIRED_MSG = (
+    "Boann's sub-grid channels engine (gpu-sgc) was retired in Runner 3.131.0 (Boann 8.8.0). "
+    "Choose \"Boann, sub-grid local inertial\" (gpu-subli), which keeps a coarse cell's fine "
+    "terrain, or a full-resolution Boann engine on a cell fine enough to resolve the channel. "
+    "LISFLOOD-FP's own sub-grid channels (the Sub-grid river channels tick box with LISFLOOD-FP "
+    "as the engine) still run.")
 # 3.42.0: Boann's sub-grid finite-volume solver (core/metalflood/engine_subfv): the HLLC
 # shock-capturing scheme run on a COARSE grid whose cells each keep their r x r fine (LiDAR)
 # sub-cells as stage tables (Devi & Kuiry 2024), so a coarse run conveys and stores the channel a
@@ -473,14 +570,16 @@ GPU_SGC_WORDS = ("gpu-sgc", "metal-sgc", "sgc", "boann-sgc", "gpu sgc", "subgrid
 GPU_SUBFV_EXE = os.path.join(BOANN_DIR, "engine_subfv.py")
 GPU_SUBFV_WORDS = ("gpu-subfv", "metal-subfv", "subfv", "subgrid-fv", "sub-grid fv", "gpu subfv",
                    "subgrid finite volume")
-# 3.79.0: Boann's sub-grid LOCAL-INERTIAL solver (core/metalflood/engine_subli): the ACC scheme run
-# on a COARSE grid whose cells each keep their r x r fine (LiDAR) sub-cells as stage tables, after
-# Devi & Kuiry (2024) with exact stage curves and the face's compound Manning conveyance. The deck
-# DEM is the fine grid; 'subgrid <r>' sets the coarsening factor (as for sub-grid FV) and 'upwind'
-# turns the paper's flux weighting on (off by default). ACC family, not shock-capturing. By name only.
-GPU_SUBLI_EXE = os.path.join(BOANN_DIR, "engine_subli.py")
-GPU_SUBLI_WORDS = ("gpu-subli", "metal-subli", "subli", "subgrid-li", "sub-grid li", "gpu subli",
-                   "subgrid local inertial", "sub-grid local inertial")
+# 3.79.0: Boann's sub-grid LOCAL-INERTIAL solver: the local-inertial scheme run on a COARSE grid
+# whose cells each keep their r x r fine (LiDAR) sub-cells as stage tables, after Nithila Devi &
+# Kuiry (2024). The deck DEM is the fine grid; 'subgrid <r>' sets the coarsening factor (as for
+# sub-grid FV). ACC family, not shock-capturing. By name only.
+# Boann 9.0.0: the engine behind these words is NIT (engine_nit.py, clean-room, same paper, plus the
+# hidden-barrier scan and channel sinuosity); the old subli words select it. 'upwind' is ignored.
+GPU_SUBLI_EXE = os.path.join(BOANN_DIR, "engine_nit.py")
+GPU_SUBLI_OLD_EXE = os.path.join(BOANN_DIR, "engine_subli.py")
+GPU_SUBLI_WORDS = ("gpu-nit", "nit", "metal-nit", "gpu-subli", "metal-subli", "subli", "subgrid-li",
+                   "sub-grid li", "gpu subli", "subgrid local inertial", "sub-grid local inertial")
 
 # 3.44.0: "Recommended (auto)": the engine is picked for this computer, by an explicit choice only
 # (never as a silent fallback for a named engine). A Mac with an Apple GPU runs Boann's ACC scheme
@@ -612,10 +711,6 @@ def is_gpu_dg2(exe):
     return bool(exe) and os.path.abspath(str(exe)) == GPU_DG2_EXE
 
 
-def is_gpu_sgc(exe):
-    return bool(exe) and os.path.abspath(str(exe)) == GPU_SGC_EXE
-
-
 def is_gpu_subfv(exe):
     return bool(exe) and os.path.abspath(str(exe)) == GPU_SUBFV_EXE
 
@@ -637,9 +732,9 @@ def is_gpu_shock(exe):
 
 
 def is_gpu_any(exe):
-    """Any GPU engine: the ACC scheme, the sub-grid-channel ACC scheme, the sub-grid local-inertial
-    scheme, or any shock-capturing scheme (FV1, FV2, DG2 or sub-grid FV)."""
-    return (is_gpu(exe) or is_gpu_sgc(exe) or is_gpu_fv(exe) or is_gpu_fv2(exe)
+    """Any GPU engine: the ACC scheme, the sub-grid local-inertial scheme, or any shock-capturing
+    scheme (FV1, FV2, DG2 or sub-grid FV)."""
+    return (is_gpu(exe) or is_gpu_fv(exe) or is_gpu_fv2(exe)
             or is_gpu_dg2(exe) or is_gpu_subfv(exe) or is_gpu_subli(exe))
 
 
@@ -651,8 +746,8 @@ def boann_info(exe):
         return None
     from .metalflood.version import BOANN_VERSION
     from .metalflood import cli as _cli
-    key = ("dg2" if is_gpu_dg2(exe) else "sgc" if is_gpu_sgc(exe) else
-           "subfv" if is_gpu_subfv(exe) else "subli" if is_gpu_subli(exe) else
+    key = ("dg2" if is_gpu_dg2(exe) else
+           "subfv" if is_gpu_subfv(exe) else "nit" if is_gpu_subli(exe) else
            "fv2" if is_gpu_fv2(exe) else
            "fv" if is_gpu_fv(exe) else "acc")
     info = {"version": BOANN_VERSION, "solver": key}
@@ -695,19 +790,33 @@ def _legacy_boann(v):
     if not norm.endswith("core/metalflood/" + base):
         return None
     new = os.path.join(BOANN_DIR, base)
-    return new if new in (GPU_EXE, GPU_FV_EXE, GPU_FV2_EXE, GPU_DG2_EXE, GPU_SGC_EXE,
+    if new == GPU_SUBLI_OLD_EXE:
+        return GPU_SUBLI_EXE
+    return new if new in (GPU_EXE, GPU_FV_EXE, GPU_FV2_EXE, GPU_DG2_EXE,
                           GPU_SUBFV_EXE, GPU_SUBLI_EXE) else None
+
+
+def _is_retired_sgc(v):
+    """3.131.0: True for a word or a saved engine path that picks the retired gpu-sgc engine."""
+    if v.lower() in GPU_SGC_WORDS:
+        return True
+    norm = v.replace("\\", "/")
+    return norm.endswith(("core/metalflood/engine_sgc.py", "boann/hydro/engine_sgc.py"))
 
 
 def resolve_exe(exe):
     """The flood engine for a setting or parameter value. The word "builtin" (any BUILTIN_WORDS
     spelling) selects the built-in engine; anything else is returned verbatim. An empty value
     stays empty on purpose: the caller's guard then raises, so the built-in is never used unless
-    the user asked for it."""
+    the user asked for it. 3.131.0: the retired gpu-sgc engine raises ModelError(SGC_RETIRED_MSG)."""
     v = (str(exe).strip() if exe else "")
+    if _is_retired_sgc(v):
+        raise ModelError(SGC_RETIRED_MSG)
     legacy = _legacy_boann(v)
     if legacy:
         return legacy
+    if v and os.path.abspath(v) == GPU_SUBLI_OLD_EXE:
+        return GPU_SUBLI_EXE  # Boann 9.0.0: a saved path to the old sub-grid LI engine runs NIT
     if v.lower() in BUILTIN_WORDS:
         return BUILTIN_EXE
     if v.lower() in GPU_DG2_WORDS:
@@ -716,8 +825,6 @@ def resolve_exe(exe):
         return GPU_SUBFV_EXE
     if v.lower() in GPU_SUBLI_WORDS:
         return GPU_SUBLI_EXE
-    if v.lower() in GPU_SGC_WORDS:
-        return GPU_SGC_EXE
     if v.lower() in GPU_FV2_WORDS:
         return GPU_FV2_EXE
     if v.lower() in GPU_FV_WORDS:
@@ -733,15 +840,12 @@ def describe_exe(exe):
         return "the built-in engine (local inertial, in numpy; NOT LISFLOOD-FP)"
     if is_gpu(exe):
         return "Boann (LISFLOOD-FP 8.3's ACC scheme on the GPU; NOT LISFLOOD-FP)"
-    if is_gpu_sgc(exe):
-        return ("Boann, sub-grid channels (ACC scheme with LISFLOOD-FP sub-grid channels on the "
-                "GPU; NOT LISFLOOD-FP)")
     if is_gpu_subfv(exe):
         return ("Boann, sub-grid finite volume (coarse HLLC with per-cell LiDAR sub-cells on the "
                 "GPU; NOT LISFLOOD-FP)")
     if is_gpu_subli(exe):
-        return ("Boann, sub-grid local inertial (coarse ACC with per-cell LiDAR sub-cells on the "
-                "GPU; NOT LISFLOOD-FP)")
+        return ("Boann, sub-grid local inertial NIT (coarse local inertial with per-cell LiDAR "
+                "sub-cells on the GPU; NOT LISFLOOD-FP)")
     if is_gpu_dg2(exe):
         return ("Boann, discontinuous Galerkin 2nd order (RKDG2 shallow water on the GPU; "
                 "NOT LISFLOOD-FP)")
@@ -764,12 +868,11 @@ def engine_label(exe):
         return "built-in engine (local inertial, numpy; NOT LISFLOOD-FP)"
     if is_gpu(exe):
         return "Boann (ACC scheme on the GPU; NOT LISFLOOD-FP)"
-    if is_gpu_sgc(exe):
-        return "Boann, sub-grid channels (ACC + LISFLOOD-FP sub-grid channels; NOT LISFLOOD-FP)"
     if is_gpu_subfv(exe):
         return "Boann, sub-grid finite volume (coarse HLLC with LiDAR sub-cells; NOT LISFLOOD-FP)"
     if is_gpu_subli(exe):
-        return "Boann, sub-grid local inertial (coarse ACC with LiDAR sub-cells; NOT LISFLOOD-FP)"
+        return ("Boann, sub-grid local inertial NIT (coarse local inertial with LiDAR sub-cells; "
+                "NOT LISFLOOD-FP)")
     if is_gpu_dg2(exe):
         return "Boann, discontinuous Galerkin 2nd order (RKDG2; NOT LISFLOOD-FP)"
     if is_gpu_fv2(exe):
@@ -791,8 +894,6 @@ def engine_name(exe):
         return "Boann (sub-grid finite volume)"
     if is_gpu_subli(exe):
         return "Boann (sub-grid local inertial)"
-    if is_gpu_sgc(exe):
-        return "Boann (sub-grid channels)"
     if is_gpu(exe):
         return "Boann"
     return "the built-in engine" if is_builtin(exe) else "LISFLOOD-FP"
@@ -822,7 +923,8 @@ class LisfloodSettings:
                  initial_depth=None, gauges=None, snapshot_s=None, extra_sources=None,
                  solver=SOLVER_ACC, closed_edges=(), allow_unpatched=False, theta=1.0,
                  cfl=None, limit_slopes=True, max_wall_s=0.0, rate=None, sgc=None, subgrid_r=None,
-                 subgrid_upwind=False, terrain_breach=None, source_cfl=False):
+                 subgrid_upwind=False, terrain_breach=None, source_cfl=False,
+                 acc_advection=False):
         if solver not in SOLVERS:
             raise ModelError("unknown LISFLOOD-FP solver '{}' (one of {})".format(
                 solver, ", ".join(SOLVERS)))
@@ -836,8 +938,10 @@ class LisfloodSettings:
                                  SOLVER_SHORT.get(solver, solver)))
         # 3.16.0: "limitslopes" for FV2 / MWDG2 (ignored by the other solvers)
         self.limit_slopes = bool(limit_slopes)
-        # 3.15.1: ACC theta (1.0 = LISFLOOD-FP's own, nothing written) and cfl (None = LISFLOOD-FP's
-        # own 0.7, nothing written); STABLE_THETA / STABLE_CFL for a run that lost its balance
+        # 3.15.1: ACC theta (1.0 = LISFLOOD-FP's own, nothing written) and cfl (None = nothing
+        # written: the engine's own default, ACC_CFL 0.6 for Boann's ACC family since Boann 8.0.0;
+        # the Runner writes cfl 0.6 for LISFLOOD-FP's ACC); STABLE_THETA / STABLE_CFL for a run
+        # that lost its balance
         self.theta = float(theta)
         if not 0.0 < self.theta <= 1.0:
             raise ModelError("ACC theta must be in (0, 1], got {}".format(self.theta))
@@ -857,6 +961,10 @@ class LisfloodSettings:
         # speed at which each point source pushes water out of its cell. Written to the .par as
         # 'sourcecfl' for Boann's ACC and sub-grid local-inertial engines only; off by default.
         self.source_cfl = bool(source_cfl)
+        # 3.115.0: Boann's advection term (Boann 8.1.0): the convective acceleration that the
+        # local-inertial scheme leaves out, so ACC banks water up in bends as FV1 does. Written to
+        # the .par as 'advection' for Boann's ACC engine (gpu) only; off by default.
+        self.acc_advection = bool(acc_advection)
         # v3.11.0: domain edges written as closed walls ("N", "S", "E", "W") instead of free
         # outflow. The near-dam FV1 run closes the edges that face the reservoir: with FV1 a
         # free edge across ponded water brings water INTO the model (see core/refine.py).
@@ -1144,6 +1252,9 @@ def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflo
     if getattr(st, "source_cfl", False) and getattr(st, "solver", SOLVER_ACC) == SOLVER_ACC and \
             (is_gpu(st.exe) or is_gpu_subli(st.exe)):
         lines.append("sourcecfl")
+    if getattr(st, "acc_advection", False) and getattr(st, "solver", SOLVER_ACC) == SOLVER_ACC and \
+            is_gpu(st.exe):
+        lines.append("advection")
     if st.manning_grid is not None:
         st.manning_grid.write_asc(os.path.join(workdir, name + ".n.asc"), fmt="%.4f")
         lines.append("manningfile {}.n.asc".format(name))
@@ -1391,9 +1502,6 @@ def _run_gpu(workdir, par, st, progress=None, cancel=None, log=None):
     if is_gpu_dg2(exe):
         runner, name, version = mf.run_par_dg2, mf.DG2_NAME, mf.DG2_VERSION
         tag = "Boann (discontinuous Galerkin, 2nd order)"
-    elif is_gpu_sgc(exe):
-        runner, name, version = mf.run_par_sgc, mf.SGC_NAME, mf.SGC_VERSION
-        tag = "Boann (sub-grid channels)"
     elif is_gpu_subfv(exe):
         # engine_subfv is Runner-only research, not re-exported from metalflood/__init__ (which
         # stays byte-identical with Screening, where this solver does not exist), so import direct.
@@ -1401,9 +1509,9 @@ def _run_gpu(workdir, par, st, progress=None, cancel=None, log=None):
         runner, name, version = _subfv.run_par, _subfv.NAME, _subfv.VERSION
         tag = "Boann (sub-grid finite volume)"
     elif is_gpu_subli(exe):
-        # Runner-only as well (see sub-grid FV above), so imported direct
-        from .metalflood import engine_subli as _subli
-        runner, name, version = _subli.run_par, _subli.NAME, _subli.VERSION
+        # Runner-only as well (see sub-grid FV above), so imported direct. Boann 9.0.0: NIT.
+        from .metalflood import engine_nit as _nit
+        runner, name, version = _nit.run_par, _nit.NAME, _nit.VERSION
         tag = "Boann (sub-grid local inertial)"
     elif is_gpu_fv2(exe):
         runner, name, version = mf.run_par_fv2, mf.FV2_NAME, mf.FV2_VERSION
@@ -1463,7 +1571,7 @@ def _run(workdir, par, st, progress=None, cancel=None, log=None, name="run"):
     limit_s = wall_limit_s(getattr(st, "max_wall_s", 0.0), ncells, st.sim_time_s, cell_m,
                            getattr(st, "rate", None))
     st.wall_limit_used = limit_s
-    collapse_s = dt_collapse_s(cell_m, getattr(st, "cfl", None)) if cell_m else None
+    collapse_s = dt_collapse_s(cell_m, run_cfl(st)) if cell_m else None
     st.dt_collapsed = None
     if log:
         log("LISFLOOD-FP wall-clock limit for this run: {:.1f} h{}".format(
@@ -1522,7 +1630,7 @@ def _run(workdir, par, st, progress=None, cancel=None, log=None, name="run"):
                         "the ACC stable settings (theta {:g}, CFL {:g}) or a coarser cell "
                         "usually cure it.".format(
                             row["tstep_s"], tt / 3600.0, cell_m, DT_COLLAPSE_DEPTH_M,
-                            float(getattr(st, "cfl", None) or 0.7), limit_s / 3600.0,
+                            float(run_cfl(st) or DEFAULT_CFL), limit_s / 3600.0,
                             STABLE_THETA, STABLE_CFL))
     with open(log_path, errors="replace", encoding="utf-8") as f:
         logtxt = f.read()
@@ -1695,7 +1803,10 @@ def read_results(workdir, dem, st, hydrograph, name="run"):
         "dv_written": dv_written,
         "solver": SOLVER_SHORT.get(getattr(st, "solver", SOLVER_ACC), getattr(st, "solver", "")),
         "acc_theta": getattr(st, "theta", 1.0) if st.solver == SOLVER_ACC else None,
-        "acc_cfl": getattr(st, "cfl", None) if st.solver == SOLVER_ACC else None,
+        # 3.114.0: the CFL the run used, also when the engine took its own default (ACC_CFL;
+        # was None then); acc_cfl_default says it was not written into the .par by the user
+        "acc_cfl": run_cfl(st),
+        "acc_cfl_default": (getattr(st, "cfl", None) is None and run_cfl(st) is not None),
         "checkerboard_pct": chk_pct, "checkerboard_cells": chk_n,
         "checkerboard_rough_cells": chk_rough,
         # 3.101.0: [x, y, jump ft] of the largest spikes, on the DEM's coordinates
@@ -1893,8 +2004,8 @@ def check_lisflood(exe, workdir, solver=SOLVER_ACC, sgc=False):
         msg += (" This is Boann, sub-grid finite volume (coarse HLLC with per-cell LiDAR sub-cells "
                 "on {}), NOT LISFLOOD-FP itself.".format(gpu_backend_note()))
     if is_gpu_subli(exe):
-        msg += (" This is Boann, sub-grid local inertial (coarse ACC with per-cell LiDAR sub-cells "
-                "on {}), NOT LISFLOOD-FP itself.".format(gpu_backend_note()))
+        msg += (" This is Boann, sub-grid local inertial NIT (coarse local inertial with per-cell "
+                "LiDAR sub-cells on {}), NOT LISFLOOD-FP itself.".format(gpu_backend_note()))
     if not patched and not is_inprocess(exe):
         msg += (" The arrival-depth patch is NOT active (arrival time will be the first "
                 "wetting, about 1 mm). Rebuild with scripts/build_lisflood_linux.sh on Linux or "

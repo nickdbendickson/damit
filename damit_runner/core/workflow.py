@@ -293,6 +293,15 @@ class RunSettings:
         self.grid_refine = True
         self.grid_refine_cell_m = GRID_REFINE_CELL_M
         self.grid_check_cell_m = GRID_CHECK_CELL_M
+        # 3.112.0: when the finished run's ACC fast-flow check is flagged (lisflood.fast_flow_check)
+        # and the engine is Boann ACC or sub-grid local inertial, run the dam again with Boann FV1
+        # on steep_fv1_cell_m cells (the run's own cell when that is coarser) and keep THAT as the
+        # record (_steep_fv1_rerun). Off by default; NDBREACH_STEEP_FV1=on turns it on for every
+        # run. seed_plan is where that FV1 run starts: the first run's domain and clock, which it
+        # may still grow. None of the three is in as_dict at these values.
+        self.steep_fv1 = _env_off("STEEP_FV1") is False
+        self.steep_fv1_cell_m = lfmod.STEEP_FV1_CELL_M
+        self.seed_plan = None
         self.rail_lines = []             # rail polylines in the work CRS (gmsh embankment lines)
         self.culvert_candidates = []     # listed in culvert_candidates.csv
         # culvert matching: inventory records (culvert_guess.inventory_record dicts, work CRS)
@@ -385,11 +394,15 @@ class RunSettings:
         # own default (4). The QGIS run tool sets it from SUBGRID_R, the CLI from model.subgrid_r.
         self.user_subgrid_r = None
         # 3.79.0: Boann sub-grid local inertial (gpu-subli) only: the paper's upwind flux weighting
-        # (off by default). The CLI sets it from model.subgrid_upwind.
+        # (off by default). The CLI sets it from model.subgrid_upwind. Boann 9.0.0: the NIT engine
+        # behind gpu-subli has no weighting and ignores the deck word.
         self.user_subgrid_upwind = False
         # 3.104.0: Boann's inflow-aware time step ("sourcecfl"; ACC and sub-grid local inertial
         # only), off by default. The CLI sets it from model.source_cfl.
         self.user_source_cfl = False
+        # 3.115.0: Boann's ACC advection term ("advection"; Boann ACC (gpu) only), off by
+        # default. The CLI sets it from model.acc_advection.
+        self.user_acc_advection = False
         # 3.35.0: closed depressions (potholes) of the model DEM start this share (0-1) full,
         # each to the one flat level that holds that share of its volume (core/pothole_fill.py,
         # 4-connected like the engines' faces). 0 = dry, the default (no change); 1 = full to the
@@ -579,6 +592,16 @@ class RunSettings:
                 d[k] = v if isinstance(v, str) else "polygons ({})".format(len(v))
             elif k in _WALL_KEYS and not v:
                 continue                 # audit P2: automatic - the report stays as before
+            elif k == "steep_fv1" and not v:
+                continue                 # 3.112.0: off - the report stays as before
+            elif k == "steep_fv1_cell_m" and (not getattr(self, "steep_fv1", False)
+                                              or v == lfmod.STEEP_FV1_CELL_M):
+                continue                 # 3.112.0: off or the default cell - as before
+            elif k == "seed_plan":
+                if v is None:
+                    continue             # 3.112.0: not a steep-site FV1 run - as before
+                d[k] = {"bounds": [float(x) for x in v["bounds"]],
+                        "sim_time": float(v["sim_time"])}
             else:
                 d[k] = v
         return d
@@ -623,15 +646,14 @@ def _check_solver(st, model_dir, log=None):
         if str(getattr(st, "sgc_start", "auto")) not in sgcmod.START_MODES:
             raise brmod.BreachInputError("Sub-grid channel start must be auto, empty or full.")
         if lfmod.is_inprocess(st.lisflood_exe):
-            # Boann's sub-grid-channel engine (gpu-sgc) runs the channels natively - there is no
-            # LISFLOOD-FP binary in the loop, so there is no arrival-depth patch to check. The
-            # built-in engine and the other in-process engines (ACC / FV / DG2) have no channel
-            # model, so sub-grid channels with them is a configuration error, not a binary to test.
-            if not lfmod.is_gpu_sgc(st.lisflood_exe):
-                raise brmod.BreachInputError(
-                    "Sub-grid channels need LISFLOOD-FP or the Boann sub-grid-channel engine "
-                    "(gpu-sgc); {} has no channel model. Choose one of those or turn sub-grid "
-                    "channels off.".format(lfmod.engine_name(st.lisflood_exe)))
+            # The built-in engine and Boann's in-process engines have no channel model (3.128.0:
+            # Boann's sub-grid-channel engine, gpu-sgc, is retired), so sub-grid channels with
+            # them is a configuration error, not a binary to test.
+            raise brmod.BreachInputError(
+                "Sub-grid channels need LISFLOOD-FP; {} has no channel model (Boann's sub-grid "
+                "channels engine was retired in Runner 3.131.0). Choose LISFLOOD-FP, or turn "
+                "sub-grid channels off and use Boann sub-grid local inertial.".format(
+                    lfmod.engine_name(st.lisflood_exe)))
         else:
             key = (os.path.abspath(str(st.lisflood_exe or "")), "sgc")
             chk = _SOLVER_CHECKED.get(key)
@@ -713,6 +735,9 @@ def key_settings(st):
     # 3.104.0: likewise the inflow-aware time step, off unless asked for
     if not getattr(st, "user_source_cfl", False):
         d.pop("user_source_cfl", None)
+    # 3.115.0: likewise the ACC advection term, off unless asked for
+    if not getattr(st, "user_acc_advection", False):
+        d.pop("user_acc_advection", None)
     # 3.35.0: dry potholes (the default) stay out of the key, so earlier checkpoints resume
     if not getattr(st, "pothole_start_fill", 0.0):
         d.pop("pothole_start_fill", None)
@@ -737,6 +762,10 @@ def key_settings(st):
     for k in ("crest_burn_http", "crest_burn_download", "crest_burn_data_folder",
               "grid_refine", "grid_refine_cell_m", "grid_check_cell_m", *_WALL_KEYS):
         d.pop(k, None)
+    # 3.112.0: likewise the steep-site switch never changes one run (the FV1 run carries its own
+    # engine, cell and seed_plan, and seed_plan stays in ITS key)
+    for k in ("steep_fv1", "steep_fv1_cell_m"):
+        d.pop(k, None)
     if not getattr(st, "crest_burn", False):
         for k in ("crest_burn", "crest_burn_dem", "crest_burn_lines"):
             d.pop(k, None)
@@ -747,6 +776,47 @@ def key_settings(st):
     if isinstance(ed, dict) and not ed.get("embankments"):
         d["edits"] = {k: v for k, v in ed.items() if k != "embankments"}
     return d
+
+
+def engine_key(st):
+    """3.114.0: what the flood engine itself brings to a run that key_settings cannot see, for the
+    checkpoint key: {"flood_cfl"} the Courant number an ACC-family run uses (the user's, else the
+    engine's default, lisflood.acc_default_cfl - 0.6 since Runner 3.105.0 / Boann 8.0.0, 0.7
+    before), and {"boann_version"} for every Boann engine. A checkpoint written before 3.114.0
+    has neither, so after a change of the default (or of Boann) it no longer matches: RESUME
+    starts the dam over instead of reusing results made at the old default. {} for the built-in
+    engine and LISFLOOD-FP's FV2 / MWDG2 solvers, whose earlier checkpoints still resume."""
+    exe = getattr(st, "lisflood_exe", None)
+    solver = getattr(st, "lisflood_solver", lfmod.SOLVER_ACC)
+    k = {}
+    if lfmod.is_acc_family(exe, solver):
+        uc = getattr(st, "user_cfl", None)
+        k["flood_cfl"] = float(uc) if uc is not None else lfmod.acc_default_cfl(exe)
+    if lfmod.is_gpu_any(exe):
+        k["boann_version"] = lfmod.boann_version()
+    return k
+
+
+def run_key_parts(dam, dam_xy, st, hydro_summary, inflow_xy):
+    """The parts _hash turns into a dam's checkpoint key: the dam, its point, key_settings, the
+    hydrograph, the inflow point and (3.114.0, only when it says something) engine_key."""
+    parts = [brmod.dam_to_dict(dam) if dam is not None else None, dam_xy, key_settings(st),
+             hydro_summary, inflow_xy]
+    ek = engine_key(st)
+    if ek:
+        parts.append(ek)
+    return parts
+
+
+def _saved_checkpoint_key(model_dir):
+    """The key in the dam's checkpoint (STATE_FILE), or None when there is none or it cannot be
+    read; never raises."""
+    try:
+        with open(os.path.join(model_dir, STATE_FILE), encoding="utf-8") as f:
+            v = json.load(f).get("key")
+        return v if isinstance(v, str) else None
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 _REFINE_KEYS = ("refine_near", "refine_dist_mi", "refine_cell_m")
@@ -2202,11 +2272,249 @@ def run_dam(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=None,
     The same thread may claim a folder it holds (refine, sensitivity, nested). See _run_dam_claimed."""
     from . import runlock
     with runlock.claim(out_folder, "Runner flood run"):
-        return _run_dam_claimed(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
-                                progress, log, cancel)
+        t0 = time.time()
+        started = datetime.datetime.now().isoformat(timespec="seconds")
+        try:
+            res = _run_dam_claimed(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                                   progress, log, cancel)
+        except BaseException as e:
+            _manifest_run_end(out_folder, dam, dam_xy, st, t0, started, error=e)
+            raise
+        _manifest_run_end(out_folder, dam, dam_xy, st, t0, started, res=res)
+        return res
+
+
+def _manifest_run_end(out_folder, dam, dam_xy, st, t0, started, res=None, error=None):
+    """3.123.0: how the run ended, in run_manifest.json (provenance.run_block: start, end, wall
+    time, status). A finished run stamps the manifest it wrote; a run that failed or was
+    cancelled stamps the manifest it wrote itself, else writes one with no outputs (the
+    previous manifest kept as provenance.PREVIOUS_NAME). Never raises: the manifest is an extra."""
+    try:
+        from . import provenance
+        path = os.path.join(out_folder, MODEL_FOLDER, provenance.MANIFEST_NAME)
+        if error is None:
+            mp = getattr(res, "manifest", None) or ""
+            if mp and os.path.isfile(mp):
+                provenance.stamp_run(mp, provenance.run_block(started, t0, provenance.RUN_OK))
+            return
+        cancelled = isinstance(error, (lfmod.Cancelled, KeyboardInterrupt))
+        run = provenance.run_block(
+            started, t0, provenance.RUN_CANCELLED if cancelled else provenance.RUN_FAILED,
+            error="{}: {}".format(type(error).__name__, error))
+        try:
+            mine = os.path.getmtime(path) >= t0       # written by this run (steep FV1, refine)
+        except OSError:
+            mine = False
+        if mine:
+            provenance.stamp_run(path, run)
+            return
+        if not os.path.isdir(os.path.dirname(path)):
+            return                                   # the run stopped before it made its folder
+        settings = None
+        try:
+            settings = st.as_dict()
+        except Exception:                                        # noqa
+            pass
+        provenance.write_failure_manifest(
+            path, "DamIT Runner " + VERSION, settings,
+            brmod.dam_to_dict(dam) if dam is not None else None, dam_xy,
+            getattr(st, "input_files", None), getattr(st, "lisflood_exe", ""),
+            getattr(st, "anuga_python", ""), run, effective=_manifest_effective({}, {}, st))
+    except Exception:                                            # noqa - never fail a run here
+        pass
+
+
+STEEP_FV1_MARKER = "steep_fv1.json"     # in the model folder: the FV1 run of a flagged dam
+
+
+def steep_fv1_wanted(st):
+    """3.112.0: True when a flagged ACC fast-flow check sends this run to Boann FV1
+    (_steep_fv1_rerun): the setting is on, the engine is Boann ACC or sub-grid local inertial
+    with the ACC solver and no sub-grid channels, and the run is not a fixed-plan case
+    (sensitivity, nested, convergence), a near-dam refine run or already the FV1 run."""
+    return (bool(getattr(st, "steep_fv1", False)) and st.fixed_plan is None
+            and getattr(st, "seed_plan", None) is None
+            and not getattr(st, "near_dam_fv1", False)
+            and not getattr(st, "lisflood_sgc", False)
+            and getattr(st, "lisflood_solver", lfmod.SOLVER_ACC) == lfmod.SOLVER_ACC
+            and lfmod.steep_fv1_engine(st.lisflood_exe) is not None)
+
+
+def _steep_fv1_key(dam, dam_xy, st, inflow_xy):
+    """What the first (ACC) run of a dam is known by in STEEP_FV1_MARKER. It is taken before the
+    run starts, so from the settings as they were given (the checkpoint key of _run_dam_once is
+    taken later, after the bridge and invert checks have had their say)."""
+    given = key_settings(st)
+    ek = engine_key(st)                     # 3.114.0: the engine's CFL and Boann version too
+    return _hash(brmod.dam_to_dict(dam) if dam is not None else None, dam_xy, given, inflow_xy,
+                 *([ek] if ek else []))
+
+
+def _steep_fv1_settings(st, seed, cell_m, resume=False):
+    """The settings of the FV1 run of a flagged dam: Boann FV1 on cell_m cells, starting on the
+    first run's domain and clock (seed), everything else the caller's. The ACC-only knobs (CFL,
+    theta, sub-grid factor and weighting, inflow-aware step, this computer's measured ACC speed)
+    are left at the FV1 engine's own."""
+    import copy
+    st2 = copy.copy(st)
+    st2.lisflood_exe = lfmod.GPU_FV_EXE
+    st2.cell_size_m = float(cell_m)
+    st2.seed_plan = {"bounds": tuple(float(v) for v in seed["bounds"]),
+                     "sim_time": float(seed["sim_time"])}
+    st2.fixed_plan = None
+    st2.steep_fv1 = False
+    st2.grid_refine = False
+    st2.resume = bool(resume)
+    st2.user_cfl = None
+    st2.user_theta = None
+    st2.user_subgrid_r = None
+    st2.user_subgrid_upwind = False
+    st2.user_source_cfl = False
+    st2.user_acc_advection = False
+    st2.lisflood_rate = None
+    return st2
+
+
+def _steep_fv1_text(entry):
+    tr = entry.get("trigger") or {}
+    return ("FV1 used automatically: the {} run on {:g} m cells showed fast, steep flow on its "
+            "main flow path ({:.0f} % of it peaks at a Froude number of {:g} or more), where ACC "
+            "(local inertial) holds too little water and arrives early downstream. The dam was "
+            "run again with Boann FV1 (shock-capturing, gpu-fv) on {:g} m cells and THAT run is "
+            "the record ({:,.0f} ac over the arrival depth against {:,.0f} ac). The first run's "
+            "report is kept as {}. Turn this off with the steep_fv1 setting.".format(
+                entry.get("first_engine", "ACC"), entry.get("first_cell_m", 0.0),
+                100.0 * float(tr.get("share", 0.0)), lfmod.FAST_FLOW_FROUDE,
+                entry.get("record_cell_m", 0.0),
+                entry.get("record_flooded_acres_over_arrival_depth") or 0,
+                entry.get("first_flooded_acres_over_arrival_depth") or 0,
+                MODEL_FOLDER + "/" + entry["first_report"] if entry.get("first_report")
+                else "(not kept: it could not be copied)"))
+
+
+def _steep_fv1_finish(res2, entry):
+    entry = dict(entry)
+    entry["record_flooded_acres_over_arrival_depth"] = \
+        (res2.summary or {}).get("flooded_acres_over_arrival_depth")
+    _amend_report_key(res2, "steep_fv1", entry, [_steep_fv1_text(entry)],
+                      "{} at {:g} m re-run with Boann FV1 at {:g} m (record)".format(
+                          entry.get("first_engine", "ACC"), entry.get("first_cell_m", 0.0),
+                          entry.get("record_cell_m", 0.0)))
+    return res2
+
+
+def _steep_fv1_resume(key, dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                      progress, log, cancel):
+    """A resumed run whose FV1 run had already started (STEEP_FV1_MARKER of the same dam and
+    settings) goes on with that FV1 run from its checkpoint instead of running ACC again (whose
+    checkpoint the FV1 run replaced). None when there is nothing to pick up."""
+    if not st.resume:
+        return None
+    try:
+        with open(os.path.join(out_folder, MODEL_FOLDER, STEEP_FV1_MARKER),
+                  encoding="utf-8") as f:
+            mk = json.load(f)
+    except (OSError, ValueError):
+        return None
+    try:
+        if mk.get("key") != key:
+            return None
+        st2 = _steep_fv1_settings(st, mk["seed"], mk["entry"]["record_cell_m"], resume=True)
+    except (KeyError, TypeError, ValueError):
+        return None
+    log("Resuming the Boann FV1 run of this dam (its first run was flagged by the ACC fast-flow "
+        "check; {})".format(STEEP_FV1_MARKER))
+    res2 = _run_dam_once(dam, dam_xy, st2, terrain_src, writer, out_folder, inflow_xy, progress,
+                         log, cancel)
+    return _steep_fv1_finish(res2, mk["entry"])
+
+
+def _steep_fv1_rerun(res, key, dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                     progress, log, cancel):
+    """3.112.0: when the finished run's ACC fast-flow check is flagged (report["acc_fast_flow"],
+    lisflood.fast_flow_check) and steep_fv1_wanted(st), the dam is run again with Boann FV1 on
+    st.steep_fv1_cell_m cells (the run's own cell when that is coarser): the run a user would
+    get by choosing gpu-fv and that cell, except that it starts on the first run's domain and
+    clock - both may still grow, since FV1 holds more water in the steep reach and arrives later. That run replaces the first run's rasters in
+    the dam folder as the record; the first run's report is kept as
+    <model folder>/acc_<cell>m_run_report.json. An FV1 run that fails leaves the first run as the record,
+    with a warning."""
+    if getattr(res, "plan", None) is None:
+        return res
+    rep = _read_report(res)
+    ff = rep.get("acc_fast_flow") or {}
+    if not ff.get("flagged"):
+        return res
+    import shutil
+    cs = float((rep.get("settings") or {}).get("cell_size_m") or st.cell_size_m)
+    cell = max(cs, float(getattr(st, "steep_fv1_cell_m", 0.0) or lfmod.STEEP_FV1_CELL_M))
+    model_dir = os.path.join(out_folder, MODEL_FOLDER)
+    first_json = os.path.join(model_dir, "acc_{:g}m_run_report.json".format(cs))
+    try:
+        shutil.copyfile(res.report_json, first_json)
+    except Exception:                                              # noqa
+        first_json = ""
+    entry = {"trigger": ff,
+             "first_engine": ("Boann ACC" if lfmod.is_gpu(st.lisflood_exe)
+                              else "Boann sub-grid local inertial"),
+             "first_cell_m": cs, "record_engine": "Boann FV1", "record_cell_m": cell,
+             "first_report": os.path.basename(first_json) if first_json else "",
+             "first_flooded_acres_over_arrival_depth":
+                 (res.summary or {}).get("flooded_acres_over_arrival_depth")}
+    seed = {"bounds": [float(v) for v in res.plan["bounds"]],
+            "sim_time": float(res.plan["sim_time"])}
+    log("ACC fast-flow check flagged ({:.0f} % of the main flow path at a Froude number of {:g} "
+        "or more): running again with Boann FV1 on {:g} m cells for the record".format(
+            100.0 * float(ff.get("share", 0.0)), lfmod.FAST_FLOW_FROUDE, cell))
+    try:
+        _write_json(os.path.join(model_dir, STEEP_FV1_MARKER),
+                    {"key": key, "seed": seed, "entry": entry})
+    except Exception as e:                       # noqa: BLE001 - only a resume would miss it
+        log("{} not written ({}): a resume would run ACC again".format(STEEP_FV1_MARKER, e))
+    st2 = _steep_fv1_settings(st, seed, cell)
+    try:
+        res2 = _run_dam_once(dam, dam_xy, st2, terrain_src, writer, out_folder, inflow_xy,
+                             progress, log, cancel)
+    except lfmod.Cancelled:
+        raise
+    except Exception as e:                       # noqa: BLE001 - the first run stands
+        entry["error"] = "{}: {}".format(type(e).__name__, e)
+        _amend_report_key(res, "steep_fv1", entry, [
+            "The Boann FV1 run the ACC fast-flow check asked for failed ({}), so the {} run "
+            "stands as the record. Its arrival times downstream of the steep reach are likely "
+            "early; run the dam with Boann FV1 (gpu-fv) on {:g} m cells before using them."
+            .format(entry["error"], entry["first_engine"], cell)])
+        try:
+            os.remove(os.path.join(model_dir, STEEP_FV1_MARKER))
+        except OSError:
+            pass
+        return res
+    return _steep_fv1_finish(res2, entry)
 
 
 def _run_dam_claimed(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=None,
+                     progress=None, log=None, cancel=None):
+    """One breach run for the record: _run_dam_refined (the run, and its automatic finer grid),
+    then, when the setting is on and the ACC fast-flow check flags it, the same dam on Boann FV1
+    (_steep_fv1_rerun, 3.112.0)."""
+    log = log or (lambda m: None)
+    if not steep_fv1_wanted(st):
+        return _run_dam_refined(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                                progress, log, cancel)
+    # what this dam and these settings are known by in STEEP_FV1_MARKER, taken before any run
+    # (a run records things on the settings it was given)
+    key = _steep_fv1_key(dam, dam_xy, st, inflow_xy)
+    res = _steep_fv1_resume(key, dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                            progress, log, cancel)
+    if res is not None:
+        return res
+    res = _run_dam_refined(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy,
+                           progress, log, cancel)
+    return _steep_fv1_rerun(res, key, dam, dam_xy, st, terrain_src, writer, out_folder,
+                            inflow_xy, progress, log, cancel)
+
+
+def _run_dam_refined(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=None,
                      progress=None, log=None, cancel=None):
     """One breach run (see _run_dam_once). 3.15.0: when the finished run shows the coarse-grid
     over-spread signature (grid_spread_flagged) and st.grid_refine is on, the dam is run again
@@ -2341,20 +2649,27 @@ def _write_refine_entry(res, entry):
 
 def _amend_report(res, entry, texts):
     """Add report["grid_refine"] and the notes to a finished run's report files."""
+    _amend_report_key(res, "grid_refine", entry, texts,
+                      "{:g} m run re-run at {:g} m (record){}".format(
+        entry["coarse_cell_m"], entry["record_cell_m"],
+        "; {:g} m check {}".format(entry["check"]["cell_m"],
+                                   "{:+.0f}% area".format(entry["check"]["area_change_pct"])
+                                   if entry["check"].get("area_change_pct") is not None
+                                   else "not run") if entry.get("check") else ""))
+
+
+def _amend_report_key(res, key, entry, texts, summary_line=None):
+    """Add report[key] (and summary[key] = summary_line, when given) and the notes to a finished
+    run's report files (3.112.0: the body of _amend_report, shared with the steep-site FV1 run)."""
     res.warnings = list(res.warnings or []) + texts
-    if res.summary is not None:
-        res.summary["grid_refine"] = "{:g} m run re-run at {:g} m (record){}".format(
-            entry["coarse_cell_m"], entry["record_cell_m"],
-            "; {:g} m check {}".format(entry["check"]["cell_m"],
-                                       "{:+.0f}% area".format(entry["check"]["area_change_pct"])
-                                       if entry["check"].get("area_change_pct") is not None
-                                       else "not run") if entry.get("check") else "")
+    if res.summary is not None and summary_line is not None:
+        res.summary[key] = summary_line
     rep = _read_report(res)
     if not rep:                                  # 2026-11-20 audit: say so instead of returning silently
         res.warnings = list(res.warnings or []) + [
             "grid-refine notes not written to the report: {} is missing or unreadable".format(res.report_json)]
         return
-    rep["grid_refine"] = entry
+    rep[key] = entry
     rep["warnings"] = list(rep.get("warnings") or []) + texts
     if res.summary is not None:
         rep["summary"] = res.summary
@@ -2821,12 +3136,21 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         " after initiation (breach at {:.2f} h of the flood)".format(t_ref_hr)
         if flood_mode and not no_breach else "", hy.volume_m3 / ACFT))
 
-    state = _State(model_dir, _hash(brmod.dam_to_dict(dam), dam_xy, key_settings(st),
-                                    hy.summary(), inflow_xy), st.resume)
+    # 3.114.0: the key also names the engine's CFL and Boann's version (engine_key), so a
+    # checkpoint made at the pre-3.105.0 default (CFL 0.7) is not resumed
+    _parts = run_key_parts(dam, dam_xy, st, hy.summary(), inflow_xy)
+    state = _State(model_dir, _hash(*_parts), st.resume)
     if st.resume and state.resumed:
         log("Resuming from the checkpoint in {}".format(model_dir))
     elif st.resume:
-        log("No matching checkpoint (nothing saved, or the settings changed): starting over.")
+        _old = _saved_checkpoint_key(model_dir)
+        if _old is not None and len(_parts) > 5 and _old == _hash(*_parts[:5]):
+            log("The checkpoint in {} was made before Runner 3.114.0, without the flood engine's "
+                "CFL and Boann version in its key ({}); it may have run at the old default CFL "
+                "0.7, so it is not reused: starting over.".format(
+                    model_dir, ", ".join("{} {}".format(k, v) for k, v in _parts[5].items())))
+        else:
+            log("No matching checkpoint (nothing saved, or the settings changed): starting over.")
     _detached_anuga_check(model_dir, state.key, log)       # 3.12.2
 
     # --- inflow point -------------------------------------------------------------
@@ -2914,6 +3238,14 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         path, plen = terrain.trace_downstream(pl, inflow_xy, L)
         direction = terrain.flow_direction(path)
         bounds = terrain.path_bounds(path + [dam_xy], W, snap=cs)
+        if getattr(st, "seed_plan", None):
+            # 3.112.0: a steep-site FV1 run starts on the first run's domain, snapped out to
+            # this run's cell; the growth loop below may still move its edges
+            _sb = st.seed_plan["bounds"]
+            bounds = (math.floor(min(bounds[0], _sb[0]) / cs) * cs,
+                      math.floor(min(bounds[1], _sb[1]) / cs) * cs,
+                      math.ceil(max(bounds[2], _sb[2]) / cs) * cs,
+                      math.ceil(max(bounds[3], _sb[3]) / cs) * cs)
         d_start = math.hypot(path[0][0] - dam_xy[0], path[0][1] - dam_xy[1])
         d_end = math.hypot(path[-1][0] - dam_xy[0], path[-1][1] - dam_xy[1])
         if plen < 0.25 * L or d_end < d_start + 150.0:
@@ -3035,14 +3367,30 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
     step = st.expand_step_mi * MILE
     duration_s = max(hy.duration_s, hy_nb.duration_s if hy_nb is not None else 0.0)
     sim_time = plan["sim_time"] if plan is not None else _auto_sim_time(duration_s, bounds, st)
+    if plan is None and getattr(st, "seed_plan", None):
+        # 3.112.0: and on the first run's clock at least (FV1 arrives later than ACC, so the
+        # spread rule may lengthen it again)
+        sim_time = max(sim_time, float(st.seed_plan["sim_time"]))
     width = hy.params.get("avg_breach_width_ft")
     inlet_w = st.inflow_width_m or max(cs, (width or 100.0) * FT)
     inline = anmod.inlet_line(inflow_xy, direction, inlet_w)
-    if st.sim_time_hr and st.sim_time_hr * 3600.0 < duration_s:
-        warnings.append("The simulation duration ({:.1f} h) is shorter than the breach "
-                        "hydrograph ({:.1f} h); the rest of the breach volume never enters the "
-                        "model. Leave the duration automatic or lengthen it.".format(
-                            st.sim_time_hr, duration_s / 3600.0))
+    if st.sim_time_hr:
+        clock_s = st.sim_time_hr * 3600.0
+        # 3.125.0 (D37): stop only when the outflow has not peaked yet. A 6 h clock on a flood
+        # whose breach opens at 30 h used to finish as a success with no water. A clock that
+        # covers the peak and only clips the tail still warns, as before, and still runs.
+        peak_s = float(hy.t_s[int(hy.q_cms.argmax())]) if len(getattr(hy, "q_cms", ())) else 0.0
+        if clock_s + 1.0 < peak_s:
+            raise brmod.BreachInputError(
+                "The simulation duration ({:.1f} h) ends before the breach hydrograph peaks "
+                "({:.1f} h), so the breach would not reach the valley. Leave the duration "
+                "automatic, or set it at least as long as the hydrograph. Nothing was solved."
+                .format(st.sim_time_hr, peak_s / 3600.0))
+        if clock_s < duration_s:
+            warnings.append("The simulation duration ({:.1f} h) is shorter than the breach "
+                            "hydrograph ({:.1f} h); the rest of the breach volume never enters the "
+                            "model. Leave the duration automatic or lengthen it.".format(
+                                st.sim_time_hr, duration_s / 3600.0))
     if st.structures:
         report["structures"] = structmod.describe(st.structures)
         # v3.10.16: the structures as the run used them (inverts after the LiDAR check, matched
@@ -3178,6 +3526,9 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         # 3.104.0: the inflow-aware step is not a stability fallback knob: it rides every pass
         if getattr(st, "user_source_cfl", False):
             kw["source_cfl"] = True
+        # 3.115.0: so is the ACC advection term (a scheme choice, on every pass)
+        if getattr(st, "user_acc_advection", False):
+            kw["acc_advection"] = True
         if stability["on"] and stability["kind"] == lfmod.STABILITY_KIND_CHECKER and \
                 getattr(st, "lisflood_solver", lfmod.SOLVER_ACC) == lfmod.SOLVER_ACC:
             # 3.88.0: a checkerboarded run is cured by the smaller time step alone; theta stays
@@ -3526,15 +3877,15 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             warnings.append(gmsg)
             log(gmsg)
     if lfmod.is_gpu_subli(st.lisflood_exe):
-        lmsg = ("This run uses Boann, sub-grid local inertial (on {}), not LISFLOOD-FP itself: the "
-                "ACC scheme on cells {} times the DEM cell, each keeping its DEM sub-cells as "
-                "stage tables (after Nithila Devi & Kuiry 2024, with exact stage curves and "
-                "compound-channel friction). Depth and water-surface rasters are written at the "
-                "DEM cell; arrival time and velocity are those of the coarse cell a DEM cell lies "
-                "in. On flat sub-cells it is the Boann ACC engine exactly, and on the meandering "
-                "test valley it matched the fine run within centimetres, but it is new and has "
-                "not been checked against surveyed marks: confirm a final hazard classification "
-                "with a LISFLOOD-FP run.".format(
+        lmsg = ("This run uses Boann NIT, sub-grid local inertial (on {}), not LISFLOOD-FP "
+                "itself: the local-inertial scheme on cells {} times the DEM cell, each keeping "
+                "its DEM sub-cells as exact stage tables (after Nithila Devi & Kuiry 2024), with "
+                "hidden road and levee crests raised into the faces and the friction of winding "
+                "channels raised by their sinuosity. Depth and water-surface rasters are written "
+                "at the DEM cell; arrival time is that of the DEM cell's own level in its coarse "
+                "cell and velocity that of the coarse cell. It arrives early in steep, narrow "
+                "ravines: confirm a final hazard classification with a LISFLOOD-FP or FV1 run."
+                .format(
                     lfmod.gpu_backend_note(), getattr(st, "user_subgrid_r", None) or 4))
         if lmsg not in warnings:
             warnings.append(lmsg)
@@ -4456,14 +4807,11 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                               if _builtin_run else
                               "Boann (ACC scheme on the GPU; NOT LISFLOOD-FP)"
                               if lfmod.is_gpu(st.lisflood_exe) else
-                              "Boann, sub-grid channels (ACC + LISFLOOD-FP sub-grid channels; "
-                              "NOT LISFLOOD-FP)"
-                              if lfmod.is_gpu_sgc(st.lisflood_exe) else
                               "Boann, sub-grid finite volume (coarse HLLC with LiDAR sub-cells; "
                               "NOT LISFLOOD-FP)"
                               if lfmod.is_gpu_subfv(st.lisflood_exe) else
-                              "Boann, sub-grid local inertial (coarse ACC with LiDAR sub-cells; "
-                              "NOT LISFLOOD-FP)"
+                              "Boann, sub-grid local inertial NIT (coarse local inertial with "
+                              "LiDAR sub-cells; NOT LISFLOOD-FP)"
                               if lfmod.is_gpu_subli(st.lisflood_exe) else
                               "Boann, discontinuous Galerkin 2nd order (RKDG2; NOT LISFLOOD-FP)"
                               if lfmod.is_gpu_dg2(st.lisflood_exe) else
@@ -4565,7 +4913,8 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                                        ("incremental ", res.increment),
                                        ("", {"hydrograph": res.hydrograph_csv})),
             st.lisflood_exe, st.anuga_python, started=report["run_started"],
-            extra=_manifest_extra(report, summary, warnings))
+            extra=_manifest_extra(report, summary, warnings),
+            effective=_manifest_effective(report, summary, st))
         res.manifest = provenance.write_manifest(os.path.join(model_dir, provenance.MANIFEST_NAME),
                                                  man)
     except Exception as e:      # the manifest is an extra; never lose the run for it
@@ -5767,6 +6116,55 @@ def _manifest_extra(report, summary, warnings):
     return extra
 
 
+def _manifest_effective(report, summary, st):
+    """3.123.0: the manifest's "effective" block - the settings that decided the flood as the run
+    used them (after the tool, the settings workbook and the defaults): engine, solver, cell,
+    Manning n, the CFL used (the last LISFLOOD-FP / Boann pass's acc_cfl, else engine_key's),
+    starting pool and breach. The full settings stay in "settings". Never raises."""
+    eff = {}
+    try:
+        sett = report.get("settings") or {}
+        g = lambda k, dflt=None: sett.get(k, getattr(st, k, dflt))   # noqa: E731
+        exe = g("lisflood_exe", "")
+        runs = report.get("lisflood_runs") or []
+        stats = (runs[-1].get("stats") if runs and isinstance(runs[-1], dict) else None) or {}
+        ek = engine_key(st)
+        eff = {"engine": report.get("flood_engine_short") or lfmod.engine_name(exe),
+               "engine_label": report.get("flood_engine"),
+               "engine_exe": exe or None,
+               "final_model": (summary or {}).get("final_model"),
+               "lisflood_solver": g("lisflood_solver"),
+               "solver": stats.get("solver"),
+               "scenario": report.get("scenario", g("scenario")),
+               "cell_size_m": stats.get("cell_size_m") or g("cell_size_m"),
+               "manning_n": g("manning_n"),
+               "acc_cfl": stats.get("acc_cfl", ek.get("flood_cfl")),
+               "acc_cfl_default": stats.get("acc_cfl_default",
+                                            getattr(st, "user_cfl", None) is None
+                                            if "flood_cfl" in ek else None),
+               "acc_theta": stats.get("acc_theta"),
+               "boann_version": ek.get("boann_version"),
+               "passes": len(runs),
+               "anuga_runs": len(report.get("anuga_runs") or []) or None}
+        dam = report.get("dam") or {}
+        eff["start_pool"] = {"rule": dam.get("start_wse_rule") or "top of dam",
+                             "below_top_ft": dam.get("start_below_top_ft"),
+                             "top_of_dam_ft": dam.get("top_of_dam_ft")}
+        hy = report.get("hydrograph")
+        if hy:
+            eff["breach"] = dict(hy)
+        try:
+            from ..compat import settings as _DS
+            wb = _DS.current_path()
+            if wb:
+                eff["settings_workbook"] = wb
+        except Exception:                                        # noqa
+            pass
+    except Exception as e:                                       # noqa - a record, never a stop
+        eff["error"] = "{}: {}".format(type(e).__name__, e)
+    return eff
+
+
 def _json_default(o):
     if isinstance(o, (np.floating, np.integer)):
         return o.item()
@@ -6267,6 +6665,64 @@ def run_hecras_stage(folder, res, writer, st, dam_xy, log, engine=None, unattend
     No default wall-clock limit is added (the 3.10.48 decision stands)."""
     if engine is None:
         from . import hecras_engine as engine
+    t0, started = time.time(), datetime.datetime.now().isoformat(timespec="seconds")
+    try:
+        hr = _run_hecras_stage(folder, res, writer, st, dam_xy, log, engine, unattended, cancel)
+    except BaseException as e:
+        _manifest_hecras(res, engine, t0, started, None, e)
+        raise
+    _manifest_hecras(res, engine, t0, started, hr, None)
+    return hr
+
+
+def _manifest_hecras(res, engine, t0, started, hr, error):
+    """3.123.0: the HEC-RAS 2D stage in run_manifest.json: "stages"."hecras_2d" (start, end,
+    wall time, status, the project, the plan HDF and Ras.exe with SHA-256) and the final rasters
+    it replaced re-hashed in "outputs" (they kept their names, so the screening pass's hashes
+    no longer match them). Never raises."""
+    mp = getattr(res, "manifest", "") or ""
+    if not mp or not os.path.isfile(mp):
+        return
+    from . import provenance
+    if error is None:
+        status = provenance.RUN_OK
+    elif isinstance(error, (lfmod.Cancelled, KeyboardInterrupt)):
+        status = provenance.RUN_CANCELLED
+    else:
+        status = provenance.RUN_FAILED
+    stage = provenance.run_block(started, t0, status,
+                                 None if error is None else "{}: {}".format(
+                                     type(error).__name__, error))
+    try:
+        d = engine.detect() if hasattr(engine, "detect") else {}
+        if d.get("ras_exe"):
+            stage["ras_exe"] = dict(path=d["ras_exe"], **provenance.file_digest(d["ras_exe"]))
+        if d.get("wine"):
+            stage["wine"] = d["wine"]
+    except Exception:                                            # noqa
+        pass
+    if hr:
+        stage["project"] = hr.get("project")
+        if hr.get("hdf"):
+            stage["hdf"] = dict(path=hr["hdf"], **provenance.file_digest(hr["hdf"]))
+
+    def change(m):
+        m.setdefault("stages", {})["hecras_2d"] = stage
+        if not hr:
+            return
+        outs = m.setdefault("outputs", {})
+        by_path = {os.path.normcase(os.path.abspath(r["path"])): k for k, r in outs.items()
+                   if isinstance(r, dict) and r.get("path")}
+        for kind, p in (hr.get("final") or {}).items():
+            if not p or not os.path.exists(p):
+                continue
+            label = by_path.get(os.path.normcase(os.path.abspath(p)), "HEC-RAS " + kind)
+            outs[label] = dict(path=p, **provenance.file_digest(p))
+            outs[label]["from"] = "HEC-RAS 2D stage"
+    provenance.update_manifest(mp, change)
+
+
+def _run_hecras_stage(folder, res, writer, st, dam_xy, log, engine, unattended, cancel):
     kw = {"cancel": cancel} if cancel is not None else {}
     # Boann may have written a peak depth x velocity raster into res.final. HEC-RAS does not
     # produce one, so the stage is handed the finals without it: run_stage keeps a

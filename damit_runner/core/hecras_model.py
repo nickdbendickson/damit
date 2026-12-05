@@ -158,9 +158,32 @@ TOLERANCES = {"default": {"ztol": 0.02, "zsatol": 0.02, "d2_ztol": 0.01, "d2_vol
               "tight": {"ztol": 0.01, "zsatol": 0.01, "d2_ztol": 0.005, "d2_voltol": 0.005,
                         "d2_maxiter": 30}}
 # v3.10.22: sunny day: the breach starts at a set time after a short quiet warm-up (the pool at
-# its starting level), not by a trigger level a hundredth below the starting pool
-BREACH_WARMUP_HR = 0.25
+# its starting level), not by a trigger level a hundredth below the starting pool.
+# 3.116.0 (PierreD 2026-12-01: "The breach needs to occur at 0, after the warmup"): the breach
+# starts at model time 0:00; the 2D warm-up (hecras_solver ic_time_hr, 'UNET D2 TotalICTime')
+# runs before t = 0, so HEC-RAS's times and the plugin's line up. breach_warmup_hr still sets
+# a later start.
+BREACH_WARMUP_HR = 0.0
 BREACH_START_MODES = ("time", "wse")
+# 3.116.0 (PierreD 2026-12-01, Soukup run3 on HEC-RAS 6.6): the reservoir inside the 2D area
+# ('2d': its terrain, carved to the storage curve where the DEM holds less, an IC point at the
+# starting pool, the dam a 2D-to-2D connection on the crest) or the old storage area
+# ('storage_area', SA/2D connection). '2d' is used for the sunny-day breach model; a flood run
+# (inflow into the reservoir) and the engine's hydrograph plan (dry reservoir) keep the
+# storage area. Run2 (storage area, 0.5 h warm-up) let 474 ac-ft past the dam before t = 0;
+# run3 (reservoir in 2D) had none.
+RESERVOIR_MODES = ("2d", "storage_area")
+IC_POINT_NAME = "Reservoir pool"
+RES2D_SHORE_CELLS = 2.0          # the 2D area reaches this many cells past the pool's shoreline
+RES2D_IC_DAM_CELLS = 3.0         # the IC point at least this many cells from the dam line
+RES2D_VOLUME_WARN = 0.25         # a pool on the terrain this far off the storage curve: WARNING
+# 3.120.0: the dam connection with the reservoir in the 2D area runs on past the dam's ends to
+# ground this far above the level (top of dam, else the starting pool) that HEC-RAS's initial
+# fill reaches, so the pool cannot fill round it into the valley (Soukup run4, 2026-12-01)
+SEAL_MARGIN_FT = 0.5
+SEAL_MAX_STOPS = 4               # high ground past at most this many dips at each end
+SEAL_HOLD_CELLS = 2.0            # the high ground at least this many 2D cells long
+SEAL_CAP_FT = 3000.0             # at most max(this, 3 x the dam line) past each end
 HEC_BREACH_MODES = ("match_plugin", "failure_mode")
 SPILLWAY_WEIR_COEF = 2.6        # US units; the dam connection's own weir coefficient
 SPILLWAY_INTERVAL_MIN = 5       # the reservoir's warm-up inflow series
@@ -314,6 +337,11 @@ class Model:
         self.manning_n = 0.05
         self.reservoir = []          # storage-area outline (display only)
         self.elev_volume = []        # [(elevation, volume)]
+        # 3.116.0: 'storage_area' (the reservoir is a storage area, SA/2D dam connection) or
+        # '2d' (the reservoir inside the 2D area, a 2D-to-2D dam connection and IC points
+        # [(name, x, y)] at initial_wse in place of the storage area's initial elevation)
+        self.reservoir_mode = "storage_area"
+        self.ic_points = []
         self.conn_line = []          # connection line, left to right looking downstream
         self.weir = []               # [(station, elevation)] along conn_line
         self.weir_width = 20.0
@@ -402,18 +430,20 @@ def geometry_text(m, now=None):
           "2D Face Profile Filter Tolerance=0.01",
           "2D Face Area Elevation Profile Filter Tolerance=0.01",
           "2D Face Area Elevation Conveyance Ratio=0.02", "2D Face Area Laminar Depth=0.2", ""]
-    # --- reservoir storage area ----------------------------------------------------------
-    cx, cy = _centroid(m.reservoir)
-    L.append("Storage Area={},{},{}".format(name16(SA_NAME), num(cx, 4), num(cy, 4)))
-    L.append("Storage Area Surface Line= {} ".format(len(m.reservoir)))
-    L += [s.ljust(48) for s in lines_xy(m.reservoir, 1)]
-    L += ["Storage Area Type= 1 ", "Storage Area Area=", "Storage Area Min Elev=",
-          "Storage Area Vol Elev= {} ".format(len(m.elev_volume))]
-    flat = []
-    for e, v in m.elev_volume:
-        flat += [e, v]
-    L += lines8(flat)
-    L += ["Storage Area Is2D=0", ""]
+    res2d = getattr(m, "reservoir_mode", "storage_area") == "2d"
+    # --- reservoir storage area (3.116.0: none when the reservoir is in the 2D area) -------
+    if not res2d:
+        cx, cy = _centroid(m.reservoir)
+        L.append("Storage Area={},{},{}".format(name16(SA_NAME), num(cx, 4), num(cy, 4)))
+        L.append("Storage Area Surface Line= {} ".format(len(m.reservoir)))
+        L += [s.ljust(48) for s in lines_xy(m.reservoir, 1)]
+        L += ["Storage Area Type= 1 ", "Storage Area Area=", "Storage Area Min Elev=",
+              "Storage Area Vol Elev= {} ".format(len(m.elev_volume))]
+        flat = []
+        for e, v in m.elev_volume:
+            flat += [e, v]
+        L += lines8(flat)
+        L += ["Storage Area Is2D=0", ""]
     # --- v3.10.22: 2D breaklines (BaldEagleDamBrk.g03 / Muncie.g04 layout); the computation
     # points already follow them (hecras_breaklines.enforce) ------------------------------
     for b in m.breaklines:
@@ -424,10 +454,12 @@ def geometry_text(m, now=None):
               "BreakLine Protection Radius=-1",
               "BreakLine Polyline= {} ".format(len(b["line"]))]
         L += lines_xy(b["line"], 2)
-    # --- SA/2D connection: the dam ------------------------------------------------------
+    # --- the dam: SA/2D connection, or (3.116.0, reservoir in 2D) a 2D-to-2D connection
+    # inside the 2D area (Soukup run3 on HEC-RAS 6.6: Up SA = Dn SA = the 2D area) ---------
     cx, cy = _centroid(m.conn_line)
     L.append("Connection={},{},{}".format(name16(CONN_NAME), num(cx, 4), num(cy, 4)))
-    L.append("Connection Desc=Dam crest from the DamIT Runner")
+    L.append("Connection Desc=Dam crest from the DamIT Runner" +
+             (", inside the 2D area" if res2d else ""))
     L.append("Connection Line={}".format(len(m.conn_line)))
     L += lines_xy(m.conn_line, 2)
     L.append("Connection Last Edited Time=" + now.strftime("%b/%d/%Y %H:%M:%S"))
@@ -435,7 +467,8 @@ def geometry_text(m, now=None):
         L += ["Conn CellSize Min={}".format(num(m.conn_cellsize[0], 2)),
               "Conn CellSize Max={}".format(num(m.conn_cellsize[1], 2))]
     L += ["Conn Near Repeats=1",
-          "Connection Up SA=" + name16(SA_NAME), "Connection Dn SA=" + name16(AREA_NAME),
+          "Connection Up SA=" + name16(AREA_NAME if res2d else SA_NAME),
+          "Connection Dn SA=" + name16(AREA_NAME),
           "Conn Routing Type= 1 ", "Conn Use RC Family=False", "Conn OverFlow Method 2D=True",
           "Conn Weir WD={}".format(num(m.weir_width, 2)),
           "Conn Weir Coef={}".format(num(m.weir_coef, 3)),
@@ -460,6 +493,14 @@ def geometry_text(m, now=None):
               "BC Line Arc= {} ".format(len(bc))]
         L += lines_xy(bc, 2)
         L += ["BC Line Text Position= {} , {} ".format(num(mid[0], 4), num(mid[1], 4))]
+    # --- 3.116.0: initial-condition points (the reservoir pool in the 2D area); their
+    # levels are 'IC Point Elev=' in the .u01 (Soukup run3, HEC-RAS 6.6) ------------------
+    icp = getattr(m, "ic_points", None) or []
+    for name, x, y in icp:
+        L += ["IC Point Name=" + ic_point_name(name),
+              "IC Point Position={},{}".format(num(x, 4), num(y, 4))]
+    if icp:
+        L.append("")
     L += ["LCMann Time=Dec/30/1899 00:00:00", "LCMann Region Time=Dec/30/1899 00:00:00",
           "LCMann Table=0", "Chan Stop Cuts=-1 ", "", "", "",
           "Use User Specified Reach Order=0", "GIS Ratio Cuts To Invert=-1",
@@ -594,22 +635,40 @@ def _bc_tail():
             "Fixed Start Date/Time=,", "Is Critical Boundary=False", "Critical Boundary Flow="]
 
 
+def ic_point_name(s):
+    """3.116.0: an IC point name (HEC-RAS 6.6 writes it unpadded: 'IC Point Name=Reservoir
+    pool' / 'IC Point Elev=Reservoir pool,1490.7')."""
+    s = str(s)
+    if len(s) > 32 or not s.strip() or any(c in s for c in ",=\r\n"):
+        raise HecRasModelError("bad IC point name {!r}".format(s))
+    return s
+
+
 def unsteady_text(m):
     blank16, blank8, blank32 = " " * 16, " " * 8, " " * 32
-    L = ["Flow Title=" + m.title, "Program Version=" + PROGRAM_VERSION, "Use Restart= 0 ",
-         "Initial Storage Elev={},{}".format(name16(SA_NAME), num(m.initial_wse, 3))]
-    # inflow to the reservoir
-    L.append("Boundary Location={},{},{},{},{},{},{},{}".format(
-        blank16, blank16, blank8, blank8, blank16, name16(SA_NAME), blank16, blank32))
-    if m.inflow:
-        interval, vals = m.inflow
+    L = ["Flow Title=" + m.title, "Program Version=" + PROGRAM_VERSION, "Use Restart= 0 "]
+    if getattr(m, "reservoir_mode", "storage_area") == "2d":
+        # 3.116.0: the pool is in the 2D area: its level at the IC point(s), no storage area
+        # and no inflow to it (Soukup run3, HEC-RAS 6.6)
+        if m.inflow:
+            raise HecRasModelError("a reservoir inflow needs the reservoir as a storage area "
+                                   "(option reservoir='storage_area')")
+        L += ["IC Point Elev={},{}".format(ic_point_name(name), num(m.initial_wse, 3))
+              for name, _, _ in (m.ic_points or [])]
     else:
-        interval = "1HOUR"
-        vals = [m.base_flow] * (int(math.ceil(m.sim_hours)) + 2)
-    L.append("Interval=" + interval)
-    L.append("Lateral Inflow Hydrograph= {} ".format(len(vals)))
-    L += lines8(vals)
-    L += _bc_tail()
+        L.append("Initial Storage Elev={},{}".format(name16(SA_NAME), num(m.initial_wse, 3)))
+        # inflow to the reservoir
+        L.append("Boundary Location={},{},{},{},{},{},{},{}".format(
+            blank16, blank16, blank8, blank8, blank16, name16(SA_NAME), blank16, blank32))
+        if m.inflow:
+            interval, vals = m.inflow
+        else:
+            interval = "1HOUR"
+            vals = [m.base_flow] * (int(math.ceil(m.sim_hours)) + 2)
+        L.append("Interval=" + interval)
+        L.append("Lateral Inflow Hydrograph= {} ".format(len(vals)))
+        L += lines8(vals)
+        L += _bc_tail()
     # normal depth where the valley leaves the 2D area
     for name, slope in [(BC_NAME, m.bc_slope)] + [(o_["name"], o_["slope"]) for o_ in
                                                   (getattr(m, "outflow_lines", None) or [])]:
@@ -943,9 +1002,18 @@ def storage_curve(dam, units, n=40, above_ft=None):
     f = np.linspace(0.0, 1.0, n) ** 1.5
     z = bot_m + f * (hi_m - bot_m)
     z = np.unique(np.concatenate([z, [top_m]]))
+    # 3.116.0: the rows as the .g01 table writes them (f8: at most 2 decimals), each strictly
+    # above the one before; a row that would repeat the one below is left out (Absaraka
+    # 2026-12-01: two 0.00 acre-ft rows at the bottom and HEC-RAS refused the storage area)
     out = []
     for zz in z:
-        out.append((round(units.length(zz), 2), round(units.volume(float(res.volume(zz))), 3)))
+        e = float(f8(round(units.length(zz), 2)))
+        v = float(f8(units.volume(float(res.volume(zz)))))
+        if out and (e <= out[-1][0] or v <= out[-1][1]):
+            if zz == top_m and len(out) > 1 and e > out[-2][0] and v > out[-2][1]:
+                out[-1] = (e, v)                     # the top of dam row stays in the table
+            continue
+        out.append((e, v))
     return out, res
 
 
@@ -1357,7 +1425,14 @@ DEFAULTS = {"side_buffer_ft": 1000.0, "end_buffer_ft": 2640.0, "cell_ft": 0.0,
             "band_lines": None,
             # 3.10.85: solver / plan settings (hecras_solver.settings: this dict, else the
             # NDBREACH_HECRAS_* variables, else hecras_solver.DEFAULTS)
-            "solver": None}
+            "solver": None,
+            # 3.116.0: the reservoir inside the 2D area ('2d') or a storage area
+            # ('storage_area'); with '2d' its bed is carved to the storage curve where the DEM
+            # holds less ('on' | 'auto' | 'off'), as a 'bowl' or 'valley' bed (None: the run's
+            # reservoir_bed setting, else the bowl)
+            "reservoir": "2d", "reservoir_carve_hec": "on", "reservoir_bed": None,
+            # 3.120.0: False leaves the run's run_report.json as it is (a package export)
+            "record_run": True}
 
 
 def _ogr():
@@ -1797,7 +1872,10 @@ def relocate_inflow(start, ground, need_m, dam_xy, min_off, max_dist, step, path
 
 def record_inflow_status(report_path, status, srs, work, units, log=None):
     """TIER 2 fix: the HEC-RAS inflow point (used, moved downstream, rejected or missing) in the
-    run's run_report.json as 'hecras_inflow', with the moved point in the run's CRS too."""
+    run's run_report.json as 'hecras_inflow', with the moved point in the run's CRS too.
+    3.120.0: nothing when report_path is None."""
+    if report_path is None:
+        return
     rec = dict(status)
     if rec.get("xy_model") and work is not None:
         rec["xy"] = [round(float(v), 3) for v in transformer(srs, work)([rec["xy_model"]])[0]]
@@ -2355,7 +2433,10 @@ def plugin_reference(dam, params, bvals, units, start_hr=0.0):
 
 
 def record_run_report(report_path, key, value, log=None):
-    """v3.10.22: one entry of the run's run_report.json (written atomically)."""
+    """v3.10.22: one entry of the run's run_report.json (written atomically). 3.120.0: nothing
+    when report_path is None (a package export leaves the source run as it is)."""
+    if report_path is None:
+        return
     try:
         with open(report_path, encoding="utf-8") as f:
             rep = json.load(f)
@@ -2763,10 +2844,358 @@ def _crest_breach(hc, line, sample, rec, units, dam, params, o, cell, toe, top_u
     return line2, sc, rec
 
 
+def split_below_dam(dom, line, probe, probe_up, up_dir, cell, depth):
+    """3.116.0: the 2D area below the dam: `dom` split along `line` (the dam line across the 2D
+    area, its ends on the area's edge) and the piece at `probe` (just downstream of the breach).
+    Up to 3.115.0 everything upstream of the crest line extended straight across the whole
+    model was cut off; at Soukup (2026-11-30) that line crossed the valley again where it
+    bends back and cut off 1,898 of the 2,117 flooded acres. When the piece still reaches
+    round to `probe_up` (just upstream of the breach), the ground upstream of the line, as
+    wide as the line and up to `depth`, is taken off too. Returns (ring, how)."""
+    ln = np.asarray(line, float).reshape(-1, 2)
+    thin = _line([tuple(q) for q in ln]).Buffer(0.01 * cell, 2)
+    down = dom.Difference(thin)
+
+    def pick(geom):
+        parts = _rings(geom) if geom is not None and not geom.IsEmpty() else []
+        for _, ring, poly in parts:
+            if poly.Contains(_point(*probe)) or poly.Distance(_point(*probe)) < cell:
+                return ring, poly
+        return (parts[0][1], parts[0][2]) if parts else (None, None)
+
+    ring, poly = pick(down)
+    if ring is None:
+        raise HecRasModelError("nothing of the 2D area is left below the dam")
+    how = "split along the dam line"
+    if poly.Contains(_point(*probe_up)):
+        u = np.asarray(up_dir, float)
+        cutter = _polygon([tuple(q) for q in ln] + [tuple(ln[-1] + u * depth),
+                                                    tuple(ln[0] + u * depth)])
+        if not cutter.IsValid():
+            cutter = cutter.Buffer(0)
+        ring2, _ = pick(down.Difference(cutter))
+        if ring2 is not None:
+            ring = ring2
+            how += ("; the 2D area reached round to the reservoir side, so the ground up to "
+                    "{:,.0f} upstream of the line was taken off too".format(depth))
+    return ring, how
+
+
+def reservoir_2d_perimeter(down_ring, reservoir, dam_line, half_band, cell):
+    """3.116.0: the 2D area with the reservoir in it: the area below the dam, the reservoir
+    outline (ground at or below the top of dam reached from the dam) RES2D_SHORE_CELLS cells
+    past its shoreline, and a band `half_band` each side of the dam line (and past its ends),
+    so the dam connection lies inside the 2D area. Returns (ring, zone, why): `zone` (OGR
+    polygon) is the reservoir and dam band, kept free of outflow lines; ring None with `why`
+    when the pieces do not make one area holding the whole dam line."""
+    dl = np.asarray(dam_line, float).reshape(-1, 2)
+    rpoly = _polygon([tuple(q) for q in reservoir])
+    if not rpoly.IsValid():
+        rpoly = rpoly.Buffer(0)
+    rpoly = rpoly.Buffer(RES2D_SHORE_CELLS * cell, 4)
+    band = _line([tuple(q) for q in dl]).Buffer(half_band, 4)
+    dpoly = _polygon([tuple(q) for q in down_ring])
+    if not dpoly.IsValid():
+        dpoly = dpoly.Buffer(0)
+    # closed by half a cell (no slits or notches where the pieces meet), then simplified
+    # keeping the topology (a plain Douglas-Peucker folded the edge back on itself where the
+    # band meets the area below the dam: a cell cut in two that HEC-RAS refuses)
+    u = dpoly.Union(rpoly).Union(band).Buffer(0).Buffer(0.5 * cell, 4).Buffer(-0.5 * cell, 4)
+    zone = rpoly.Union(band)
+    seg = np.hypot(*np.diff(dl, axis=0).T)
+    along = np.r_[0.0, np.cumsum(seg)]
+    mid = np.array([np.interp(0.5 * along[-1], along, dl[:, 0]),
+                    np.interp(0.5 * along[-1], along, dl[:, 1])])
+    hit = None
+    for _, ring, poly in _rings(u):
+        if poly.Contains(_point(*mid)):
+            hit = poly
+            break
+    if hit is None:
+        return None, zone, "the dam line is not inside the joined 2D area"
+    out = _rings(hit.SimplifyPreserveTopology(cell / 4.0))
+    if not out:
+        return None, zone, "the joined 2D area is empty after simplifying"
+    ring = out[0][1]
+    if ring_area(ring) < 0:
+        ring = ring[::-1]
+    thin = thin_ring(ring, 0.9 * cell)
+    rp = _polygon([tuple(q) for q in thin])
+    if rp.IsValid():
+        ring = thin
+    else:
+        rp = _polygon([tuple(q) for q in ring])
+        if not rp.IsValid():
+            return None, zone, "the joined 2D area's edge crosses itself"
+    dens = np.asarray(densify(dl, max(cell / 4.0, 1e-6)))
+    outside = [q for q in dens if not rp.Contains(_point(*q))]
+    if outside:
+        return None, zone, "{} of {} points along the dam line fall outside the joined 2D " \
+            "area".format(len(outside), len(dens))
+    return ring, zone, ""
+
+
+def pick_ic_point(reach, zc, xs, ys, dam_line, ring, cell):
+    """3.116.0: the reservoir's IC point: the lowest ground of the pool (`reach` on the grid
+    zc with cell-centre coordinates xs, ys) inside the 2D area `ring` and at least
+    RES2D_IC_DAM_CELLS cells from the dam line (so not in a dam-row cell); (xy, ground) or
+    None."""
+    from . import hecras_breaklines as hbl
+    rr, cc = np.nonzero(reach)
+    if not len(rr):
+        return None
+    xy = np.column_stack([np.asarray(xs)[cc], np.asarray(ys)[rr]])
+    zz = zc[rr, cc]
+    dd = point_segment_distance(xy[:, 0], xy[:, 1], [tuple(q) for q in dam_line])
+    ins = hbl.inside(xy[:, 0], xy[:, 1], np.asarray(ring, float)) & np.isfinite(zz)
+    for lim in (RES2D_IC_DAM_CELLS * cell, cell):
+        ok = ins & (dd >= lim)
+        if ok.any():
+            k = int(np.argmin(np.where(ok, zz, np.inf)))
+            return xy[k], float(zz[k])
+    return None
+
+
+def pool_volume(terrain_tif, srs, ring, wse, cell, max_cells=4.0e6):
+    """3.116.0: (volume, area, lowest ground) of water at `wse` over the terrain inside the
+    polygon `ring` (model units), on a grid of at least `cell` with at most max_cells cells."""
+    gdal, ogr, _ = _ogr()
+    r = np.asarray(ring, float)
+    b = (r[:, 0].min(), r[:, 1].min(), r[:, 0].max(), r[:, 1].max())
+    c = max(float(cell), math.sqrt((b[2] - b[0]) * (b[3] - b[1]) / max_cells))
+    a, x0, ytop = _warp(terrain_tif, srs, c, bounds=b, alg="average")
+    ny, nx = a.shape
+    mds = gdal.GetDriverByName("MEM").Create("", nx, ny, 1, gdal.GDT_Byte)
+    mds.SetGeoTransform((x0, c, 0.0, ytop, 0.0, -c))
+    vds = ogr.GetDriverByName("Memory").CreateDataSource("p")
+    lyr = vds.CreateLayer("p", srs, ogr.wkbPolygon)
+    f_ = ogr.Feature(lyr.GetLayerDefn())
+    f_.SetGeometry(_polygon([tuple(q) for q in r]))
+    lyr.CreateFeature(f_)
+    gdal.RasterizeLayer(mds, [1], lyr, burn_values=[1])
+    m = mds.GetRasterBand(1).ReadAsArray().astype(bool) & np.isfinite(a)
+    dep = np.where(m, np.maximum(float(wse) - a, 0.0), 0.0)
+    wet = dep > 0
+    return (float(dep.sum() * c * c), float(wet.sum() * c * c),
+            float(np.nanmin(a[m])) if m.any() else None)
+
+
+def ring_mask(ring, x0, ytop, cell, shape, srs=None):
+    """3.120.0: the cells (north-up grid, top-left x0/ytop, square `cell`) whose centres lie
+    inside the polygon `ring` (GDAL rasterize; `srs` both are in, when known)."""
+    gdal, ogr, _ = _ogr()
+    ny, nx = shape
+    mds = gdal.GetDriverByName("MEM").Create("", nx, ny, 1, gdal.GDT_Byte)
+    mds.SetGeoTransform((x0, cell, 0.0, ytop, 0.0, -cell))
+    if srs is not None:
+        mds.SetProjection(srs.ExportToWkt())
+    vds = ogr.GetDriverByName("Memory").CreateDataSource("p")
+    lyr = vds.CreateLayer("p", srs, ogr.wkbPolygon)
+    f_ = ogr.Feature(lyr.GetLayerDefn())
+    f_.SetGeometry(_polygon([tuple(q) for q in np.asarray(ring, float).reshape(-1, 2)]))
+    lyr.CreateFeature(f_)
+    gdal.RasterizeLayer(mds, [1], lyr, burn_values=[1])
+    return mds.GetRasterBand(1).ReadAsArray().astype(bool)
+
+
+def wall_mask(shape, x0, ytop, cell, line, width):
+    """3.120.0: the cells (north-up grid) whose centres lie within `width` of the polyline: the
+    dam line as a wall (reservoir_carve._line_mask, computed segment by segment over the
+    segment's own window only)."""
+    ny, nx = shape
+    m = np.zeros(shape, bool)
+    pts = np.asarray(line, float).reshape(-1, 2)
+    for a, b in zip(pts[:-1], pts[1:]):
+        lo = np.minimum(a, b) - width - cell
+        hi = np.maximum(a, b) + width + cell
+        c0 = max(0, int(math.floor((lo[0] - x0) / cell)))
+        c1 = min(nx, int(math.ceil((hi[0] - x0) / cell)) + 1)
+        r0 = max(0, int(math.floor((ytop - hi[1]) / cell)))
+        r1 = min(ny, int(math.ceil((ytop - lo[1]) / cell)) + 1)
+        if c0 >= c1 or r0 >= r1:
+            continue
+        X, Y = np.meshgrid(x0 + (np.arange(c0, c1) + 0.5) * cell,
+                           ytop - (np.arange(r0, r1) + 0.5) * cell)
+        ab = b - a
+        L2 = float(np.dot(ab, ab))
+        if L2 <= 0:
+            dd = np.hypot(X - a[0], Y - a[1])
+        else:
+            t = np.clip(((X - a[0]) * ab[0] + (Y - a[1]) * ab[1]) / L2, 0.0, 1.0)
+            dd = np.hypot(X - (a[0] + t * ab[0]), Y - (a[1] + t * ab[1]))
+        m[r0:r1, c0:c1] |= dd <= width
+    return m
+
+
+def seal_stops(line, z, zx0, zy0, scell, level, hold, cap, axis):
+    """3.120.0: where the dam connection can end past each end of `line` so that the pool
+    cannot run round it. Returns [(t, stops), (t, stops)] for its start and its end: the
+    direction past that end (its end segment, else `axis`, as hecras_crest.extend) and the
+    distances along it where the ground (`z`, the layout terrain) has stayed at or above
+    `level` for `hold`: on the first high ground, then past each further dip below `level` (a
+    saddle or a spillway channel round the abutment), at most SEAL_MAX_STOPS, within `cap`.
+    The line's own last `hold` counts: an end that is on such ground already stops at 0 (a
+    line given back as it was built is not run on again). No stops when the ground never
+    stays that high there (or the terrain ends first)."""
+    from . import hecras_crest as hcrest
+    p = np.asarray(line, float).reshape(-1, 2)
+    ext = hcrest.extend(p, 1.0, axis)
+    L = float(hcrest.cumlen(p)[-1])
+    step = max(float(scell), 1e-9)
+    s = np.arange(0.0, float(cap) + 0.5 * step, step)
+    back = np.arange(min(float(hold), L), 0.0, -step)          # along the line, to its end
+    out = []
+    for k_end, (q, e) in enumerate(((p[0], ext[0]), (p[-1], ext[-1]))):
+        t = e - q
+        t = t / (np.hypot(*t) or 1.0)
+        on = (hcrest.point_at(p, back if k_end == 0 else L - back).reshape(-1, 2)
+              if len(back) else np.zeros((0, 2)))
+        g = np.concatenate([_sample(z, zx0, zy0, scell, on) if len(on) else np.zeros(0),
+                            _sample(z, zx0, zy0, scell, q[None, :] + s[:, None] * t[None, :])])
+        ss = np.concatenate([-back, s])
+        stops, run0 = [], None
+        for k in range(len(ss)):
+            if not np.isfinite(g[k]):
+                if ss[k] >= 0:
+                    break
+                run0 = None
+                continue
+            if g[k] >= level:
+                if run0 is None:
+                    run0 = float(ss[k])
+                if ss[k] >= 0 and float(ss[k]) - run0 >= hold - 1e-9 and \
+                        (not stops or stops[-1] < run0):
+                    stops.append(max(float(ss[k]), 0.0))
+                    if len(stops) >= SEAL_MAX_STOPS:
+                        break
+            else:
+                run0 = None
+        out.append((t, stops))
+    return out
+
+
+def extend_line(line, t0, s0, t1, s1):
+    """3.120.0: the polyline with a straight piece `s0` long past its start along t0 and `s1`
+    past its end along t1 (none where 0)."""
+    p = np.asarray(line, float).reshape(-1, 2)
+    head = [p[0] + np.asarray(t0, float) * s0] if s0 > 0 else []
+    tail = [p[-1] + np.asarray(t1, float) * s1] if s1 > 0 else []
+    return np.vstack(head + [p] + tail)
+
+
+def pool_fill(zc, x0, ytop, cell, level, wall_line, region, seed_mask):
+    """3.120.0: the pool on the grid zc: the cells of `region` with ground at or below `level`,
+    the dam line `wall_line` a wall, 4-connected to the lowest cell of `seed_mask` (the ground
+    just upstream of the dam). None when no such cell."""
+    from . import reservoir_carve as rc
+    can = region & np.isfinite(zc) & (zc <= level)
+    if wall_line is not None:
+        can &= ~wall_mask(zc.shape, x0, ytop, cell, wall_line, 0.75 * cell)
+    near = can & seed_mask
+    if not near.any():
+        return None
+    cand = np.argwhere(near)
+    seed = tuple(cand[int(np.argmin(zc[near]))])
+    return rc._label4(can, seed)
+
+
+def carve_hec_terrain(terrain_tif, srs, units, dam, P, d, crest_line, tcell, mode, method,
+                      gis_dir, log=None, clip_ring=None):
+    """3.116.0: the reservoir bed of the HEC-RAS terrain carved to the storage curve where the
+    DEM holds less than the curve at the top of dam (reservoir_carve.plan_carve, as the run's
+    own RESERVOIR_CARVE does; lowered only, the shoreline, the dam's upstream face and
+    everything downstream unchanged). mode 'on' (default) | 'auto' | 'off'; method 'bowl' |
+    'valley' (reservoir_bed). The depth raster is GIS/Reservoir carve depth.tif. Returns the
+    carve report (reservoir_carve's) with 'note'. 3.120.0: `clip_ring` (the pool's outline)
+    sets the footprint; without it, the ground upstream of the dam point as before."""
+    from . import reservoir_carve as rc
+    from . import reservoir_bed as rbed
+    from .grid import Grid
+    log = log or (lambda m: None)
+    mode = rc.normalize(mode)
+    method = rbed.normalize_method(method)
+    if mode == rc.MODE_OFF:
+        return {"mode": mode, "applied": False, "why": "off (option reservoir_carve_hec)",
+                "note": ""}
+    Lm = float(units.L)
+    cv = rc.Curve(dam)
+    rad_m = min(max(3.0 * math.sqrt(cv.area(cv.top)), rc.RADIUS_MIN_M), rc.RADIUS_MAX_M)
+    cu = max(float(tcell), rc.carve_cell(rad_m) / Lm)
+    ru = rad_m / Lm
+    P = np.asarray(P, float)
+    b = (P[0] - ru - 2 * cu, P[1] - ru - 2 * cu, P[0] + ru + 2 * cu, P[1] + ru + 2 * cu)
+    a, x0, ytop = _warp(terrain_tif, srs, cu, bounds=b, alg="average")
+    # plan_carve works in metres: the model frame scaled to metres (distances and elevations)
+    g = Grid(np.where(np.isfinite(a), a * Lm, np.nan), x0 * Lm, ytop * Lm, cu * Lm)
+    cl = None if crest_line is None else np.asarray(crest_line, float) * Lm
+    clip = None
+    if clip_ring is not None:
+        # 3.120.0: the pool's own outline (the walled fill, lake arms included) in place of
+        # the ground upstream of a straight line through the dam point
+        clip = ring_mask(clip_ring, x0, ytop, cu, a.shape, srs)
+    res = rc.plan_carve(g, dam, P * Lm, np.asarray(d, float), mode=mode, crest_line=cl,
+                        radius_m=rad_m, method=method, clip=clip,
+                        upstream_only=clip is None)
+    rep = dict(res["report"])
+    rep.pop("curve_table", None)
+    rep.pop("stage_storage", None)
+    if not res["applied"]:
+        rep["note"] = ("Reservoir bed: not carved ({}); the HEC-RAS terrain holds the pool as "
+                       "the DEM shows it.".format(res["why"]))
+        return rep
+    depth = res["depth"].data
+    os.makedirs(gis_dir, exist_ok=True)
+    dpath = os.path.join(gis_dir, "Reservoir carve depth.tif")
+    rc.write_tif(Grid(np.where(depth > 0, depth, -9999.0), x0, ytop, cu, nodata=-9999.0),
+                 dpath, srs.ExportToWkt())
+    got = rc.carve_tif(terrain_tif, dpath, Lm)
+    rep["files"] = {"depth": os.path.relpath(dpath, os.path.dirname(gis_dir))}
+    rep["terrain_cells_lowered"] = got["cells"]
+    rep["terrain_max_cut_ft"] = round(got["max_m"] / FT, 2)
+    bf, af = rep.get("before") or {}, rep.get("after") or {}
+    rep["note"] = ("Reservoir bed carved to the storage curve ({} bed, {}): the DEM held {:,.0f} "
+                   "acre-ft below the top of dam against the curve's {:,.0f}; the carved "
+                   "terrain holds {:,.0f} ({:+.1f} %). {:,} terrain cells lowered, by up to "
+                   "{:.1f} ft (GIS/Reservoir carve depth.tif). The shoreline is the DEM's: the "
+                   "pool's area at the top is {:,.0f} ac against the curve's {:,.0f} ac."
+                   .format(rep.get("bed_method"), rep.get("why"),
+                           bf.get("volume_top_acft") or 0.0,
+                           (rep.get("curve") or {}).get("storage_top_acft") or 0.0,
+                           af.get("volume_top_acft") or 0.0, af.get("volume_error_pct") or 0.0,
+                           got["cells"], got["max_m"] / FT, af.get("area_top_ac") or 0.0,
+                           (rep.get("curve") or {}).get("area_top_ac") or 0.0))
+    log(rep["note"])
+    return rep
+
+
+class _Res2DFallback(Exception):
+    """3.120.0: the reservoir cannot go in the 2D area (the pool would spill round the dam
+    connection, no pool on the DEM, the pieces do not join); build_model builds the storage-area
+    layout instead, with the reason as a warning."""
+
+
 def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=None,
                 log=None, progress=None):
     """Builds the HEC-RAS model of a finished run in `out_folder` (default
-    <dam folder>/_hecras/model). Returns a dict with the paths, the Model and notes."""
+    <dam folder>/_hecras/model). Returns a dict with the paths, the Model and notes.
+    3.120.0: a reservoir that cannot be held in the 2D area is built as a storage area."""
+    try:
+        return _build_model_once(dam_folder, out_folder, dem_path, crs, options, log, progress)
+    except _Res2DFallback as e:
+        (log or (lambda m: None))("Reservoir in the 2D area given up ({}); building the "
+                                  "storage-area layout.".format(e))
+        out = out_folder or os.path.join(dam_folder, "_hecras", "model")
+        try:                                    # the first try's carve, which this one lacks
+            os.remove(os.path.join(out, "GIS", "Reservoir carve depth.tif"))
+        except OSError:
+            pass
+        opts = dict(options or {}, reservoir="storage_area", _res2d_fallback=str(e))
+        return _build_model_once(dam_folder, out_folder, dem_path, crs, opts, log, progress)
+
+
+def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, options=None,
+                      log=None, progress=None):
+    """build_model's one try (3.120.0: build_model tries the reservoir in the 2D area first)."""
     log = log or (lambda m: None)
     progress = progress or (lambda p, m="": None)
     o = dict(DEFAULTS)
@@ -2789,6 +3218,34 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     with open(os.path.join(model_dir, hecras.RUN_REPORT_JSON), encoding="utf-8") as f:
         report = json.load(f)
     settings = report.get("settings") or {}
+    # 3.120.0: where the build records its checks in the run (None: a package export leaves the
+    # source run's run_report.json as it is; Soukup 2026-12-01 rewrote run F's report)
+    run_rep = (os.path.join(model_dir, hecras.RUN_REPORT_JSON)
+               if o.get("record_run", True) not in (False, "off", "no", "false", 0) else None)
+    # 3.116.0: the reservoir inside the 2D area (sunny-day breach model) or a storage area
+    rmode = str(o.get("reservoir") or "2d").strip().lower().replace(" ", "_")
+    rmode = {"sa": "storage_area", "storage": "storage_area", "2d_area": "2d"}.get(rmode, rmode)
+    if rmode not in RESERVOIR_MODES:
+        raise HecRasModelError("reservoir must be one of {} (got {!r})".format(
+            ", ".join(RESERVOIR_MODES), o.get("reservoir")))
+    scope_early = str(o.get("site_scope") or "breach").strip().lower()
+    res2d = rmode == "2d" and scope_early == "breach" and report.get("scenario") != "flood"
+    res2d_info = {"asked": rmode, "used": "2d" if res2d else "storage_area"}
+    if o.get("_res2d_fallback"):
+        # 3.120.0: the reservoir-in-2D try gave up; this is the storage-area layout
+        res2d_info.update(asked="2d", why=str(o["_res2d_fallback"]))
+        notes.append("WARNING: Reservoir: a storage area (SA/2D dam connection), because the "
+                     "reservoir could not be held in the 2D area: {}.".format(
+                         o["_res2d_fallback"]))
+        log(notes[-1])
+    if rmode == "2d" and not res2d:
+        res2d_info["why"] = ("the flood inflow enters the reservoir"
+                             if report.get("scenario") == "flood" else
+                             "the hydrograph plan starts with a dry reservoir and no breach")
+        if report.get("scenario") == "flood":
+            notes.append("Reservoir: a storage area (SA/2D dam connection), because {}; the "
+                         "reservoir in the 2D area is for the sunny-day breach.".format(
+                             res2d_info["why"]))
     depth_path = os.path.join(dam_folder, "Depth (Max).tif")
     if not os.path.exists(depth_path):
         raise HecRasModelError("the dam folder has no 'Depth (Max).tif' (run with the final "
@@ -3134,6 +3591,13 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                          "(dam_axis='straight'). Check the breach location and the dam line in "
                          "RAS Mapper, or give a dam line (dam_line_xy).".format(why_))
             log(notes[-1])
+    # reservoir search window, upstream of the dam
+    if dam.surface_area_top_ac:
+        res_r = 3.0 * math.sqrt(dam.surface_area_top_ac * 4046.8564224) / units.L
+    else:
+        res_r = 3.0 * math.sqrt(dam.storage_top_acft * ACFT / max(dam.dam_height_ft * FT * 0.4,
+                                                                 0.1)) / units.L
+    res_r = min(max(res_r, units.from_ft(2000.0)), units.length(8 * MILE))
     span = 4.0 * math.sqrt(max(area_u2, 1.0)) + 10 * side
     cut = _line([P - n_left * span, P + n_left * span])
     inter = dom.Intersection(cut)
@@ -3152,19 +3616,16 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     ta, tb = sorted((t_of(seg[0]), t_of(seg[-1])))
     A = P + n_left * tb           # left end looking downstream
     B = P + n_left * ta
-    eps = cell * 0.01
-    up_len = span
     edge_line = None
     if crest_line is not None:
         # v3.10.22: cut along the crest, extended straight past its ends across the valley;
-        # everything upstream of it (the pool) is left out of the 2D area
+        # everything upstream of it (the pool) is left out of the 2D area. 3.116.0: only the
+        # stretch of that line across the 2D area at the dam (edge_line) splits it
         ext = hcrest.extend(crest_line, span, -n_left)
-        up2 = 2.0 * span
-        cutter = _polygon([tuple(q) for q in ext] + [tuple(ext[-1] - d * up2),
-                                                      tuple(ext[0] - d * up2)])
         bxy_c = hcrest.point_at(crest_line, crest_sc)
-        probe = bxy_c + hcrest.left_normal(hcrest.tangent_at(crest_line, crest_sc)) * \
-            max(2 * acell, cell)
+        dn_c = hcrest.left_normal(hcrest.tangent_at(crest_line, crest_sc))
+        probe = bxy_c + dn_c * max(2 * acell, cell)
+        probe_up = bxy_c - dn_c * max(2 * acell, cell)
         ei = dom.Intersection(_line([tuple(q) for q in ext]))
         epieces = []
         for g_ in ([ei] if ogr.GT_Flatten(ei.GetGeometryType()) == ogr.wkbLineString
@@ -3174,32 +3635,48 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
         if epieces:
             edge_line = min(epieces, key=lambda q: float(point_segment_distance(
                 np.array([bxy_c[0]]), np.array([bxy_c[1]]), q)[0]))
+        cut_line, up_dir = (edge_line if edge_line is not None else ext), -dn_c
         A, B = crest_line[0].copy(), crest_line[-1].copy()
     else:
-        cutter = _polygon([A + n_left * eps, B - n_left * eps, B - n_left * eps - d * up_len,
-                           A + n_left * eps - d * up_len])
         probe = P + d * max(2 * acell, cell)
-    down = dom.Difference(cutter)
-    parts = _rings(down)
-    if not parts:
-        raise HecRasModelError("nothing of the 2D area is left below the dam")
-    chosen = None
-    for _, ring, poly in parts:
-        if poly.Contains(_point(*probe)) or poly.Distance(_point(*probe)) < cell:
-            chosen = ring
-            break
-    chosen = chosen if chosen is not None else parts[0][1]
-    perim = chosen
+        probe_up = P - d * max(2 * acell, cell)
+        cut_line, up_dir = np.array([A, B]), -d
+    if res2d:
+        # 3.120.0: the reservoir goes in the 2D area, so nothing is cut at the dam: the whole
+        # flooded area is kept (Soukup run4 on 3.116.0: the cut along the crest line still
+        # crossed the valley where it bends back, 1,900 of run3's 12,600 acres kept) and the
+        # dam connection, sealed to high ground at both ends, parts the pool from the valley
+        perim = None
+        for _, ring_, poly_ in _rings(dom):
+            if poly_.Contains(_point(*probe)) or poly_.Distance(_point(*probe)) < cell:
+                perim = ring_
+                break
+        if perim is None:
+            raise _Res2DFallback("the flooded area does not reach the ground just below the dam")
+    else:
+        perim, cut_how = split_below_dam(dom, cut_line, probe, probe_up, up_dir, cell, res_r)
+        if cut_how != "split along the dam line":
+            notes.append("2D area below the dam: " + cut_how + " (" + units.len_name + ").")
+            log(notes[-1])
     if ring_area(perim) < 0:
         perim = perim[::-1]
     # make A and B perimeter vertices (they are, from the cut) and find the dam edge
     dA = np.hypot(*(perim - A).T)
     dB = np.hypot(*(perim - B).T)
-    if dA.min() > cell or dB.min() > cell:
+    if (dA.min() > cell or dB.min() > cell) and not res2d:
         notes.append("The 2D area's edge at the dam is not straight; check the connection "
                      "line in RAS Mapper.")
     iA, iB = int(np.argmin(dA)), int(np.argmin(dB))
-    if crest_line is not None:
+    if res2d:
+        # 3.120.0: the dam line is inside the 2D area (its ends sealed below)
+        perim = thin_ring(perim, 0.9 * cell)
+        if crest_line is not None:
+            A, B = crest_line[0].copy(), crest_line[-1].copy()
+            dam_len = float(hcrest.cumlen(crest_line)[-1])
+            crest_sc = min(max(hcrest.station_of(crest_line, bxy_c), 0.0), dam_len)
+        else:
+            dam_len = float(np.hypot(*(A - B)))        # trimmed to the dam below
+    elif crest_line is not None:
         # every crest vertex is a perimeter vertex (from the cut) and stays one
         perim = insert_on_ring(perim, crest_line)
         kv = [int(np.argmin(np.hypot(*(perim - q).T))) for q in crest_line]
@@ -3224,13 +3701,6 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     dem_srs = srs_from(dem_wkt) if dem_wkt else srs
     dem_cell_u = abs(dem_gt[1]) * (dem_srs.GetLinearUnits() if dem_srs.IsProjected() else
                                    111320.0) / units.L
-    # reservoir search window, upstream of the dam
-    if dam.surface_area_top_ac:
-        res_r = 3.0 * math.sqrt(dam.surface_area_top_ac * 4046.8564224) / units.L
-    else:
-        res_r = 3.0 * math.sqrt(dam.storage_top_acft * ACFT / max(dam.dam_height_ft * FT * 0.4,
-                                                                 0.1)) / units.L
-    res_r = min(max(res_r, units.from_ft(2000.0)), units.length(8 * MILE))
     xs = list(perim[:, 0]) + [P[0] - res_r, P[0] + res_r]
     ys = list(perim[:, 1]) + [P[1] - res_r, P[1] + res_r]
     margin = 2 * cell
@@ -3256,6 +3726,9 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     if carve_note:
         notes.append(carve_note)
         log(carve_note)
+    # 3.116.0: with the reservoir in the 2D area, its bed is carved to the storage curve where
+    # the DEM holds less (PierreD 2026-12-01). 3.120.0: after the pool's outline below
+    hec_carve = None
     # the terrain at a coarser cell for the layout (at most about 20 million cells), and at
     # its own cell around the dam for the weir profile
     scell = max(tcell, math.sqrt((tb_[2] - tb_[0]) * (tb_[3] - tb_[1]) / 20e6))
@@ -3270,6 +3743,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     zc = np.nanmin(zc.reshape(zc.shape[0] // k, k, zc.shape[1] // k, k), axis=(1, 3)) \
         if k > 1 else zc
     rc_cell = scell * k
+    k_rc = k
     RX = zx0 + (np.arange(zc.shape[1]) + 0.5) * rc_cell
     RY = zy0 - (np.arange(zc.shape[0]) + 0.5) * rc_cell
     GX, GY = np.meshgrid(RX, RY)
@@ -3281,7 +3755,11 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                                                         max(dam_len, 10 * rc_cell))
     reservoir = None
     res_obs = None          # v3.10.17: (lowest ground, area) inside the outline, model units
-    if near.any():
+    res_reach = None        # 3.116.0: the pool's cells, for the IC point
+    # 3.120.0: with the reservoir in the 2D area, the outline is the pool walled by the dam
+    # line (below, once the dam line is final), not the ground upstream of a straight line
+    # through the dam point, which left out lake arms bending round (Soukup run4: 64 ac)
+    if near.any() and not res2d:
         cand = np.argwhere(near)
         zz = zc[near]
         seed = tuple(cand[int(np.argmin(zz))])
@@ -3294,7 +3772,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                 if rings:
                     reservoir = rings[0][1]
                     res_obs = (float(np.nanmin(zc[reach])), float(reach.sum()) * rc_cell ** 2)
-    if reservoir is None or len(reservoir) < 3:
+                    res_reach = (reach, zc, RX, RY)
+    if (reservoir is None or len(reservoir) < 3) and not res2d:
         sa = (dam.surface_area_top_ac * 4046.8564224 / units.L ** 2 if dam.surface_area_top_ac
               else dam_len ** 2)
         Lr = max(sa / max(dam_len, 1.0), cell)
@@ -3303,10 +3782,11 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
         notes.append("The reservoir outline is a rectangle with the surface area at the top "
                      "of dam (the DEM did not show it); it is for display only.")
         res_obs = None
-    if ring_area(reservoir) < 0:
-        reservoir = reservoir[::-1]
-    if len(reservoir) > 500:
-        reservoir = reservoir[np.linspace(0, len(reservoir) - 1, 500).astype(int)]
+    if reservoir is not None:
+        if ring_area(reservoir) < 0:
+            reservoir = reservoir[::-1]
+        if len(reservoir) > 500:
+            reservoir = reservoir[np.linspace(0, len(reservoir) - 1, 500).astype(int)]
 
     # --- dam: connection line and weir profile ------------------------------------
     progress(60, "dam crest")
@@ -3341,7 +3821,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                                              if want_ft else None, 2.0 * cell)
         if tnote:
             notes.append("Dam connection: {} ({}).".format(tnote, want_src))
-            perim = insert_on_ring(perim, [A, B])
+            if not res2d:
+                perim = insert_on_ring(perim, [A, B])
         dam_line_how = ("{} ft from {}".format(round(want_ft), want_src) if want_ft else
                         "the 2D area's edge across the valley")
         if not want_ft:
@@ -3365,7 +3846,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                                        min_len)
             if L2 < edge_len - 1e-6:
                 A, B, dam_len = A2, B2, L2
-                perim = insert_on_ring(perim, [A, B])
+                if not res2d:
+                    perim = insert_on_ring(perim, [A, B])
                 if not ok_c:
                     dam_line_how = ("{:,.0f} {} around the dam point: no ground within {:.1f} ft of "
                                     "the top of dam (no embankment crest) near the dam point".format(
@@ -3381,6 +3863,147 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                              "dam.json or the option dam_length_ft).".format(dam_line_how))
     toe_off = units.from_ft((dam.ds_slope_h or 3.0) * dam.dam_height_ft +
                             0.5 * (dam.crest_width_ft or 20.0))
+    # 3.116.0: the upstream toe (reservoir in the 2D area: the breach cut runs through the
+    # whole embankment, so the reservoir-side cells at the breach reach its bottom too)
+    us_toe_off = units.from_ft((dam.us_slope_h or 3.0) * dam.dam_height_ft +
+                               0.5 * (dam.crest_width_ft or 20.0))
+    # 3.120.0: the reservoir in the 2D area: the dam connection runs on to high ground past
+    # both ends, and the pool is the ground at or below the top of dam that the dam line walls
+    # in. Soukup run4 (3.116.0, 2026-12-01): HEC-RAS's initial fill of the pool ran round the
+    # 220 ft connection through the spillway saddle and put 10,446 acre-ft in the valley below
+    # the dam at 0:00. A pool that still reaches the valley gives the storage-area layout
+    dam_len_core, seal_s0, seal_info = dam_len, 0.0, None
+    if res2d:
+        progress(55, "reservoir in the 2D area: the dam line sealed to high ground")
+        core = np.asarray(crest_line if crest_line is not None else [A, B], float)
+        wse0_seal = units.from_ft(breach_values(dam, params, units, 0.0)[1])
+        margin_u = units.from_ft(SEAL_MARGIN_FT)
+        hold = max(SEAL_HOLD_CELLS * cell, 4.0 * scell)
+        cap = min(max(res_r, hold), max(units.from_ft(SEAL_CAP_FT), 3.0 * dam_len_core))
+        levels = [(top_u, "the top of dam")]
+        if wse0_seal < top_u - units.from_ft(0.05):
+            levels.append((wse0_seal, "the starting pool"))
+        region = within | ring_mask(perim, zx0, zy0, rc_cell, zc.shape, srs)
+        seed_m = (upstream & (lat <= max(dam_len_core, 4 * rc_cell)) &
+                  (np.hypot(GX - P[0], GY - P[1]) <= max(dam_len_core, 10 * rc_cell)))
+        # the valley just below the dam: probes from the breach along the flow
+        if crest_line is not None:
+            O_q, ab_q, d_q = hcrest.frame_at(core, crest_sc)
+            base_q = O_q + ab_q * crest_sc
+        else:
+            base_q, d_q = P, d
+        pq = np.array([base_q + d_q * (toe_off + k_ * cell) for k_ in range(8)])
+        pc_ = np.floor((pq[:, 0] - zx0) / rc_cell).astype(int)
+        pr_ = np.floor((zy0 - pq[:, 1]) / rc_cell).astype(int)
+        okq = (pr_ >= 0) & (pr_ < zc.shape[0]) & (pc_ >= 0) & (pc_ < zc.shape[1])
+        pr_, pc_ = pr_[okq], pc_[okq]
+        found, tried, why_s = None, 0, "the DEM shows no reservoir basin upstream of the dam"
+        for lev, lev_name in levels:
+            ends = seal_stops(core, z, zx0, zy0, scell, lev + margin_u, hold, cap,
+                              core[-1] - core[0])
+            c0, c1 = ends[0][1] or [0.0], ends[1][1] or [0.0]
+            for i_, j_ in sorted(((i_, j_) for i_ in range(len(c0)) for j_ in range(len(c1))),
+                                 key=lambda ij: (ij[0] + ij[1], max(ij))):
+                ln_ = extend_line(core, ends[0][0], c0[i_], ends[1][0], c1[j_])
+                fill = pool_fill(zc, zx0, zy0, rc_cell, lev, ln_, region, seed_m)
+                tried += 1
+                if fill is None or fill.sum() < 4:
+                    break                    # no pool at this level; the next level, if any
+                if len(pr_) and fill[pr_, pc_].any():
+                    why_s = ("the pool at {} ({:.2f} {}) reaches the valley below the dam round "
+                             "the dam connection, even run on {:,.0f} {u} past its ends".format(
+                                 lev_name, lev, units.len_name, max(c0[-1], c1[-1]),
+                                 u=units.len_name))
+                    continue
+                found = (lev, lev_name, c0[i_], c1[j_], ln_, fill, bool(ends[0][1]),
+                         bool(ends[1][1]))
+                break
+            if found is not None:
+                break
+        if found is None:
+            raise _Res2DFallback(why_s)
+        lev, lev_name, e0, e1, ln_, reach, hi0, hi1 = found
+        seal_s0 = float(e0)
+        if crest_line is not None:
+            crest_line = ln_
+            crest_sc = float(crest_sc) + seal_s0
+            dam_len = float(hcrest.cumlen(crest_line)[-1])
+        else:
+            dam_len = float(np.hypot(*(ln_[-1] - ln_[0])))
+        A, B = ln_[0].copy(), ln_[-1].copy()
+        seal_info = {"level": round(float(lev), 2), "level_is": lev_name,
+                     "margin_ft": SEAL_MARGIN_FT, "past_start": round(float(e0), 1),
+                     "past_end": round(float(e1), 1), "high_ground": [hi0, hi1],
+                     "dam_line": round(dam_len_core, 1), "connection": round(dam_len, 1),
+                     "tries": tried}
+        if e0 > 0 or e1 > 0:
+            notes.append("Dam connection (reservoir in the 2D area): run on {:,.0f} {u} past "
+                         "its start and {:,.0f} {u} past its end{}, {:,.0f} {u} in all, so "
+                         "HEC-RAS's initial fill of the pool stops at it (Soukup run4: the "
+                         "pool filled round a 220 ft connection into the valley). The weir "
+                         "there follows the higher of the ground and the top of dam.".format(
+                             e0, e1, " to ground {:.1f} ft above {} ({:.2f} {u})".format(
+                                 SEAL_MARGIN_FT, lev_name, lev, u=units.len_name)
+                             if (hi0 or hi1) else "", dam_len, u=units.len_name))
+            log(notes[-1])
+        if not (hi0 and hi1) or lev < top_u:
+            why_w = []
+            if lev < top_u:
+                why_w.append("ground below the top of dam runs round it, so it was checked at "
+                             "the starting pool ({:.2f} {u})".format(lev, u=units.len_name))
+            if not (hi0 and hi1):
+                why_w.append("the ground past {} does not stay {:.1f} ft above {} within "
+                             "{:,.0f} {u}, so the line stops there".format(
+                                 "both ends" if not (hi0 or hi1) else
+                                 ("its start" if not hi0 else "its end"), SEAL_MARGIN_FT,
+                                 lev_name, cap, u=units.len_name))
+            notes.append("WARNING: CHECK THE DAM CONNECTION in RAS Mapper: {}. The pool does "
+                         "not reach the valley below the dam round it at that level.".format(
+                             "; ".join(why_w)))
+            log(notes[-1])
+
+        def _outline(reach_, zc_):
+            rp_ = _poly_from_mask(reach_, zx0, zy0, rc_cell, srs)
+            rings_ = _rings(rp_.Simplify(rc_cell)) if rp_ is not None else []
+            if not rings_:
+                raise _Res2DFallback("the pool's outline could not be drawn")
+            return (rings_[0][1], (float(np.nanmin(zc_[reach_])),
+                                   float(reach_.sum()) * rc_cell ** 2), (reach_, zc_, RX, RY))
+
+        reservoir, res_obs, res_reach = _outline(reach, zc)
+        if ring_area(reservoir) < 0:
+            reservoir = reservoir[::-1]
+        if len(reservoir) > 500:
+            reservoir = reservoir[np.linspace(0, len(reservoir) - 1, 500).astype(int)]
+        # the bed carved to the storage curve where the terrain's pool holds less (3.116.0),
+        # over the pool's own outline (3.120.0)
+        if (report.get(rcarve.REPORT_KEY) or {}).get("applied"):
+            hec_carve = {"applied": False, "why": "the run's own reservoir carve is in the "
+                         "terrain already"}
+        else:
+            from . import reservoir_bed as rbed_
+            try:
+                hec_carve = carve_hec_terrain(
+                    terrain_tif, srs, units, dam, P, d, ln_, tcell,
+                    o.get("reservoir_carve_hec") or "on",
+                    o.get("reservoir_bed") or settings.get("reservoir_bed") or
+                    rbed_.DEFAULT_METHOD, os.path.join(out, "GIS"), log, clip_ring=reservoir)
+            except Exception as e:                    # noqa: BLE001 - the carve is a refinement
+                hec_carve = {"applied": False, "why": "failed: {}: {}".format(
+                    type(e).__name__, e), "note": "WARNING: the reservoir bed was not carved "
+                    "({}: {}); the HEC-RAS terrain holds the pool as the DEM shows it.".format(
+                        type(e).__name__, e)}
+            if hec_carve.get("note"):
+                notes.append(hec_carve["note"])
+                log(hec_carve["note"])
+            if hec_carve.get("applied"):
+                # the layout terrain again, carved (the pool's lowest ground, the IC point)
+                z, zx0, zy0 = _warp(terrain_tif, srs, scell, bounds=tb_, alg="average")
+                zc2 = z[:z.shape[0] // k_rc * k_rc, :z.shape[1] // k_rc * k_rc]
+                zc2 = np.nanmin(zc2.reshape(zc2.shape[0] // k_rc, k_rc, zc2.shape[1] // k_rc,
+                                            k_rc), axis=(1, 3)) if k_rc > 1 else zc2
+                res_obs = (float(np.nanmin(zc2[reach])), res_obs[1])
+                res_reach = (reach, zc2, RX, RY)
     wcell = tcell if dam_len / tcell <= 20000 else dam_len / 20000.0
     pad = toe_off + max(4 * wcell, 1.5 * cell)
     dam_poly = np.asarray(crest_line if crest_line is not None else [A, B], float)  # v3.10.22
@@ -3434,7 +4057,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     else:
         toe = line + d[None, :] * toe_off
         zt = _sample(zw, wx0, wy0, wcell, toe)
-        crest_len_u = units.from_ft(dam.crest_length_ft) if dam.crest_length_ft else dam_len
+        crest_len_u = (units.from_ft(dam.crest_length_ft) if dam.crest_length_ft else
+                       dam_len_core)
         win = np.abs(st - sP) <= max(0.5 * crest_len_u, 3 * tcell)
         if np.isfinite(zt[win]).any():
             k_ = int(np.nanargmin(np.where(np.isfinite(zt[win]), zt[win], np.inf)))
@@ -3461,7 +4085,9 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                      "lower peak (option hec_breach_mode='failure_mode').".format(method))
     bvals["hec_mode"] = "piping" if bvals.get("piping") else "overtopping"
     half = 0.5 * bvals["bottom_width"] + bvals["left_slope"] * (top_u - bvals["bottom_elev"])
-    sc = min(max(sc, half), max(dam_len - half, half))
+    # on the dam itself, not on the pieces run on to high ground (3.120.0; no pieces: the line)
+    s_lo, s_hi = seal_s0, seal_s0 + dam_len_core
+    sc = min(max(sc, s_lo + half), max(s_hi - half, s_lo + half))
     bvals["center_station"] = round(sc, 1)
     # v3.10.22: the straight frame at the breach (origin, along, downstream): the dam line's
     # own for the straight line; the crest segment's at the breach for the traced crest
@@ -3538,7 +4164,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                          100.0 * kept / max(dam.storage_top_acft, 1e-9), dam.storage_top_acft,
                          u=units.len_name))
         half = 0.5 * bvals["bottom_width"] + bvals["left_slope"] * (top_u - new_b)
-        sc = min(max(sc, half), max(dam_len - half, half))
+        sc = min(max(sc, s_lo + half), max(s_hi - half, s_lo + half))
         bvals["center_station"] = round(sc, 1)
         if crest_line is not None:
             Ob, abb, db = hcrest.frame_at(dam_poly, sc)
@@ -3548,16 +4174,21 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     if o.get("breach_cut", True):
         cw = 0.5 * max(bw, 2.0 * tcell)
         cut = cut_breach_channel(terrain_tif, Ob, abb, db, sc - cw, sc + cw, toe_off + cell,
-                                 bvals["bottom_elev"])
+                                 bvals["bottom_elev"],
+                                 t_min=-(us_toe_off + cell) if res2d else 0.0)
         cut.update(width=round(2 * cw, 1), length=round(toe_off + cell, 1),
                    z=round(bvals["bottom_elev"], 2))
+        if res2d:
+            cut["upstream_length"] = round(us_toe_off + cell, 1)
         if cut["cells"]:
-            notes.append("Terrain: the breach opening ({:,.0f} {u} wide, from the dam line "
+            notes.append("Terrain: the breach opening ({:,.0f} {u} wide, {}from the dam line "
                          "{:,.0f} {u} downstream) is cut to the breach bottom {:.2f} {u} in the "
                          "terrain GeoTIFF ({:,} cells, lowered by up to {:.1f} {u}), so the 2D "
                          "cells at the breach reach its bottom.".format(
-                             2 * cw, toe_off + cell, bvals["bottom_elev"], cut["cells"],
-                             cut["max_cut"], u=units.len_name))
+                             2 * cw, "{:,.0f} {} upstream and ".format(us_toe_off + cell,
+                                                                     units.len_name)
+                             if res2d else "", toe_off + cell, bvals["bottom_elev"],
+                             cut["cells"], cut["max_cut"], u=units.len_name))
     site["breach_cut"] = cut
     # --- v3.10.22: the spillway as a notch in the dam weir ------------------------------
     spill_info = None
@@ -3570,14 +4201,18 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
             notes.append("Spillway not added: its crest {:.2f} {} is not below the top of dam."
                          .format(crest_u, units.len_name))
         else:
-            ss_, why_ = spillway_stations(dam_len, width_u, sc - half_t, sc + half_t, st_u,
-                                          margin=min(cell, max(0.0, 0.1 * dam_len)))
+            # 3.120.0: on the dam (stations from its start), not on the pieces run on past it
+            ss_, why_ = spillway_stations(dam_len_core, width_u, sc - half_t - seal_s0,
+                                          sc + half_t - seal_s0, st_u,
+                                          margin=min(cell, max(0.0, 0.1 * dam_len_core)))
+            if ss_ is not None:
+                ss_ = (round(ss_[0] + seal_s0, 2), round(ss_[1] + seal_s0, 2))
             if ss_ is None:
                 notes.append("Spillway not added: {}.".format(why_))
             else:
                 weir = add_spillway_notch(weir, ss_[0], ss_[1], crest_u)
                 spill_info = {"crest": round(crest_u, 2), "width": round(width_u, 2),
-                              "stations": [round(ss_[0], 1), round(ss_[1], 1)],
+                              "stations": [round(ss_[0], 2), round(ss_[1], 2)],
                               "source": sp[3], "as": "notch in the dam connection's weir",
                               "weir_coef": units.weir_coef(SPILLWAY_WEIR_COEF)}
                 notes.append("Spillway: a {:,.0f} {u} notch at {:.2f} {u} in the dam weir, "
@@ -3590,12 +4225,81 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                                                    else "at the end of the dam line farther "
                                                    "from the breach", u=units.len_name))
 
+    # --- 3.116.0: the reservoir inside the 2D area -----------------------------------
+    res_zone, ic_xy = None, None
+    if res2d:
+        progress(66, "reservoir in the 2D area")
+        half_band = max(toe_off, us_toe_off, 2.5 * cell) + cell
+        ring2, res_zone, why2 = reservoir_2d_perimeter(perim, reservoir, dam_poly, half_band,
+                                                       cell)
+        icp = None
+        if ring2 is not None:
+            icp = pick_ic_point(res_reach[0], res_reach[1], res_reach[2], res_reach[3],
+                                dam_poly, ring2, cell)
+            if icp is None:
+                why2 = "no pool cell inside the 2D area away from the dam line for the IC point"
+        if ring2 is None or icp is None:
+            # 3.120.0: build_model builds the storage-area layout, with this as its warning
+            raise _Res2DFallback(why2)
+        else:
+            a_down = abs(ring_area(perim))
+            perim = ring2
+            ic_xy, ic_ground = icp
+            wse0_u = units.from_ft(wse0_ft)
+            v_u, a_u, low_u = pool_volume(terrain_tif, srs, reservoir, wse0_u, tcell)
+            v_ac = v_u * units.L ** 3 / ACFT
+            _, res_c = storage_curve(dam, units)
+            v_curve = float(res_c.volume(wse0_ft * FT)) / ACFT
+            res2d_info.update(
+                ic_point={"name": IC_POINT_NAME, "xy": [round(float(v), 3) for v in ic_xy],
+                          "ground": round(ic_ground, 2), "wse": round(wse0_u, 2)},
+                area=round(abs(ring_area(perim)), 1), area_below_dam=round(a_down, 1),
+                pool_volume_acft=round(v_ac, 1), curve_volume_acft=round(v_curve, 1),
+                pool_area_ac=round(a_u * units.L ** 2 / 4046.8564224, 1),
+                pool_lowest=None if low_u is None else round(low_u, 2),
+                half_band=round(half_band, 1), carve=hec_carve, seal=seal_info)
+            notes.append(
+                "Reservoir: inside the 2D area (Soukup run3 layout, HEC-RAS 6.6): the run's "
+                "flooded area, not cut at the dam ({:,.0f} {u}2), joined with the pool {:g} "
+                "cells past its shoreline and a band {:,.0f} {u} each side of the dam line "
+                "({:,.0f} {u}2 in all); the dam is a 2D-to-2D connection on the crest, run on "
+                "to high ground past its ends. The pool starts at {:.2f} "
+                "{u} at the IC point '{}' ({:.1f}, {:.1f}; ground {:.2f} {u}). The terrain holds "
+                "{:,.0f} acre-ft below that level inside the reservoir outline ({:,.0f} ac), the "
+                "storage curve {:,.0f} acre-ft ({:+.0f} %).".format(
+                    a_down, RES2D_SHORE_CELLS, half_band, abs(ring_area(perim)), wse0_u,
+                    IC_POINT_NAME, ic_xy[0], ic_xy[1], ic_ground, v_ac,
+                    res2d_info["pool_area_ac"], v_curve,
+                    100.0 * (v_ac - v_curve) / max(v_curve, 1e-9), u=units.len_name))
+            log(notes[-1])
+            off_ = (v_ac - v_curve) / max(v_curve, 1e-9)
+            if abs(off_) > RES2D_VOLUME_WARN:
+                # the 2D area routes the terrain's pool, not the curve's: a pool far off the
+                # curve gives a different breach (Soukup run3: 997 of 1,116 acre-ft, peak
+                # 7,322 cfs against the plugin's 12,240)
+                notes.append("WARNING: CHECK THE RESERVOIR: the pool on the HEC-RAS terrain "
+                             "holds {:,.0f} acre-ft below the starting pool, {:+.0f} % against "
+                             "the storage curve's {:,.0f}. {} Check the reservoir outline in "
+                             "the layout, the dam's storage record and the DEM datum, or build "
+                             "with reservoir='storage_area' to route the curve.".format(
+                                 v_ac, 100.0 * off_, v_curve,
+                                 "The carve could not make up the difference." if off_ < 0
+                                 else "The terrain holds more than the curve (the carve only "
+                                 "lowers ground)."))
+                log(notes[-1])
+
     # --- boundary: normal depth where the valley leaves the 2D area ---------------
     progress(70, "downstream boundary")
     dens = np.asarray(densify(perim, cell / 2.0, closed=True))
     zp = _sample(z, zx0, zy0, scell, dens)
-    dam_seg_d = point_segment_distance(dens[:, 0], dens[:, 1], edge_line)
+    dam_seg_d = point_segment_distance(dens[:, 0], dens[:, 1],
+                                       dam_poly if res2d else edge_line)
     ok = np.isfinite(zp) & (dam_seg_d > side + cell)
+    if res_zone is not None:
+        # 3.116.0: no outflow line on the reservoir or round the dam. 3.120.0: nor on the run's
+        # flooded area round the reservoir (the 2D area is no longer cut at the dam)
+        zone_ = res_zone.Buffer(side + cell, 4)
+        ok &= np.array([not zone_.Contains(_point(*q)) for q in dens])
     if not ok.any():
         raise HecRasModelError("no ground along the 2D perimeter away from the dam")
     zq = np.where(ok, zp, np.inf)
@@ -3750,7 +4454,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                          # 3.10.76: the channel band (class 'channel') takes the path
                          path=(path_m if (path_m is not None and use_path_dir
                                           and not band_channel) else None),
-                         spacing=bsp)
+                         spacing=bsp, two_sided=res2d)
         n0 = len(pts)
         pts, bst = hbl.enforce(pts, perim, bplan)
         prot = bst.pop("_protected")
@@ -3777,20 +4481,23 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
                                           toe_off + cell, bvals["bottom_elev"],
                                           side_slope=max(float(bvals.get("left_slope") or 0),
                                                          float(bvals.get("right_slope") or 0))
-                                          or None, z_top=top_u, t_min=-1.5 * tcell)
+                                          or None, z_top=top_u,
+                                          t_min=-(us_toe_off + cell) if res2d else -1.5 * tcell)
+                up_c = (us_toe_off + cell) if res2d else 1.5 * tcell
                 cut.update(corner_margin=round(cm, 2), flat_width=round(2 * fh, 1),
-                           upstream=round(1.5 * tcell, 1),
+                           upstream=round(up_c, 1),
                            side_slope=bvals.get("left_slope"),
                            corner_cells=cut2["cells"],
                            corner_max_cut=round(cut2["max_cut"], 2))
                 notes.append("Terrain: the breach cut runs {:.1f} {u} past each bottom corner "
                              "({:,.0f} {u} flat), then rises at the breach's side slope {:g}:1, "
-                             "and starts {:.0f} {u} upstream of the dam line (outside the 2D "
-                             "area), so the dam-row cells centred on the corners reach the "
-                             "breach bottom ({:,} more terrain cells lowered, by up to {:.1f} {u})."
+                             "and starts {:.0f} {u} upstream of the dam line ({}), so the "
+                             "dam-row cells centred on the corners reach the breach bottom "
+                             "({:,} more terrain cells lowered, by up to {:.1f} {u})."
                              .format(cm, 2 * fh, float(bvals.get("left_slope") or 0),
-                                     1.5 * tcell, cut2["cells"], cut2["max_cut"],
-                                     u=units.len_name))
+                                     up_c, "through the whole embankment: the reservoir side is "
+                                     "in the 2D area" if res2d else "outside the 2D area",
+                                     cut2["cells"], cut2["max_cut"], u=units.len_name))
                 log(notes[-1])
         notes.append("Breaklines: {} (length, cell size along it), and an even row of points "
                      "{:g} {u} apart along the dam{}; built into the computation points ({:,} "
@@ -3887,14 +4594,15 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     # HEC-RAS (Absaraka v2c / v2c_gmsh: cell 62974 / 64879 above the invert at station 809.6,
     # volume errors 38.7 % / >= 12 %)
     # (not for hecras_engine's hydrograph-inflow plan, which has no breach)
+    conn_sides = (1, -1) if res2d else (None,)          # 3.116.0: cells on both sides
     bcc = None if scope == "hydrograph" else breach_cells_precheck(
         pts, perim, conn_line, sc, bvals, top_u, terrain_tif, srs, cell, o,
-        bool(cut and "corner_margin" in cut), units)
+        bool(cut and "corner_margin" in cut), units, sides=conn_sides)
     if bcc is not None:
         site["breach_cells"] = {k: v for k, v in bcc.items() if k != "cells"}
         notes.append(bcc["note"])
         log(notes[-1])
-        record_run_report(os.path.join(model_dir, hecras.RUN_REPORT_JSON),
+        record_run_report(run_rep,
                           "hecras_breach_cells", bcc, log)
         if bcc["action"] == "fail":
             raise HecRasModelError(bcc["note"] + " Build with breach_cell_check='warn' to write "
@@ -3911,7 +4619,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
         weir_cell_fail_ft(o)
     try:
         wcc = weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, cell, o,
-                                  units)
+                                  units, sides=conn_sides)
     except Exception as e:                                       # noqa: BLE001
         if wmode == "fail":
             raise
@@ -3924,7 +4632,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
         site["weir_cells"] = {k: v for k, v in wcc.items() if k != "cells"}
         notes.append(wcc["note"])
         log(notes[-1])
-        record_run_report(os.path.join(model_dir, hecras.RUN_REPORT_JSON),
+        record_run_report(run_rep,
                           "hecras_weir_cells", wcc, log)
         if wcc["action"] == "fail":
             raise HecRasModelError(wcc["note"] + " Build with weir_cell_check='warn' to write "
@@ -4056,9 +4764,9 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
             if not 0.0 <= w <= 6.0:
                 raise HecRasModelError("breach_warmup_hr must be 0 to 6 h (got {:g})".format(w))
             start_hr = round(w * 60.0) / 60.0
-            if not o.get("sim_hours"):
+            if not o.get("sim_hours") and start_hr > 0:
                 sim += start_hr
-                sim_how = (sim_how or "") + "; plus the {:g} h warm-up before the breach".format(
+                sim_how = (sim_how or "") + "; plus the {:g} h before the breach".format(
                     start_hr)
         if o.get("sim_hours") and sim <= start_hr:
             raise HecRasModelError("sim_hours ({:g}) must be longer than the breach start "
@@ -4090,7 +4798,7 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
 
     hold = None
     if (spill_info and inflow_series is None and smode == "time" and start_hr and
-            o.get("warmup_hold", True)):
+            o.get("warmup_hold", True) and not res2d):
         # the spillway runs from the start; an inflow equal to its flow at the starting pool
         # until the breach starts keeps the pool there (and wets the channel below it); then
         # no inflow (sunny day)
@@ -4118,6 +4826,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     m.reservoir = [tuple(p) for p in reservoir]
     ev, res = storage_curve(dam, units)
     m.elev_volume = ev
+    m.reservoir_mode = "2d" if res2d else "storage_area"       # 3.116.0
+    m.ic_points = [(IC_POINT_NAME, float(ic_xy[0]), float(ic_xy[1]))] if res2d else []
     m.conn_line = conn_line
     m.weir = weir
     m.weir_width = units.from_ft(dam.crest_width_ft or 20.0)
@@ -4127,6 +4837,10 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     m.initial_wse = units.from_ft(wse0_ft)
     m.inflow = inflow_series
     m.base_flow = units.flow(o["base_flow_cfs"] * CFS)
+    if res2d and m.base_flow > 0:
+        notes.append("Base flow {:g} cfs not modelled: the reservoir is in the 2D area and has "
+                     "no inflow line (option reservoir='storage_area' takes a reservoir "
+                     "inflow).".format(float(o["base_flow_cfs"])))
     m.sim_hours = sim
     ts = dict(COURANT_DEFAULTS)
     ts.update({k: v for k, v in (o.get("time_step") or {}).items() if v is not None})
@@ -4142,6 +4856,35 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     m.d1d2_maxiter = int(sv["d1d2_maxiter"])
     m.d2_cores, cores_how = hsol.cores(int(len(pts)), sv)       # 3.10.85
     m.ic_time_hr = float(sv["ic_time_hr"])
+    # 3.116.0: the dam connection passes water at the starting pool when its weir (a
+    # spillway notch, or a low point) is below it
+    weir_low = min(float(z) for _, z in weir) if weir else None
+    weir_q0 = (weir_low is not None and weir_low < m.initial_wse - units.from_ft(0.01))
+    if (sv["_source"].get("ic_time_hr") == "default" and m.ic_time_hr > 0 and
+            ((not res2d and scope == "breach") or weir_q0)):
+        # 3.116.0: with the reservoir as a storage area HEC-RAS holds it at its starting level
+        # through the 2D warm-up and it drains into the 2D area before t = 0 (Soukup run2:
+        # 474 acre-ft below the dam at t = 0; Absaraka, outside review 2026-12-01: its 120 ft
+        # spillway notch at 1066.00 passed 2,500 cfs through the 0.5 h warm-up, 103 acre-ft
+        # of water made in the 2D area, against none without the warm-up), so no warm-up
+        # unless asked for. With the reservoir in the 2D area a weir below the pool drains
+        # the pool before t = 0 instead, so the breach would not start at the starting pool
+        m.ic_time_hr = 0.0
+        if res2d:
+            why_ = ("the dam connection's weir is at {:.2f} {u} ({}), below the starting pool "
+                    "{:.2f} {u}, so the pool would drain through it during the warm-up and the "
+                    "breach would start below the starting pool").format(
+                        weir_low, "the spillway notch" if spill_info else "its lowest point",
+                        m.initial_wse, u=units.len_name)
+        else:
+            why_ = ("the reservoir is a storage area, which HEC-RAS holds at its starting level "
+                    "through the warm-up, so {} into the 2D area before t = 0").format(
+                        "the water its dam connection passes at that level (weir at {:.2f} "
+                        "{}) would be added".format(weir_low, units.len_name) if weir_q0
+                        else "it would drain")
+        notes.append("2D warm-up off ('UNET D2 TotalICTime' blank): {} (set ic_time_hr to "
+                     "have one).".format(why_))
+        log(notes[-1])
     m.ic_ramp_frac = float(sv["ic_ramp_frac"])
     m.breach_progression = sv["breach_progression"]
     log("HEC-RAS 2D cores: {} ({}); IC ramp-up {:g} h (fraction {:g}); breach progression "
@@ -4199,23 +4942,29 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
     paths["layout"] = write_layout(os.path.join(out, "GIS", "HECRAS Layout.gpkg"), m, srs,
                                    bc_slope_how=how, P=P, skipped=sinfo["skipped"])
     # v3.10.22: the dam line and the breach along it, in the README and run_report.json
-    crest_rec.update(final_breach_station=round(float(sc), 1),
+    # the breach's station along the dam line (as breach_station_ft takes it); 3.120.0: on a
+    # connection run on past the dam's start, HEC-RAS's station is seal_s0 more
+    crest_rec.update(final_breach_station=round(float(sc - seal_s0), 1),
+                     connection_breach_station=round(float(sc), 1),
                      final_breach_xy=[round(float(v), 2) for v in (Ob + abb * sc)],
                      breach_frame={"along_bearing_deg": round(hcrest.bearing_deg(abb), 1),
                                    "downstream_bearing_deg": round(hcrest.bearing_deg(db), 1)},
                      connection_length=round(float(dam_len), 1), units=units.len_name,
                      model_crs=_epsg_text(srs))
     if crest_line is not None:
-        notes.append("Breach centre at station {:,.1f} {u} of the dam line: {}. The crest there "
-                     "runs {:.0f} degrees off the straight line across the flow (bearing {:.0f} "
-                     "against {:.0f}); the breach cut is a rectangle across the crest, "
+        notes.append("Breach centre at station {:,.1f} {u} of the dam line{}: {}. The crest "
+                     "there runs {:.0f} degrees off the straight line across the flow (bearing "
+                     "{:.0f} against {:.0f}); the breach cut is a rectangle across the crest, "
                      "downstream at bearing {:.0f}.".format(
-                         sc, crest_rec.get("breach_how"), crest_rec.get("skew_deg") or 0.0,
+                         sc - seal_s0, " (station {:,.1f} of the dam connection, which starts "
+                         "{:,.1f} {u} before the dam)".format(sc, seal_s0, u=units.len_name)
+                         if seal_s0 > 0 else "",
+                         crest_rec.get("breach_how"), crest_rec.get("skew_deg") or 0.0,
                          crest_rec.get("crest_bearing_deg") or 0.0,
                          crest_rec.get("straight_bearing_deg") or 0.0,
                          hcrest.bearing_deg(db), u=units.len_name))
         log(notes[-1])
-    record_run_report(os.path.join(model_dir, hecras.RUN_REPORT_JSON), "hecras_dam_line",
+    record_run_report(run_rep, "hecras_dam_line",
                       dict(crest_rec, folder=out), log)
     info = {"crs": _epsg_text(srs), "crs_why": why, "units": units.label,
             "len_name": units.len_name, "cell": cell, "cell_chosen": bool(o["cell_ft"]),
@@ -4239,7 +4988,9 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
             "dam_axis": crest_rec,              # v3.10.22
             # v3.10.22
             "breach_start": {"mode": smode, "start_hr": start_hr,
-                             "trigger_wse": bvals.get("trigger_wse")},
+                             "trigger_wse": bvals.get("trigger_wse"),
+                             "ic_time_hr": m.ic_time_hr},
+            "reservoir": res2d_info,            # 3.116.0
             "hec_breach_mode": hmode, "spillway": spill_info,
             "tolerances": {"name": tname, "values": tvals}, "mesh_seeds": seeds_info,
             # 3.10.85
@@ -4257,10 +5008,10 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
             "work_wkt": (work.ExportToWkt() if work is not None else None)}
     paths["readme"] = write_readme(os.path.join(out, "README_HECRAS.md"), m, info, notes, dam,
                                    params)
-    record_inflow_status(os.path.join(model_dir, hecras.RUN_REPORT_JSON), inflow_status,
+    record_inflow_status(run_rep, inflow_status,
                          srs, work, units, log)
     # v3.10.22: the mesh-point setting (and the gmsh version) in the run's run_report.json
-    record_run_report(os.path.join(model_dir, hecras.RUN_REPORT_JSON), "hecras_mesh_seeds",
+    record_run_report(run_rep, "hecras_mesh_seeds",
                       dict(seeds_info, folder=out), log)
     progress(100, "done")
     return {"folder": out, "paths": paths, "model": m, "info": info, "notes": notes,
@@ -4279,8 +5030,27 @@ def _breach_cells_row(bc, L):
             bc["invert"], bc.get("worst_above") or 0.0, bc.get("bad"), u=L)
 
 
+def merge_breach_checks(rs, sides):
+    """3.116.0: one breach-cell check from the checks of each side of a dam connection inside
+    the 2D area (sides +1 / -1: left / right of the line); a single check is returned as is."""
+    if len(rs) == 1:
+        return rs[0]
+    tops = [r["worst_above"] for r in rs if r["worst_above"] is not None]
+    out = dict(rs[0])
+    out.update(ok=all(r["ok"] for r in rs), bad=sum(r["bad"] for r in rs),
+               bottom_cells=sum(r["bottom_cells"] for r in rs),
+               side_warn=sum(r["side_warn"] for r in rs),
+               worst_above=max(tops) if tops else None,
+               cells=[dict(c, face_side=s) for r, s in zip(rs, sides) for c in r["cells"]],
+               bad_cells=[dict(c, face_side=s) for r, s in zip(rs, sides)
+                          for c in r["bad_cells"]],
+               sides=[{"face_side": s, "ok": r["ok"], "bad": r["bad"],
+                       "worst_above": r["worst_above"]} for r, s in zip(rs, sides)])
+    return out
+
+
 def breach_cells_precheck(pts, perim, conn_line, sc, bvals, top_u, terrain_tif, srs, cell, o,
-                          cut_on, units):
+                          cut_on, units, sides=(None,)):
     """v2d: every cell fronting the final breach bottom on the dam connection must reach the
     final invert (hecras_breaklines.breach_cell_check on the written terrain). Option
     breach_cell_check: 'auto' (default: fail when the corner-centred dam row and the corner
@@ -4302,12 +5072,13 @@ def breach_cells_precheck(pts, perim, conn_line, sc, bvals, top_u, terrain_tif, 
     try:
         ras = _tif_window(terrain_tif, (lo_xy[0], lo_xy[1], hi_xy[0], hi_xy[1]), srs,
                           max_cells=6000)
-        r = hbl.breach_cell_check(pts, perim, cl, sc - half, sc + half, bvals["bottom_elev"],
-                                  ras, top=top_u,
-                                  side_slope=float(bvals.get("left_slope") or 0) or None,
-                                  tol=units.from_ft(hbl.BREACH_CELL_TOL),
-                                  station_tol=units.from_ft(hbl.BREACH_STATION_TOL),
-                                  step=units.from_ft(0.1))
+        rs = [hbl.breach_cell_check(pts, perim, cl, sc - half, sc + half, bvals["bottom_elev"],
+                                    ras, top=top_u,
+                                    side_slope=float(bvals.get("left_slope") or 0) or None,
+                                    tol=units.from_ft(hbl.BREACH_CELL_TOL),
+                                    station_tol=units.from_ft(hbl.BREACH_STATION_TOL),
+                                    step=units.from_ft(0.1), face_side=s_) for s_ in sides]
+        r = merge_breach_checks(rs, sides)
     except ImportError:                                 # pragma: no cover - no scipy
         return None
     r["terrain_cell"] = round(float(ras[3]), 3)
@@ -4403,7 +5174,8 @@ def weir_cell_rows(runs, zmin, weir, tol=0.0):
     return rows, bad
 
 
-def weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, cell, o, units):
+def weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, cell, o, units,
+                        sides=(None,)):
     """3.10.54, CHECK ONLY (the terrain and the weir are not changed): the cells along the dam
     connection where the weir is below the top of dam (the spillway notch; elsewhere the weir is
     the top of dam or the ground above it) against their lowest ground on the written terrain,
@@ -4422,7 +5194,9 @@ def weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, ce
     if not (el < below).any():
         return None
     try:
-        runs = hbl.connection_cells(pts, perim, conn_line, units.from_ft(0.1))
+        # 3.116.0: sides (1, -1): a dam connection inside the 2D area, cells on both sides
+        runs = [r_ for s_ in sides for r_ in hbl.connection_cells(
+            pts, perim, conn_line, units.from_ft(0.1), face_side=s_)]
     except ImportError:                                 # pragma: no cover - no scipy
         return None
     low = []
@@ -4598,8 +5372,16 @@ def write_layout(path, m, srs, bc_slope_how="", P=None, skipped=()):
     layer("2D flow area", ogr.wkbPolygon, [(_polygon(m.perimeter), {
         "name": AREA_NAME, "cell_size": float(m.cell), "cells": str(len(m.points)),
         "manning_n": float(m.manning_n), "units": u})])
-    layer("Reservoir storage area", ogr.wkbPolygon, [(_polygon(m.reservoir), {
-        "name": SA_NAME, "note": "display only; HEC-RAS uses the elevation-volume curve"})])
+    if getattr(m, "reservoir_mode", "storage_area") == "2d":
+        # 3.116.0: the reservoir is in the 2D area; the pool starts at the IC point's level
+        layer("Reservoir (in the 2D area)", ogr.wkbPolygon, [(_polygon(m.reservoir), {
+            "name": SA_NAME, "note": "outline of the pool on the terrain (display only); the "
+            "2D area holds it and the IC point sets its starting level"})])
+        layer("IC points", ogr.wkbPoint, [(_point(x, y), {
+            "name": n, "wse": float(m.initial_wse), "units": u}) for n, x, y in m.ic_points])
+    else:
+        layer("Reservoir storage area", ogr.wkbPolygon, [(_polygon(m.reservoir), {
+            "name": SA_NAME, "note": "display only; HEC-RAS uses the elevation-volume curve"})])
     b = m.breach
     layer("Dam connection", ogr.wkbLineString, [(_line(m.conn_line), {
         "name": CONN_NAME, "breach_center_sta": float(b["center_station"]),
@@ -4723,22 +5505,49 @@ def _site_rows(site, L):
     return rows
 
 
+def reservoir_row(m, info, L):
+    """3.116.0: the README row on the reservoir (storage area curve, or the pool in 2D)."""
+    if getattr(m, "reservoir_mode", "storage_area") != "2d":
+        return ("| Reservoir curve | {} points | the plugin's storage law: storage at the top of "
+                "dam, surface area, dam height (exponent {:.2f}) |".format(
+                    len(m.elev_volume), info["storage_exponent"]))
+    r = info.get("reservoir") or {}
+    c = r.get("carve") or {}
+    return ("| Reservoir | in the 2D area: {:,.0f} acre-ft below the starting pool on the "
+            "terrain, {:,.0f} ac | the storage curve holds {:,.0f} acre-ft there; bed {} |".format(
+                r.get("pool_volume_acft") or 0.0, r.get("pool_area_ac") or 0.0,
+                r.get("curve_volume_acft") or 0.0,
+                "carved to the curve ({} bed)".format(c.get("bed_method"))
+                if c.get("applied") else "as the DEM shows it ({})".format(
+                    c.get("why") or "not carved")))
+
+
 def write_readme(path, m, info, notes, dam, params):
     u = m.units
     L = u.len_name
     b = info["breach"]
+    res2d = getattr(m, "reservoir_mode", "storage_area") == "2d"
     lines = [
         "# HEC-RAS model: {}".format(m.title), "",
-        "Built by the DamIT Runner the way HEC's tutorial *Dam Breach - Simple 2D "
-        "Geometry* builds a model: the reservoir is a storage area, the dam is an SA/2D "
-        "connection with the breach, and the valley below is a 2D flow area. **The values "
-        "are the plugin's screening estimates; review them before a submittal.**", "",
+        (("Built by the DamIT Runner with the reservoir inside the 2D flow area: one "
+          "2D area holds the pool (its terrain, the bed carved to the storage curve where the "
+          "DEM holds less) and the valley below; the dam is a 2D-to-2D connection on the crest "
+          "with the breach, and an IC point starts the pool at its level. ")
+         if res2d else
+         ("Built by the DamIT Runner the way HEC's tutorial *Dam Breach - Simple 2D "
+          "Geometry* builds a model: the reservoir is a storage area, the dam is an SA/2D "
+          "connection with the breach, and the valley below is a 2D flow area. ")) +
+        "**The values are the plugin's screening estimates; review them before a "
+        "submittal.**", "",
         "## Files", "",
         "| File | What |", "|---|---|",
         "| `{0}.prj` | HEC-RAS project ({1}) |".format(m.name, u.label),
-        "| `{0}.g01` | Geometry: storage area, 2D area ({1:,} cells of {2:g} {3}), dam "
-        "connection, boundary line |".format(m.name, info["cells"], info["cell"], L),
-        "| `{0}.u01` | Unsteady flow: initial pool, inflow, normal depth |".format(m.name),
+        "| `{0}.g01` | Geometry: {4}2D area ({1:,} cells of {2:g} {3}), dam "
+        "connection, boundary line{5} |".format(m.name, info["cells"], info["cell"], L,
+                                                "" if res2d else "storage area, ",
+                                                ", IC point" if res2d else ""),
+        "| `{0}.u01` | Unsteady flow: {1}, normal depth |".format(
+            m.name, "the pool's level at the IC point" if res2d else "initial pool, inflow"),
         "| `{0}.p01` | Plan: {1:g} h, {2} time step, {3}, the breach |".format(
             m.name, info["sim_hours"], info["comp_interval"], info["equation"]),
         "| `{0}.rasmap` | RAS Mapper: projection and geometry |".format(m.name),
@@ -4770,17 +5579,16 @@ def write_readme(path, m, info, notes, dam, params):
         "| Coordinate system | {} | {} |".format(info["crs"], info["crs_why"]),
         "| DEM elevations | {} | {} |".format(L, info["dem_z"]),
         "| 2D area | {:,.0f} {}2 | flooded extent of the run + {:,.0f} {} each side + {:,.0f} {} "
-        "at the end of the inundation, cut along the dam line |".format(
-            info["area"], L, info["side_buffer"], L, info["end_buffer"], L),
+        "at the end of the inundation, cut along the dam line{} |".format(
+            info["area"], L, info["side_buffer"], L, info["end_buffer"], L,
+            ", joined with the reservoir and a band along the dam" if res2d else ""),
         "| Cell size | {:g} {} | {} |".format(info["cell"], L,
                                              "chosen" if info.get("cell_chosen") else
                                              "about {:,} cells".format(DEFAULTS["target_cells"])),
         "| Manning's n | {:g} | the run's default n |".format(m.manning_n),
-        "| Reservoir curve | {} points | the plugin's storage law: storage at the top of dam, "
-        "surface area, dam height (exponent {:.2f}) |".format(len(m.elev_volume),
-                                                             info["storage_exponent"]),
-        "| Initial pool | {:.2f} {} | the run's starting water surface |".format(
-            info["initial_wse"], L),
+        reservoir_row(m, info, L),
+        "| Initial pool | {:.2f} {} | the run's starting water surface{} |".format(
+            info["initial_wse"], L, " (IC point '{}')".format(IC_POINT_NAME) if res2d else ""),
         "| Dam weir | {} points along {:,.0f} {} | top of dam {:.2f}, or the ground where "
         "higher; coefficient {:g} |".format(info["weir_points"], info["dam_line"], L,
                                             u.from_ft(dam.top_of_dam_ft), m.weir_coef),
@@ -4902,12 +5710,19 @@ def write_readme(path, m, info, notes, dam, params):
 def breach_start_row(b, info, L):
     """v3.10.22: the README row on when the breach starts."""
     if b.get("start_mode") == "time":
-        return ("| Breach start | at {:g} h (set time) | {} |".format(
-            b.get("start_hr") or 0.0,
-            "the run's breach initiation in the flood record" if info["scenario"] == "flood"
-            else "sunny day: a {:g} h warm-up with the pool at its starting level, then the "
-            "breach; add {:g} h to the plugin's times to compare".format(
-                b.get("start_hr") or 0.0, b.get("start_hr") or 0.0)))
+        ic = float((info.get("breach_start") or {}).get("ic_time_hr") or 0.0)
+        st = float(b.get("start_hr") or 0.0)
+        if info["scenario"] == "flood":
+            how = "the run's breach initiation in the flood record"
+        elif st <= 0:
+            # 3.116.0 (PierreD 2026-12-01): the breach at 0:00, after the warm-up
+            how = ("sunny day: the breach starts at 0:00{}; the plugin's times and HEC-RAS's "
+                   "line up".format(", after a {:g} h 2D warm-up that HEC-RAS runs before t = 0 "
+                                    "('UNET D2 TotalICTime')".format(ic) if ic > 0 else ""))
+        else:
+            how = ("sunny day: {:g} h with the pool at its starting level, then the breach; add "
+                   "{:g} h to the plugin's times to compare".format(st, st))
+        return "| Breach start | at {:g} h (set time) | {} |".format(st, how)
     return "| Breach trigger | water surface {:.2f} {} | {} |".format(
         b["trigger_wse"], L, "the run's trigger" if info["scenario"] == "flood" else
         "sunny day: the breach starts with the run")
