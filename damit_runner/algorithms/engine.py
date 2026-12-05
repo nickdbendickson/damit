@@ -84,7 +84,9 @@ FLOOD_ENGINES = ("lisflood", "gpu", "gpu-sgc", "gpu-fv", "gpu-fv2", "gpu-dg2", "
 FLOOD_ENGINES_TEXT = [
     "LISFLOOD-FP (the standard engine)",
     "Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU)",
-    "Boann, sub-grid channels (narrow rivers the grid cannot resolve)",
+    # DamIT Runner 0.23.0 (Boann 8.8.0): index 2 (gpu-sgc) is retired but keeps its slot so later
+    # indices do not move; choosing it stops with lisflood.SGC_RETIRED_MSG
+    "Retired: Boann, sub-grid channels (use sub-grid local inertial instead)",
     "Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps)",
     "Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2)",
     "Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2)",
@@ -1120,10 +1122,12 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         self._text("LISFLOOD_EXE", "LISFLOOD-FP executable (empty = provider setting or an "
                    "installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine "
                    "- a numpy approximation, NOT LISFLOOD-FP)", advanced=True)
-        # 3.22.0: the flood engine, a choice of its own (appended; LISFLOOD-FP stays the default)
+        # 3.121.0: Boann, fast is the default (index 1). Index 0 stays LISFLOOD-FP so a saved
+        # model that stored 0 still runs LISFLOOD-FP. Do not reorder this list.
         p = QgsProcessingParameterEnum("FLOOD_ENGINE", "Flood engine", FLOOD_ENGINES_TEXT,
-                                       defaultValue=0, optional=True)
-        _set_help(p, "LISFLOOD-FP: the executable below, else the provider setting, else an "
+                                       defaultValue=1, optional=True)
+        _set_help(p, "Starting choice: Boann, fast (ACC / local inertial), the same scheme as "
+                  "LISFLOOD-FP's ACC. LISFLOOD-FP: the executable below, else the provider setting, else an "
                   "installed one. Boann (GPU engine): LISFLOOD-FP 8.3's ACC (local inertial) scheme "
                   "rewritten as GPU kernels; it runs on the Apple GPU through Metal, and on other "
                   "computers on the CPU build of the same kernels (compiled once with a C++ "
@@ -1143,11 +1147,12 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         # each engine's stable default. Both reach LISFLOOD-FP and Boann through the .par; every
         # Boann solver caps the Courant number at its own stability ceiling, and a run that loses
         # its mass balance still falls back to the stable settings regardless of what is set here.
+        # 3.114.0: the ACC-family default is 0.6 since 3.105.0 / Boann 8.0.0 (was "~0.7")
         self._num("CFL", "Courant number for the flood solver (empty = each engine's stable "
-                  "default: ~0.7 ACC and sub-grid channels, 0.45 shock-capturing, 1/3 "
-                  "discontinuous Galerkin). Lower = more robust and slower; the engine caps it "
-                  "at its own stability limit.", optional=True, minimum=0.05, maximum=1.0,
-                  advanced=True)
+                  "default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 "
+                  "shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; "
+                  "the engine caps it at its own stability limit.", optional=True, minimum=0.05,
+                  maximum=1.0, advanced=True)
         self._num("THETA", "Momentum weighting theta for the local-inertial solver (ACC / "
                   "sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the "
                   "de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. "
@@ -1203,25 +1208,32 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                 parameters.get("FLOOD_ENGINE") not in (None, ""):
             _eng = FLOOD_ENGINES[self.parameterAsEnum(parameters, "FLOOD_ENGINE", context)]
             # Delegate to resolve_exe so every Boann engine the dropdown offers (gpu / gpu-fv /
-            # gpu-fv2 / gpu-dg2 / gpu-sgc) maps from one list. Inlining the branches here is what
-            # left gpu-sgc unreachable from the dropdown when #446 added it (Runner 3.38.0).
+            # gpu-fv2 / gpu-dg2 / gpu-subfv / gpu-subli) maps from one list. Inlining the branches
+            # here once left an engine unreachable from the dropdown (Runner 3.38.0). 3.128.0: the
+            # retired gpu-sgc slot raises ModelError, shown as a Processing error.
             if _eng == "auto":
                 _lf = exe if exe and os.path.isfile(exe) else data_conventions.detect_lisflood()
                 return lfmod.choose_auto(_lf, _cell)[0]
             if _eng != "lisflood":
-                return lfmod.resolve_exe(_eng)
+                try:
+                    return lfmod.resolve_exe(_eng)
+                except ModelError as e:
+                    raise QgsProcessingException(str(e))
         # Opt in to the built-in screening engine ONLY by an explicit act: the word "builtin" in
         # the field, or the provider flag. It is never selected just because the field is empty,
         # so the numpy approximation can never silently stand in for LISFLOOD-FP (M5 safety).
         # 3.22.0: an engine named by word in the executable field (builtin, or a Boann engine:
-        # gpu / gpu-fv / gpu-fv2 / gpu-dg2 / gpu-sgc). resolve_exe owns the one word->engine list,
-        # so a new engine never has to be added here too. An empty field stays empty (resolve_exe
+        # gpu / gpu-fv / gpu-fv2 / gpu-dg2 / gpu-subfv / gpu-subli). resolve_exe owns the one
+        # word->engine list, so a new engine never has to be added here too. An empty field stays empty (resolve_exe
         # returns it unchanged), so the built-in numpy approximation is never silently selected
         # (M5 safety) and a real path falls through to the file check below.
         if exe and lfmod.is_auto_word(exe):
             return lfmod.choose_auto(data_conventions.detect_lisflood(), _cell)[0]
         if exe:
-            _resolved = lfmod.resolve_exe(exe)
+            try:
+                _resolved = lfmod.resolve_exe(exe)
+            except ModelError as e:                 # 3.131.0: the retired gpu-sgc engine
+                raise QgsProcessingException(str(e))
             if _resolved != str(exe).strip():
                 return _resolved
         if not exe or not os.path.isfile(exe):
@@ -1292,7 +1304,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                 return flag + ": the {} path is not a file".format(w)
             return "auto-detected: the {} path is not a file".format(w)
         return source(lf_set, exe, True), source(an_set, py, False), problems
-    def run_settings(self, parameters, context, method=None, need_models=True):
+
+    def run_settings(self, parameters, context, method=None, need_models=True, feedback=None):
         g = lambda n: self.parameterAsDouble(parameters, n, context)
         exe = self.find_lisflood(parameters, context)
         py = self.find_anuga(parameters, context)
@@ -1469,9 +1482,37 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                 parameters.get("ELEV_DATUM") not in (None, ""):               # 3.12.0
             st.elev_datum = ELEV_DATUMS[min(len(ELEV_DATUMS) - 1, max(0, self.parameterAsEnum(
                 parameters, "ELEV_DATUM", context)))][0]
+        self._cfl_workbook_warning(st, feedback)
         self._inputs = {}
         st.input_files = self._inputs        # filled as the inputs are read; see _record
         return st
+
+    def _cfl_workbook_warning(self, st, feedback=None):
+        """3.114.0: warn (run log and the QGIS message log, never an error) when the suite settings
+        workbook set this tool's CFL to lisflood.WORKBOOK_CFL_WARN or more and the run is ACC
+        family: the workbook overrides the 0.6 default. Returns the warning or None; never raises."""
+        try:
+            from ..core import lisflood as _lf
+            try:
+                from ..compat import settings as _DS
+                wb = _DS.current_path()
+            except Exception:                                    # noqa
+                wb = ""
+            note = _lf.workbook_cfl_warning(
+                getattr(self, "_nd_applied", None), getattr(st, "user_cfl", None),
+                getattr(st, "lisflood_exe", None),
+                getattr(st, "lisflood_solver", _lf.SOLVER_ACC), wb)
+        except Exception:                                        # noqa - a hint, never a stop
+            return None
+        self._cfl_note = note
+        if not note:
+            return None
+        if feedback is not None:
+            try:
+                (getattr(feedback, "pushWarning", None) or feedback.pushInfo)("Check: " + note)
+            except Exception:                                    # noqa
+                pass
+        return note
 
     def _record(self, label, path):
         """Remember an input file for the run manifest (hashes are taken at the end of the run)."""
@@ -2264,7 +2305,7 @@ class RunDamAlgorithm(_Base):
     def prepare(self, parameters, context, feedback):
         """(dam, st, src, writer, dam_xy, inflow_xy, folder) for one dam."""
         dam = self.dam_from_params(parameters, context)
-        st = self.run_settings(parameters, context)
+        st = self.run_settings(parameters, context, feedback=feedback)
         dem = self.parameterAsRasterLayer(parameters, "DEM", context)
         pt = self.dam_point(parameters, context, dem.crs())
         src, writer, to_work, work = self.gis(parameters, context, dem.crs(), pt)
@@ -2913,7 +2954,7 @@ class BatchAlgorithm(_Base):
             raise QgsProcessingException("No dams layer")
         base_st = self.run_settings(parameters, context,
                                     METHODS[self.parameterAsEnum(parameters, "METHOD",
-                                                                 context)][0])
+                                                                 context)][0], feedback=feedback)
         scen_i = self.parameterAsEnum(parameters, "SCENARIO", context)
         fld = self._mapping(parameters, context, src_layer, feedback)
         if not fld.get("F_ID"):
@@ -3212,7 +3253,8 @@ class CascadeAlgorithm(_Base):
         if src_layer is None:
             raise QgsProcessingException("No dams layer")
         st = self.run_settings(parameters, context,
-                               METHODS[self.parameterAsEnum(parameters, "METHOD", context)][0])
+                               METHODS[self.parameterAsEnum(parameters, "METHOD", context)][0],
+                               feedback=feedback)
         st.scenario = workflow.SCENARIO_SUNNY
         names = qio.field_names(src_layer)
         auto, _how = data_conventions.suggest_fields(names)

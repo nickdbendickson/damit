@@ -99,6 +99,9 @@ class LaunchersAreCovered(unittest.TestCase):
             "interpreters are then version-checked (check_anuga, engines probes)",
         "damit_pmp/runner_shared/data_conventions.py":
             "sha-pinned twin of the runner's data_conventions; conda env discovery only",
+        "damit_runner/core/provenance.py":
+            "run manifest v2 (DamSafety Runner 3.123.0): runs `<engine> --version` with a "
+            "10 s timeout only to record the engine's version string, never a model run",
         "damit_runner/core/report_docx.py":
             "spawns document tooling (pandoc/ffmpeg) for report rendering, not a solver",
         "damit_runner/core/solve_gate.py":

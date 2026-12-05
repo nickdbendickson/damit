@@ -55,7 +55,7 @@ def main(argv=None):
     sys.path.insert(0, plugins)
     from damit_runner.boann.hydro import backends as be
     from damit_runner.boann.hydro import engine as mfe, engine_fv as fve, engine_fv2 as fv2e
-    from damit_runner.boann.hydro import engine_dg2 as dg2e, engine_sgc as sgce
+    from damit_runner.boann.hydro import engine_dg2 as dg2e
     from damit_runner.boann.hydro import engine_subfv as sfve, subfv_backend as sfb
     from damit_runner.boann.hydro import engine_subli as slie, subli_backend as slb
     from damit_runner.boann.hydro.cases import valley_deck
@@ -105,7 +105,7 @@ def main(argv=None):
         print("4. every engine's library from prebuilt/")
         engines = (("acc", mfe.run_par, be.FLOOD_SPEC), ("fv", fve.run_par, be.FV_SPEC),
                    ("fv2", fv2e.run_par, be.FV2_SPEC), ("dg2", dg2e.run_par, be.DG2_SPEC),
-                   ("sgc", sgce.run_par, be.SGC_SPEC), ("subfv", sfve.run_par, sfb.SUBFV_SPEC),
+                   ("subfv", sfve.run_par, sfb.SUBFV_SPEC),
                    ("subli", slie.run_par, slb.SUBLI_SPEC))
         for name, run, spec in engines:
             try:
