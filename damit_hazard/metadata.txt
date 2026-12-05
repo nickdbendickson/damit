@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.7.0
+version=0.8.0
 icon=icon.svg
 author=PierreD
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,13 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.8.0 - 2026-12-05
+      * North Dakota M8a: an overtopped county, city or other public road with no AADT is Low pending
+        a real count (flag m8a_no_count), the same rule as DamSafety (its PR 614). It used to be left
+        unscored. A real count still decides; US / state highways keep Significant (Medium); a road
+        whose class and AADT are both unknown is still not scored (m8a_unknown). Set in DamIT Catalog
+        hazard.json methods.M8a.params (unknown_aadt_class 1; 2 makes it Medium). No ND class moves:
+        Low is ND's lowest class, so the road now shows as a Low hit with a flag instead of no hit.
     0.7.0 - 2026-11-30
       * Receptors needing review (engine/review_needed.py). With USA Structures footprints given
         (USA_STRUCTURES), damit:classify lists the structures an engineer should look at: a structure

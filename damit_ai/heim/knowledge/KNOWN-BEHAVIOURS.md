@@ -95,7 +95,8 @@ the model can be asked directly, with nothing looked up (`heim-chat --bare`, or 
   `nodata_flood_edge` path is unused on coarse grids once ground is available. A scored NoData cell goes to a person
   (`HAZARD_REVIEW`). A dry (finite 0) cell stays dry; a NoData cell with no wet neighbour stays dry and is not flagged.
   A structure on a dry cell beside deep water can still be missed by a coarse grid: flag it for a person. DamIT Hazard
-  does not score roads with unknown class or AADT (M8a); the older DamSafety plugin scored them Medium by assumption.
+  scores a county, city or other public road with no AADT Low pending a real count (M8a, flag `m8a_no_count`), the
+  same rule as DamSafety; a road whose class and AADT are both unknown is not scored (`m8a_unknown`).
 - **Peak depth and peak velocity are maxima over wet cells** (depth of 0.1 ft or more; option C, 1 Nov 2026: the two
   peaks may come from different cells). When they do, Hazard flags `dv_cells_differ`; depth × velocity (`dv_ft2s`,
   `dv_source=cells`, what the DV thresholds read) stays the largest same-cell product, and peak depth × peak velocity
