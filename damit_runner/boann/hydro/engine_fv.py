@@ -1,4 +1,4 @@
-"""Boann, shock-capturing: the HLLC finite-volume solver. The same LISFLOOD-FP input/output files as the
+"""Boann, shock-capturing: the HLLC finite-volume solver. The same .par deck and result files as the
 local-inertial engine (engine.py), but run with the well-balanced HLLC finite-volume scheme of
 kernels_fv.metal. It resolves hydraulic jumps and dam-break fronts the diffusive ACC scheme
 smooths, at the cost of a shorter time step (CFL on |u|+c, not sqrt(g h)).
@@ -17,8 +17,9 @@ import numpy as np
 
 from . import deckio as bl
 from . import backends as be
-from . import engine as mfe
-from .engine import Deck, _f, _setf
+from . import tracker
+from . import fvdeck as mfe
+from .fvdeck import Deck, _f, _setf
 
 NAME = "Boann, shock-capturing (HLLC finite volume, on the GPU via Metal)"
 VERSION = "0.5.0"     # 0.5.0 (Boann 8.5.0): edge ghost cells restated from the Boann 9 spec; only water-level edges move. 0.4.0 (Boann 6.8.0): water-level (HFIX / HVAR) edge faces (new input, no existing
@@ -175,7 +176,10 @@ class Engine:
         out = {"t_local": _f(st, S_T), "dt": _f(st, S_LASTDT), "steps": int(st[S_STEPS]),
                "min_dt": _f(st, S_MINDT), "vin": _f(st, S_VIN), "vout": _f(st, S_VOUT),
                "clip": int(st[S_CLIP]) * MF_FIX, "qin": _f(st, S_QIN),
-               "qout": int(st[S_QOUT]) * MF_FIX,
+               # FV2 / DG2 add the free-edge outflow in both SSP-RK2 stages (k_end takes half the
+               # sum into VOUT); the .mass Qout is the step's rate, so it takes half too (Boann
+               # 8.11.0: it was the two-stage sum, twice the true rate)
+               "qout": int(st[S_QOUT]) * MF_FIX * (0.5 if self.scheme in ("fv2", "dg2") else 1.0),
                "vrain": _f(st, S_RAIND) * getattr(self, "rain_area", 0.0)}
         rmin, rmax, cmin, cmax = (int(st[k]) for k in (S_RMIN, S_RMAX, S_CMIN, S_CMAX))
         if out["steps"]:
@@ -195,6 +199,7 @@ def run_par(par_path, progress=None, cancel=None, log=None, backend="auto", orde
             log(msg)
 
     deck = Deck(par_path)
+    deck.boann_par_path = os.path.abspath(par_path)     # for tracker.py's case keys
     if int(order) >= 2:                    # FV1 adds rainfall (ACC-matched); FV2/DG2 do not yet
         mfe.refuse_rain(deck, "FV2 / DG2")
     spec = (be.DG2_SPEC if int(order) >= 3 else
@@ -270,6 +275,27 @@ def _run(d, bk, progress, cancel, say, limiter=False):
     br = getattr(d, "breach", None)
     if br is not None:
         br.open_pool(root, eng)
+    trk = None
+    if getattr(d, "boann_par_path", None):
+        trk = tracker.for_run(d.boann_par_path, ny, nx, xll, yll, dx, d.z, d.valid, sim, saveint)
+
+    def track(tt):
+        h = h_out()
+        if eng.is_dg2:
+            hu, hv = a["Uhu"][0::3], a["Uhv"][0::3]
+        else:
+            hu, hv = a["hu"], a["hv"]
+        hu = np.asarray(hu, np.float64).reshape(ny, nx)
+        hv = np.asarray(hv, np.float64).reshape(ny, nx)
+        wet = h > tracker.VEL_DEPTH
+        hs = np.where(wet, h, 1.0)
+        # hv is positive toward increasing row (south); v is north
+        trk.sample(tt, h, np.where(wet, hu / hs, 0.0), np.where(wet, -hv / hs, 0.0),
+                   faces=(np.asarray(a["fxh"], np.float64).reshape(ny, nx + 1),
+                          np.asarray(a["fyh"], np.float64).reshape(ny + 1, nx)))
+
+    if trk is not None:
+        track(0.0)
 
     def write_mass(tt):
         vol = volume()
@@ -332,6 +358,8 @@ def _run(d, bk, progress, cancel, say, limiter=False):
                 if br is not None:
                     br.pool_row(eng, t)
                 next_mass += massint
+            if trk is not None and trk.due(t):
+                track(t)
             now = time.time()
             if progress and now - last_prog > 2.0:
                 progress(t, sim)
@@ -381,6 +409,8 @@ def _run(d, bk, progress, cancel, say, limiter=False):
     stats["profile"] = bk.profile() if hasattr(bk, "profile") else None
     if br is not None:
         stats["breach"] = br.stats()
+    if trk is not None:
+        stats.update(trk.finish(root))
     say("Boann, shock-capturing ({}, {}): {} steps, {:.2f} h simulated in {:.1f} min; volume error {:.3g} m3 "
         "of {:.4g} m3 injected.".format(bk.kind, bk.device, steps, t / 3600.0, wall / 60.0,
                                         stats["mass_error_m3"], vin))

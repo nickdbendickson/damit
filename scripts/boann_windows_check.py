@@ -57,7 +57,8 @@ def main(argv=None):
     from damit_runner.boann.hydro import engine as mfe, engine_fv as fve, engine_fv2 as fv2e
     from damit_runner.boann.hydro import engine_dg2 as dg2e
     from damit_runner.boann.hydro import engine_subfv as sfve, subfv_backend as sfb
-    from damit_runner.boann.hydro import engine_subli as slie, subli_backend as slb
+    from damit_runner.boann.hydro import engine_nit as nie, nit_backend as nib
+    from damit_runner.boann.hydro import acc9_backend as a9b
     from damit_runner.boann.hydro.cases import valley_deck
     from damit_runner.boann.hydro.version import BOANN_VERSION
     from damit_runner.boann.grid import cases as mt_cases, fill as mt_fill
@@ -103,10 +104,11 @@ def main(argv=None):
                 print("FAIL {:6s} {}\n{}".format(solver, e, "\n".join(out[-30:])))
 
         print("4. every engine's library from prebuilt/")
-        engines = (("acc", mfe.run_par, be.FLOOD_SPEC), ("fv", fve.run_par, be.FV_SPEC),
+        # Boann 9.0.0: acc is the clean-room engine (acc9_backend); NIT replaced sub-grid LI
+        engines = (("acc", mfe.run_par, a9b.ACC9_SPEC), ("fv", fve.run_par, be.FV_SPEC),
                    ("fv2", fv2e.run_par, be.FV2_SPEC), ("dg2", dg2e.run_par, be.DG2_SPEC),
                    ("subfv", sfve.run_par, sfb.SUBFV_SPEC),
-                   ("subli", slie.run_par, slb.SUBLI_SPEC))
+                   ("nit", nie.run_par, nib.NIT_SPEC))
         for name, run, spec in engines:
             try:
                 bk = be.CpuBackend(spec)

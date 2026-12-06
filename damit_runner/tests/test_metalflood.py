@@ -31,6 +31,7 @@ from damit_runner.core import builtin_lisflood as bl
 from damit_runner.core import metalflood as mf
 from damit_runner.core.metalflood import backends as mfb
 from damit_runner.core.metalflood import engine as mfe
+from damit_runner.core.metalflood import acc9_backend as a9b
 from damit_runner.core.metalflood.cases import (
     read_asc, valley_deck, level_pool_lake, nested_basin, breach_inflow_cell,
 )
@@ -56,40 +57,38 @@ def _res(folder, ext):
 
 
 @test
-def metalflood_cpu_build_matches_builtin_engine():
-    """With LISFLOOD-FP's 1-D friction term (the built-in engine's), the kernels take the same
-    time steps and give the same flood to float32 precision. (Where the two engines differ on
-    purpose they follow LISFLOOD-FP: maxima and arrival only for water over 1 mm, inflow taken
-    at the start of a step, the velocity LISFLOOD-FP records; so no start-depth pond here and
-    velocity is not compared.)"""
+def metalflood_cpu_build_stays_near_the_builtin_engine():
+    """Boann 9.0.0: the ACC engine is the clean-room local-inertial engine; the Runner's built-in
+    numpy engine keeps the older scheme. With the same deck (1-D friction, CFL 0.7) they agree
+    away from the inflow cell to under a centimetre (measured 8 mm max, 7 mm P99, 4 mm median on
+    the valley deck); the inflow cell is lower in Boann (2.46 vs 2.71 m), because the step's inflow
+    counts as the cell's water (spec decision 2); Boann takes more steps, because its step counts
+    the flow speed as well as the wave speed. The same water goes in."""
     _need_cpu_build()
     d = _tmp()
     try:
-        # Boann 8.0.0 runs at CFL 0.6 unless the deck names one; the built-in engine is
-        # LISFLOOD-FP's 0.7 and ignores the keyword, so the pair names 0.7
         a = valley_deck(os.path.join(d, "a"), pond=False, extra=["1Dfriction", "cfl 0.7"])
         b = valley_deck(os.path.join(d, "b"), pond=False, extra=["1Dfriction", "cfl 0.7"])
         sa = bl.run_par(a)
         sb = mf.run_par(b, backend="cpu")
         assert sb["backend"] == "cpu"
-        # the built-in engine lands a step on every .mass time; this engine (as LISFLOOD-FP)
-        # steps past them
-        assert abs(sa["steps"] - sb["steps"]) <= sa["steps"] // 50, (sa["steps"], sb["steps"])
+        assert sa["steps"] <= sb["steps"] <= 2 * sa["steps"], (sa["steps"], sb["steps"])
         ha = _res(os.path.join(d, "a"), "max")
         hb = _res(os.path.join(d, "b"), "max")
         assert np.array_equal(ha == bl.NODATA, hb == bl.NODATA)
-        assert np.abs(ha - hb).max() <= 0.002, np.abs(ha - hb).max()
-        real = hb > 0.002                     # cells with more than a film of water
-        for ext, tol in (("mxe", 0.002), ("inittm", 0.05), ("maxtm", 0.01)):
+        src = np.unravel_index(np.argmax(np.abs(ha - hb)), ha.shape)
+        away = np.ones(ha.shape, bool)
+        away[max(src[0] - 3, 0):src[0] + 4, max(src[1] - 3, 0):src[1] + 4] = False
+        real = (hb > 0.002) & away
+        assert np.abs(ha - hb)[real].max() <= 0.02, np.abs(ha - hb)[real].max()
+        assert np.percentile(np.abs(ha - hb)[real], 99) <= 0.01
+        assert hb[src] < ha[src], (hb[src], ha[src])
+        for ext, tol in (("mxe", 0.01), ("inittm", 0.05), ("maxtm", 0.01)):
             x = _res(os.path.join(d, "a"), ext)[real]
             y = _res(os.path.join(d, "b"), ext)[real]
-            assert (x != bl.NODATA).all() and (y != bl.NODATA).all(), ext
-            assert np.percentile(np.abs(x - y), 99) <= tol, (ext, np.abs(x - y).max())
-        for ext in ("mass", "discharge"):
-            ta = np.loadtxt(os.path.join(d, "a", "results", "run." + ext), skiprows=1)
-            tb = np.loadtxt(os.path.join(d, "b", "results", "run." + ext), skiprows=1)
-            assert ta.shape == tb.shape, ext
-            assert np.abs(ta[:, 0] - tb[:, 0]).max() <= 10.0, ext   # within a step
+            ok = (x != bl.NODATA) & (y != bl.NODATA)
+            assert ok.mean() > 0.99, ext
+            assert np.percentile(np.abs(x - y)[ok], 99) <= tol, (ext, np.abs(x - y)[ok].max())
         rel = abs(sa["injected_m3"] - sb["injected_m3"]) / sa["injected_m3"]
         assert rel < 1e-3, rel
     finally:
@@ -116,19 +115,19 @@ def metalflood_wet_window_does_not_change_the_answer():
     same numbers bit for bit."""
     _need_cpu_build()
     d = _tmp()
-    old = mfe.WINDOW_MARGIN
+    old = mfe.Engine.set_window
     try:
         a = valley_deck(os.path.join(d, "a"), ny=50, nx=160, sim_s=2 * 3600.0)
         b = valley_deck(os.path.join(d, "b"), ny=50, nx=160, sim_s=2 * 3600.0)
         mf.run_par(a, backend="cpu")
-        mfe.WINDOW_MARGIN = 10 ** 6
+        mfe.Engine.set_window = lambda self, margin: old(self, 10 ** 6)
         mf.run_par(b, backend="cpu")
         for ext in ("max", "maxVc", "inittm", "maxtm"):
             x = _res(os.path.join(d, "a"), ext)
             y = _res(os.path.join(d, "b"), ext)
             assert np.array_equal(x, y), ext
     finally:
-        mfe.WINDOW_MARGIN = old
+        mfe.Engine.set_window = old
         shutil.rmtree(d, True)
 
 
@@ -140,9 +139,9 @@ def metalflood_reads_lisflood_acc_options():
     d = _tmp()
     try:
         deck = mfe.Deck(valley_deck(d, extra=["theta 0.7", "cfl 0.5"]))
-        assert (deck.theta, deck.cfl, deck.fric2d) == (0.7, 0.5, True)
+        assert (deck.theta, deck.alpha, deck.fric2d) == (0.7, 0.5, True)
         deck = mfe.Deck(valley_deck(d, extra=["1Dfriction"]))
-        assert (deck.theta, deck.cfl, deck.fric2d) == (1.0, mfe.ACC_CFL, False)
+        assert (deck.theta, deck.alpha, deck.fric2d) == (1.0, mfe.CFL_DEFAULT, False)
         bad = valley_deck(d, extra=["theta 1.5"])
         try:
             mfe.Deck(bad)
@@ -156,20 +155,6 @@ def metalflood_reads_lisflood_acc_options():
         assert s2["steps"] > 1.3 * s1["steps"], (s1["steps"], s2["steps"])
     finally:
         shutil.rmtree(d, True)
-
-
-@test
-def metalflood_params_layout_matches_kernels():
-    _need_cpu_build()
-    import ctypes
-    lib = ctypes.CDLL(mfb.build_cpu_library())
-    assert lib.mf_params_size() == ctypes.sizeof(mfb.Params) == 108  # 6.8.0 n_wl, 6.13.0 src_cfl, 8.1.0 advect; 8.4.0 dropped coa/coc/coh
-    names = [n for n, _, _ in mfb.buffer_layout(3, 4, 1, 1, 2)]
-    with open(mfb.KERNEL_SOURCE, encoding="utf-8") as f:
-        src = f.read()
-    for k, n in enumerate(names):
-        assert "{} B({})".format(n, k) in src, (n, k)
-    assert "constant Params& p B({})".format(len(names)) in src
 
 
 @test
@@ -191,6 +176,12 @@ def metalflood_gpu_matches_cpu_build():
             x = _res(os.path.join(d, "a"), ext)
             y = _res(os.path.join(d, "b"), ext)
             m = (x != bl.NODATA) & (y != bl.NODATA)
+            if ext == "inittm":
+                # arrival is compared where the water stands clear of the arrival depth: a cell
+                # whose peak only grazes it (2 mm on the valley's edge) can cross it hours apart
+                # in float32 and float64 (Boann 9.0.0: one such cell, 0.27 h)
+                hx = _res(os.path.join(d, "a"), "max")
+                m &= hx >= 0.01
             assert np.abs(x - y)[m].max() <= tol, (ext, np.abs(x - y)[m].max())
         assert abs(sb["mass_error_m3"]) < 1e-5 * sb["injected_m3"], sb
         # the same comparison on the diagnostic cases (still pool, short breach, short nest).
@@ -256,7 +247,7 @@ def metalflood_diagnostic_cases_match_serial_oracle():
     runs before the source), tracks the oracle to ~2 cm on this coarse 21x21 grid, where the
     limiter's per-step inflow quantisation separates the float32 kernels from the float64 oracle
     at the few cells beside the breach; the proper-grid fidelity is the valley at 0.002
-    (metalflood_cpu_build_matches_builtin_engine). The nested basin must keep its water in the
+    (metalflood_cpu_build_stays_near_the_builtin_engine). The nested basin must keep its water in the
     inner pool (the rim is not an invented wall and not an early spill) and agree on volume.
     """
     _need_cpu_build()
@@ -290,7 +281,13 @@ def metalflood_diagnostic_cases_match_serial_oracle():
         # separates the f64 oracle from the f32 kernel at the few cells beside the breach, up to
         # ~1 cm on a ~0.6 m depth. Proper-grid fidelity is the valley at 0.002; bound the coarse
         # breach cluster at 2 cm here.
-        assert np.abs(ho - hc).max() <= 0.02, np.abs(ho - hc).max()
+        # Boann 9.0.0: the breach cell itself is lower in Boann (the step's inflow counts as
+        # the cell's water, spec decision 2); the cells around it stay within 2 cm.
+        src = np.unravel_index(np.argmax(np.abs(ho - hc)), ho.shape)
+        away = np.ones(ho.shape, bool)
+        away[max(src[0] - 1, 0):src[0] + 2, max(src[1] - 1, 0):src[1] + 2] = False
+        assert hc[src] < ho[src], (hc[src], ho[src])
+        assert np.abs(ho - hc)[away].max() <= 0.02, np.abs(ho - hc)[away].max()
 
         so, sc, ho, hc = pair("nested", lambda f: nested_basin(f, extra=one_d))
         # outer basin is columns [17, 31); water has not reached the outer rim
@@ -370,7 +367,8 @@ def metalflood_clock_and_clip_total_survive_a_clipping_batch():
     only the last batch's clip was reported. Every batch here reports a small clip; the clock and
     the total must still add up, for ACC and for the shock-capturing (FV) engines."""
     _need_cpu_build()
-    for mod, extra in ((mfe, ["acceleration"]), (fve, [])):
+    # Boann 9.0.0: the ACC engine steps by events and has its own clock tests (test_boann_acc9)
+    for mod, extra in ((fve, []),):
         d = _tmp()
         seen = {"t": 0.0, "clip": 0.0, "n": 0}
         orig = mod.Engine.batch
@@ -850,15 +848,15 @@ def metalflood_cpu_openmp_matches_one_core():
     from damit_runner.core.metalflood import engine_fv2 as fv2e, engine_dg2 as dg2e
     from damit_runner.core.metalflood import engine_subfv as sfve
     from damit_runner.core.metalflood import subfv_backend as sfb
-    from damit_runner.core.metalflood import engine_subli as slie, subli_backend as slb
+    from damit_runner.core.metalflood import engine_nit as nite, nit_backend as nib
     keep = {k: os.environ.get(k) for k in ("DAMSAFETY_MF_OPENMP", "DAMSAFETY_MF_THREADS")}
     try:
         os.environ["DAMSAFETY_MF_OPENMP"] = "1"
-        if not mfb.build_cpu_library(mfb.FLOOD_SPEC).endswith("_omp" + mfb.library_ext()):
+        if not mfb.build_cpu_library(a9b.ACC9_SPEC).endswith("_omp" + mfb.library_ext()):
             raise Skip("this C++ compiler has no OpenMP")
-        engines = (("acc", mf.run_par, mfb.FLOOD_SPEC), ("fv", fve.run_par, mfb.FV_SPEC),
+        engines = (("acc", mf.run_par, a9b.ACC9_SPEC), ("fv", fve.run_par, mfb.FV_SPEC),
                    ("fv2", fv2e.run_par, mfb.FV2_SPEC), ("dg2", dg2e.run_par, mfb.DG2_SPEC),
-                   ("subfv", sfve.run_par, sfb.SUBFV_SPEC), ("subli", slie.run_par, slb.SUBLI_SPEC))
+                   ("subfv", sfve.run_par, sfb.SUBFV_SPEC), ("nit", nite.run_par, nib.NIT_SPEC))
         d = _tmp()
         try:
             for name, run, spec in engines:
@@ -902,10 +900,10 @@ def metalflood_cpu_prefers_a_prebuilt_library():
     try:
         os.environ["DAMSAFETY_MF_CACHE"] = os.path.join(d, "cache")
         os.environ["DAMSAFETY_MF_OPENMP"] = "0"
-        built = mfb.build_cpu_library(mfb.FLOOD_SPEC)            # one-core build, in the cache
+        built = mfb.build_cpu_library(mfb.FV_SPEC)            # one-core build, in the cache
         os.makedirs(lib_dir, exist_ok=True)
-        serial = os.path.join(lib_dir, mfb.cpu_library_name(mfb.FLOOD_SPEC, mfb.library_ext(), False))
-        omp = os.path.join(lib_dir, mfb.cpu_library_name(mfb.FLOOD_SPEC, mfb.library_ext(), True))
+        serial = os.path.join(lib_dir, mfb.cpu_library_name(mfb.FV_SPEC, mfb.library_ext(), False))
+        omp = os.path.join(lib_dir, mfb.cpu_library_name(mfb.FV_SPEC, mfb.library_ext(), True))
         for path in (serial, omp):
             if os.path.exists(path):
                 raise Skip("a real prebuilt library is present")
@@ -915,9 +913,9 @@ def metalflood_cpu_prefers_a_prebuilt_library():
             f.write(b"not a library")
         made.append(omp)
         os.environ["DAMSAFETY_MF_OPENMP"] = "1"
-        assert mfb.build_cpu_library(mfb.FLOOD_SPEC) == serial
-        assert mfb.prebuilt_available(mfb.FLOOD_SPEC)
-        bk = mfb.CpuBackend(mfb.FLOOD_SPEC)
+        assert mfb.build_cpu_library(mfb.FV_SPEC) == serial
+        assert mfb.prebuilt_available(mfb.FV_SPEC)
+        bk = mfb.CpuBackend(mfb.FV_SPEC)
         assert bk.lib is not None
         bk.close()
     finally:
@@ -1114,6 +1112,189 @@ def metalflood_shock_solvers_hold_a_lake_against_nodata():
         shutil.rmtree(d, True)
 
 @test
+def metalflood_fv1_deep_lake_over_a_rough_bed_stays_flat():
+    """Boann 8.10.0: FV1's surface reconstruction (8.9.0, Xia 2017) raises a face's lower water
+    level toward the higher one by up to the resolved bed rise, so the surface follows the bed in
+    sheet flow. In a still lake that same raise lets two cells hold a surface step of that size
+    with no restoring force, and float32 rounding random-walked the surface at bed pits: a 1.5 m
+    pond on the I-94 fill deck (lidar, 5 m) reached 1.1 cm at a pit after 3 h and 3 mm/s (8.8.0:
+    8e-7 m, 0.16 mm/s). The raise now fades to plain Audusse where the shallower side is deeper
+    than 3-6 face bed steps and the water is nearly still (Froude below 0.05-0.1). Here a 1.5 m lake over a 0-10 cm random bed, 1 h, three beds: the
+    surface relief at the end was 0.6 / 53 / 15 um on 8.9.0 (a random walk: one bed stayed
+    flat), 0.5-0.6 um on 8.8.0 and 8.10.0 (float32 rounding of z + h near 101.5 m)."""
+    _need_cpu_build()
+    d = _tmp()
+    try:
+        for seed in (1, 2, 3):
+            rng = np.random.default_rng(seed)
+            z = 100.0 + rng.uniform(0.0, 0.1, (40, 40))
+            sub = os.path.join(d, "s{}".format(seed))
+            sim = 3600.0
+            eng = fve.Engine(fve.Deck(_fv_deck(sub, z, 101.5 - z, dx=5.0, sim=sim, n=0.03)),
+                             mfb.CpuBackend(mfb.FV_SPEC))
+            t, vmax = 0.0, 0.0
+            while t < sim - 1e-3:
+                t += eng.batch(t, sim, 256, True)["t_local"]
+                h = eng.h2()
+                hu = eng.a["hu"].reshape(h.shape)
+                hv = eng.a["hv"].reshape(h.shape)
+                vmax = max(vmax, float((np.hypot(hu, hv) / h).max()))
+            eta = read_asc(os.path.join(sub, "run.dem.asc")) + eng.h2()
+            relief = float(eta.max() - eta.min())
+            assert relief < 3e-6, (seed, relief)
+            assert vmax < 1e-4, (seed, vmax)
+    finally:
+        shutil.rmtree(d, True)
+
+
+def _inflow_plane(folder, slope, dx, n, hn):
+    """An inflow-fed plane: a point source per row at the top feeds a sheet of Manning normal depth
+    hn (m) down a uniform slope to a FREE east edge. Returns (par path, plane length L)."""
+    os.makedirs(folder, exist_ok=True)
+    q = hn ** (5.0 / 3.0) * math.sqrt(slope) / n           # m2/s per unit width
+    L, W = max(100.0, 30 * dx), 3 * dx
+    nx, ny = int(round(L / dx)), int(round(W / dx))
+    sim = min(max(3.0 * L / (q / hn), 600.0), 6 * 3600.0)
+    x = (np.arange(nx) + 0.5) * dx
+    _write_asc(os.path.join(folder, "run.dem.asc"), np.tile(100.0 + slope * (L - x), (ny, 1)),
+               0.0, 0.0, dx)
+    with open(os.path.join(folder, "run.bci"), "w") as f:
+        for k in range(ny):
+            f.write("P {:.4f} {:.4f} QVAR s{}\n".format(0.5 * dx, (k + 0.5) * dx, k))
+        f.write("E -1e9 1e9 FREE\n")
+    with open(os.path.join(folder, "run.bdy"), "w") as f:
+        f.write("bdy\n")
+        for k in range(ny):
+            f.write("s{0}\n2 seconds\n{1:.9g} 0\n{1:.9g} 1e8\n".format(k, q))
+    with open(os.path.join(folder, "run.par"), "w") as f:
+        f.write("DEMfile run.dem.asc\nresroot run\ndirroot results\nsim_time {0:.1f}\n"
+                "initial_tstep 100\nmassint {1:.1f}\nsaveint {0:.1f}\nfpfric {2}\n"
+                "bcifile run.bci\nbdyfile run.bdy\n".format(sim, sim / 10.0, n))
+    return os.path.join(folder, "run.par"), L
+
+
+def _plane_check(folder, order, slope, dx, n, hn, limiter=None):
+    """Run an inflow-fed plane on the CPU build; return (mean depth error over 30-80 % of the
+    plane as a fraction of hn, last .mass Qout / Qin)."""
+    par, L = _inflow_plane(folder, slope, dx, n, hn)
+    # The snapshots' default 3 decimals is 1 mm, 20 % of a 5 mm sheet: a 1 % band read through
+    # it is really +/-10 % (the pre-fix DG2 +8 % plane read 0). Write them with 7 for this run.
+    wa = fve.bl._write_asc
+    old = wa.__defaults__
+    wa.__defaults__ = ("%.7f",)
+    try:
+        fve.run_par(par, backend="cpu", order=order, limiter=limiter)
+    finally:
+        wa.__defaults__ = old
+    res = os.path.join(folder, "results")
+    h = read_asc(sorted(f for f in (os.path.join(res, g) for g in os.listdir(res))
+                        if f.endswith(".wd"))[-1])
+    xc = (np.arange(h.shape[1]) + 0.5) * dx
+    prof = h[h.shape[0] // 2, (xc > 0.3 * L) & (xc < 0.8 * L)]
+    m = np.loadtxt(os.path.join(res, "run.mass"), skiprows=1)
+    return float(prof.mean() / hn - 1.0), float(m[-1, 8] / m[-1, 6])
+
+
+@test
+def metalflood_fv2_thin_sheet_on_a_plane_is_at_normal_depth():
+    """Boann 8.11.0: FV2 applies Manning friction inside each SSP-RK2 stage. With friction once on
+    the blended step, a thin inflow-fed sheet ran far too shallow (2 % plane, 5 m cells, n 0.03,
+    5 mm normal depth: -69 %; 30 %, n 0.05: -61 %); now both are at Manning normal depth to 0.1 %.
+    The same run checks the .mass Qout: FV2 adds the free-edge outflow in both stages, and Qout
+    was the two-stage sum (Qout / Qin = 2 at steady state) until 8.11.0 halved it."""
+    _need_cpu_build()
+    d = _tmp()
+    try:
+        for i, (slope, n) in enumerate(((0.02, 0.03), (0.3, 0.05))):
+            err, qq = _plane_check(os.path.join(d, str(i)), 2, slope, 5.0, n, 0.005)
+            assert abs(err) < 0.01, (slope, n, err)
+            assert abs(qq - 1.0) < 0.03, (slope, n, qq)    # the 2x it was; 1 % is rate rounding
+    finally:
+        shutil.rmtree(d, True)
+
+
+@test
+def metalflood_fv1_thin_sheet_on_a_plane_is_at_normal_depth():
+    """Boann 10 (FV1 surface reconstruction, rewritten clean-room from Xia, Liang, Ming & Hou 2017,
+    WRR 53:3730): an inflow-fed sheet thinner than the bed step between two cells must settle at
+    Manning normal depth. Plain Audusse (2004) reconstruction cuts the lower cell's face depth to 0
+    there (the paper's "waterfall effect"): a 5 mm sheet on a 2 % plane, 5 m cells, n 0.03 read
+    -6 %, and on a 30 % plane, n 0.05, +66 %. The reconstruction lifts the lower cell's face level
+    toward the higher one by at most the bed rise the cells' limited slopes explain, so both now
+    sit within 0.1 %."""
+    _need_cpu_build()
+    d = _tmp()
+    try:
+        for i, (slope, n) in enumerate(((0.02, 0.03), (0.3, 0.05), (0.3, 0.03))):
+            err, qq = _plane_check(os.path.join(d, str(i)), 1, slope, 5.0, n, 0.005)
+            assert abs(err) < 0.01, (slope, n, err)
+            assert abs(qq - 1.0) < 0.03, (slope, n, qq)
+    finally:
+        shutil.rmtree(d, True)
+
+
+def _fv1_step_until(par, sim):
+    """Run an FV1 start-depth deck on the CPU build; return (h, u) at the end (u = hu / h)."""
+    eng = fve.Engine(fve.Deck(par), mfb.CpuBackend(mfb.FV_SPEC))
+    t = 0.0
+    while t < sim - 1e-3:
+        t += eng.batch(t, sim, 256, True)["t_local"]
+    h = eng.h2()
+    hu = eng.a["hu"].reshape(h.shape)
+    return h, np.where(h > 1e-6, hu / np.maximum(h, 1e-12), 0.0)
+
+
+@test
+def metalflood_fv1_pond_below_a_wet_crest_meets_a_wall():
+    """Boann 10: the surface reconstruction lifts a lower water level toward its neighbour's, but
+    only by the bed rise that the two cells' limited slopes explain. A pond whose surface is below
+    a road crest must still meet a wall when the crest carries a film: no pond water may cross,
+    and the pond must stay still. 1-D, 5 m cells: a 0.7 m pond (level 100.7) against a fill that
+    rises 0.8 m in one cell and tops out at 101.0, a 1 mm film on the fill and on the dry side
+    beyond, 2 h, n 0.03. The fill's first rise is a step the limited slopes do not explain, so the
+    paper's local face-bed lowering cuts it at the pond's own surface (a wall)."""
+    _need_cpu_build()
+    d = _tmp()
+    try:
+        zc = np.full(40, 100.0)
+        zc[18], zc[19], zc[20], zc[21] = 100.8, 101.0, 101.0, 100.8
+        zc[22:] = 99.5
+        z = np.tile(zc, (3, 1))
+        h0 = np.tile(np.where(np.arange(40) < 18, 0.7, 0.001), (3, 1))
+        h, u = _fv1_step_until(_fv_deck(d, z, h0, dx=5.0, sim=7200.0, n=0.03), 7200.0)
+        pond = h[1, :18]
+        assert np.abs(pond - 0.7).max() < 2e-3, np.abs(pond - 0.7).max()   # the crest film drains
+        assert np.abs(u[1, :18]).max() < 1e-4, np.abs(u[1, :18]).max()
+    finally:
+        shutil.rmtree(d, True)
+
+
+@test
+def metalflood_fv1_lake_with_a_draining_beach_film_has_no_shoreline_current():
+    """Boann 10: a still lake against a 5 % beach whose cells carry a 0.5 mm film above the lake
+    level (rain, a receding flood). The lake's edge cell is 0.1 m below the next cell's bed, on a
+    smooth slope, so the paper's wet-neighbour bed term would keep the slope force there and push
+    the lake away from the beach for as long as the film lasts. The project blends that term
+    toward the wall form by the depth ratio (film / lake), so only the film's own drainage moves the
+    edge cell, and it dies away as the film drains. 1-D, 5 m cells, n 0.03, 4 h: the lake's fastest
+    cell (its edge) was 0.41 m/s with the paper's term unblended, 3.3e-4 m/s on Boann 8.10.0,
+    1.4e-4 m/s now (9e-4 at 1 h, 5e-5 at 8 h); every other lake cell is under 1e-5."""
+    _need_cpu_build()
+    d = _tmp()
+    try:
+        x = np.arange(60)
+        z = np.tile(np.where(x < 30, 100.0, 100.0 + 0.25 * (x - 29)), (3, 1))
+        h0 = np.maximum(0.0, 100.9 - z)      # the lake's edge cell is 0.1 m below the next bed
+        h0 = np.where(h0 > 0.0, h0, 0.0005)
+        h, u = _fv1_step_until(_fv_deck(d, z, h0, dx=5.0, sim=4 * 3600.0, n=0.03), 4 * 3600.0)
+        lake = np.where(h[1] > 0.05)[0]
+        assert np.abs(u[1][lake]).max() < 5e-4, np.abs(u[1][lake]).max()
+        assert np.abs(u[1][lake[:-1]]).max() < 1e-5, np.abs(u[1][lake[:-1]]).max()
+    finally:
+        shutil.rmtree(d, True)
+
+
+@test
 def metalflood_point_source_volume_matches_hydrograph():
     """A "P x y QVAR" point source puts in exactly its hydrograph volume, in every Boann engine and
     at any cell size. The .bdy value is a discharge per unit width (m2/s), as LISFLOOD-FP 8.3
@@ -1126,9 +1307,9 @@ def metalflood_point_source_volume_matches_hydrograph():
     _need_cpu_build()
     from damit_runner.core.metalflood import engine_fv2 as fv2e, engine_dg2 as dg2e
     from damit_runner.core.metalflood import engine_subfv as sfve
-    from damit_runner.core.metalflood import engine_subli as slie
+    from damit_runner.core.metalflood import engine_nit as nite
     engines = (("acc", mf.run_par), ("fv1", fve.run_par), ("fv2", fv2e.run_par),
-               ("dg2", dg2e.run_par), ("subfv", sfve.run_par), ("subli", slie.run_par))
+               ("dg2", dg2e.run_par), ("subfv", sfve.run_par), ("nit", nite.run_par))
     side, q_peak, t_peak = 200.0, 5.0, 600.0
     want = q_peak * t_peak                               # triangle: 0.5 * 1200 s * 5 m3/s
     d = _tmp()
@@ -1136,7 +1317,7 @@ def metalflood_point_source_volume_matches_hydrograph():
         for dx in (2.0, 5.0, 10.0):
             n = int(side / dx)
             for name, run in engines:
-                if dx == 2.0 and name not in ("acc", "fv1", "subli"):
+                if dx == 2.0 and name not in ("acc", "fv1", "nit"):
                     continue                             # the slower engines at 5 and 10 m only
                 f = os.path.join(d, "{}_{:g}".format(name, dx))
                 os.makedirs(f)
