@@ -80,6 +80,11 @@ PACK_SETS = {"structures": ("USA_Structures",), "structure_points": ("NSI_struct
              "waterbodies": ("3DHP_waterbodies", "NHD_waterbodies"), "dwr_dams": ("DWR_dams",),
              "dwr_dam_lines": ("DWR_dam_lines",), "counties": ("ND_counties",),
              "flood_zones": (), "lifelines": ()}
+# DamIT Runner 0.25.0 (DWR_Plugins issue #564): the offline pack layers DamIT cannot do without
+# - the structure layers, less the ND-only ones (DamSafety Hazard 2.28.0 also requires the ND GIS
+# Hub address points). A pack missing one gets an ERROR line in the pack check; the data step
+# then downloads that layer.
+REQUIRED_PACK_LAYERS = ("NSI_structures", "USA_Structures")
 # damsuite 1.18.3: no pack holds the FEMA flood zones (build_nd_pack never had them; the Data pack
 # builder does not add them) - the role always comes from its service, so it claims no pack layer
 # role -> the suite service role (services.ROLES) used for a live download
@@ -547,7 +552,7 @@ def get_data_for_dam(folder, data_folder=None, catalog=None, http_get=None, make
     if reader is not None:                                       # 1.17.5: pack vs its manifest
         try:
             from . import packcheck as PC
-            for line in PC.check_pack(pack).lines(notes=False):
+            for line in PC.check_pack(pack, required=REQUIRED_PACK_LAYERS).lines(notes=False):
                 say(line)
         except Exception as e:                                   # noqa
             log("offline pack check not run: {}".format(e))
