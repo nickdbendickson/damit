@@ -50,10 +50,10 @@ class GpuEngineChoice(unittest.TestCase):
                 par = cases.valley_deck(d, ny=40, nx=60, dx=20.0, sim_s=1800.0)
                 log = []
                 info = LF.run(d, par, "gpu", max_wall_s=600.0, log=log.append)
-                self.assertIn("GPU", info["engine"].upper())
+                self.assertIn("BOANN ACC", info["engine"].upper())   # Boann 9+: the clean-room ACC's name
                 with open(os.path.join(d, "lisflood.log"), encoding="utf-8") as fh:
                     logtxt = fh.read()
-                self.assertIn("GPU flood engine", logtxt)
+                self.assertIn("Boann ACC", logtxt)
                 # the ACC run wrote its maxima: the valley got wet
                 mx = os.path.join(d, "results", "run.max")
                 self.assertTrue(os.path.isfile(mx))
