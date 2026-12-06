@@ -38,7 +38,7 @@ STDLIB_OK = {"argparse", "ast", "ctypes", "ctypes.util", "dataclasses", "functoo
              "hashlib", "importlib", "importlib.util", "json", "math", "os", "platform", "re",
              "shutil", "struct", "subprocess", "sys", "sysconfig", "tempfile", "textwrap",
              "threading", "time", "typing", "warnings", "collections", "itertools", "heapq",
-             "contextlib", "pathlib", "io", "uuid", "datetime", "logging", "site", "zlib",
+             "contextlib", "pathlib", "io", "uuid", "tomllib", "tomli", "datetime", "logging", "site", "zlib",
              "numpy", "random", "fcntl", "errno", "stat", "traceback", "copy", "string", "atexit"}
 
 
@@ -119,7 +119,11 @@ def boann_standalone_copy_runs_bit_for_bit():
             ra, rb = os.path.join(tmp, key, "plugin", "results"), os.path.join(tmp, key, "alone",
                                                                                 "results")
             names = sorted(os.listdir(ra))
-            assert names == sorted(os.listdir(rb)), (key, names, os.listdir(rb))
+            # Boann 10.2.0: the command line also writes its standalone products (run_*.tif,
+            # run_mass.csv, run_*.geojson, run_run.json) beside the engine's own files
+            extra = set(os.listdir(rb)) - set(names)
+            assert set(names) <= set(os.listdir(rb)), (key, names, os.listdir(rb))
+            assert "run_run.json" in extra and all(n.startswith("run_") for n in extra), extra
             assert "run.max" in names and "run.mass" in names, names
             diff = [n for n in names if not filecmp.cmp(os.path.join(ra, n), os.path.join(rb, n),
                                                         shallow=False)]

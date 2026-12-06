@@ -27,11 +27,12 @@ import numpy as np
 
 from . import acc9_backend as ab
 from . import bc9
+from . import tracker
 from . import deckio as dio
 from .deckio import EngineError, Cancelled  # noqa: F401  (re-exported for callers)
 
-NAME = "Boann ACC (local inertial, clean-room 9.0 engine)"
-VERSION = "9.0.0-dev3"
+NAME = "Boann ACC (local inertial)"
+VERSION = "9.0.0"
 
 G = 9.81                 # spec constant g
 H_DRY = 1.0e-3
@@ -421,6 +422,17 @@ def _run(d, bk, progress, cancel, say):
     if d.breach is not None and 0.0 in bed_times:
         apply_bed(0.0)
     eng.observe0()
+    trk = tracker.for_run(d.par_path, d.ny, d.nx, d.xll, d.yll, d.dx, d.z, d.valid, d.sim_time,
+                          d.saveint)
+
+    def track(t):
+        h = h_now()
+        qx, qy = eng.faces()
+        u, v = tracker.cell_velocity(qx, qy, h)
+        trk.sample(t, h, u, v, faces=(qx, qy))
+
+    if trk is not None:
+        track(0.0)
     if snaps.size and not d.depthoff:
         dio._write_asc(_wd_name(root, 0), np.where(d.valid, h_now(), NODATA), d.xll, d.yll, d.dx)
     v_start = volume()
@@ -437,9 +449,8 @@ def _run(d, bk, progress, cancel, say):
         drain = tot["rain"] - last_row["rain"]
         verr = (v - last_row["v"]) - (dvin + drain) + dvout
         wet = float(np.count_nonzero(h_now() > H_DRY)) * dx2
-        span = max(t - last_row["t"], 1e-12)
         mass_rows.append((t, lastdt, mindt_int[0] if math.isfinite(mindt_int[0]) else lastdt,
-                          tot["steps"], wet, v, qin, 0.0, qout, 0.0, verr, drain / span))
+                          tot["steps"], wet, v, qin, 0.0, qout, 0.0, verr, tot["rain"]))
         if d.gauges:
             qx, qy = eng.faces()
             qx = np.asarray(qx, np.float64)
@@ -491,6 +502,8 @@ def _run(d, bk, progress, cancel, say):
         while t >= next_mass - 1e-9 * max(1.0, next_mass):
             write_row(t, qin, qout, lastdt)
             next_mass += d.massint
+        if trk is not None and trk.due(t):
+            track(t)
         if progress:
             progress(t, d.sim_time)
     # results
@@ -533,11 +546,15 @@ def _run(d, bk, progress, cancel, say):
         "engine": NAME, "version": VERSION, "backend": bk.kind, "device": bk.device,
         "cells": d.ny * d.nx, "steps": tot["steps"], "sim_time_s": d.sim_time,
         "wall_s": round(time.time() - t_wall, 3), "cfl": d.alpha, "theta": d.theta,
-        "initial_volume_m3": v_start, "final_volume_m3": v_end, "injected_m3": tot["vin"],
+        "initial_volume_m3": v_start, "final_volume_m3": v_end, "injected_m3": tot["vin"] + tot["rain"],   # point inflow + rain, as the FV family reports it
+        "inflow_m3": tot["vin"],
         "outflow_m3": tot["vout"], "rain_m3": tot["rain"], "clipped_m3": tot["clip"],
         "mass_error_m3": v_end - v_start - (tot["vin"] + tot["rain"]) + tot["vout"],
         "window": list(eng.win) if eng.win else None,
     }
+    stats["profile"] = bk.profile() if hasattr(bk, "profile") else None
+    if trk is not None:
+        stats.update(trk.finish(root))
     say("finished: {} steps in {:.1f} s; volume error {:.3g} m3 (clamped {:.3g} m3)".format(
         tot["steps"], stats["wall_s"], stats["mass_error_m3"], tot["clip"]))
     return stats

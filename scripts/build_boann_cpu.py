@@ -8,8 +8,8 @@ compiler (most Windows ones) can still run Boann, on every core.
         --cxx x86_64-w64-mingw32-g++-posix --require-openmp --extra=-static    (cross-compiled)
 
 DamIT's copy of DWR_Plugins' tools/build_boann_cpu.py (that one imports DamSafety_Core.boann; this
-one the vendored damit_runner.boann, the same bytes). For each engine (ACC, FV1, FV2, DG2, sub-grid
-FV, sub-grid local inertial, NIT (float64, float32 and its flow-tree / barrier library), acc9, and
+one the vendored damit_runner.boann, the same bytes). For each engine (ACC (acc9 since Boann 9.0.0), FV1, FV2, DG2, sub-grid
+FV, NIT (float64, float32 and its flow-tree / barrier library), and
 BoannGrid's fill and D4/D8 flow) it writes the OpenMP
 build <spec>_cpu_<source hash>_omp<ext> (unless --no-openmp or the compiler has none) and the
 one-core build <spec>_cpu_<source hash><ext>, with exactly the command backends.cpu_build_command
@@ -28,15 +28,14 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
 from damit_runner.boann.hydro import backends as be          # noqa: E402
 from damit_runner.boann.hydro import subfv_backend as sfb    # noqa: E402
-from damit_runner.boann.hydro import subli_backend as slb    # noqa: E402
 from damit_runner.boann.hydro import acc9_backend as a9b     # noqa: E402
 from damit_runner.boann.hydro import nit_backend as nib      # noqa: E402
 from damit_runner.boann.hydro import nit_terrain as nit_t    # noqa: E402
 from damit_runner.boann.grid import fill as mt_fill          # noqa: E402
 from damit_runner.boann.grid import flow as mt_flow          # noqa: E402
 
-SPECS = (be.FLOOD_SPEC, be.FV_SPEC, be.FV2_SPEC, be.DG2_SPEC, sfb.SUBFV_SPEC,
-         slb.SUBLI_SPEC, nib.NIT_SPEC, nib.NIT_SPEC_F32, nit_t.flow_spec(), a9b.ACC9_SPEC,
+SPECS = (be.FV_SPEC, be.FV2_SPEC, be.DG2_SPEC, sfb.SUBFV_SPEC,
+         nib.NIT_SPEC, nib.NIT_SPEC_F32, nit_t.flow_spec(), a9b.ACC9_SPEC,
          a9b.ACC9_GPU_SPEC, mt_fill.SPEC, mt_flow.SPEC, mt_flow.SPEC8)
 
 
