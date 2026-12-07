@@ -1,0 +1,144 @@
+"""The bare '3dep' file-name cue is not a trusted metre assumption.
+
+Mirrors damit_runner/flood/rasters.py (abdb4b3): a USGS source tag or USGS_* names still
+mean metres, but '3dep' in the name alone is a weak cue, and it is refused when the
+horizontal CRS is projected in feet. A reprojected tile keeps the word in its name;
+reading those elevations as metres inflates ground ~3.28x and a water-surface-minus-ground
+receptor scores dry. The cue tests need no GDAL; the file tests are skipped without it.
+"""
+import os
+import tempfile
+import unittest
+import warnings
+
+from _helpers import ROOT  # noqa: F401  (puts damit_hazard on the path)
+
+from damit_hazard.sampling import rasters as S
+
+try:
+    from osgeo import gdal, osr
+except Exception:  # the cue logic is tested either way; file round-trips need GDAL
+    gdal = osr = None
+
+
+def _blank(path, wkt, source=None):
+    ds = gdal.GetDriverByName("GTiff").Create(path, 2, 2, 1, gdal.GDT_Float32)
+    ds.SetGeoTransform((500000.0, 10.0, 0.0, 5200000.0, 0.0, -10.0))
+    ds.SetProjection(wkt)
+    if source:
+        ds.SetMetadataItem("SOURCE", source)
+    ds.GetRasterBand(1).Fill(1600.0)
+    ds = None
+    return path
+
+
+def _epsg_wkt(code):
+    s = osr.SpatialReference()
+    s.ImportFromEPSG(code)
+    return s.ExportToWkt()
+
+
+US_FT_WKT = (
+    'PROJCS["test_usft",GEOGCS["GCS",DATUM["D",SPHEROID["S",6378137,298.257223563]],'
+    'PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]],'
+    'PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],'
+    'PARAMETER["central_meridian",0],PARAMETER["scale_factor",0.9996],'
+    'PARAMETER["false_easting",0],PARAMETER["false_northing",0],'
+    'UNIT["US survey foot",0.3048006096012192]]')
+
+
+class ThreeDepCue(unittest.TestCase):
+    """The decision, given an info dict. No GDAL: this is what scoring calls."""
+
+    def test_source_tag_is_metres(self):
+        how = S._3dep_metres_reason({
+            "z_unit": "", "z_vert": "", "z_source": "USGS 3DEP ImageServer",
+            "path": "terrain.tif",
+        })
+        self.assertIn("USGS 3DEP", how)
+        self.assertNotIn("WEAK", how)
+
+    def test_usgs_star_names_are_metres(self):
+        how = S._3dep_metres_reason({
+            "path": "/tmp/x.vrt",
+            "files": ["/tmp/USGS_13_n46w098.tif"],
+        })
+        self.assertIn("USGS_*", how)
+        self.assertNotIn("WEAK", how)
+
+    def test_name_only_is_weak_and_warns(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            how = S._3dep_metres_reason({"z_unit": "", "path": "clip_3dep_10m.tif"})
+        self.assertIn("WEAK", how)
+        self.assertTrue(any("3DEP" in str(w.message) for w in caught))
+
+    def test_name_only_on_a_feet_crs_is_refused(self):
+        self.assertIsNone(S._3dep_metres_reason(
+            {"path": "clip_3dep_10m.tif", "xy_projected_nonmetre": True}))
+
+    def test_name_only_without_the_feet_flag_is_not_refused(self):
+        how = S._3dep_metres_reason({"path": "clip_3dep_10m.tif"})
+        self.assertIn("WEAK", how)
+
+    def test_no_cue_is_none(self):
+        self.assertIsNone(S._3dep_metres_reason({"path": "terrain_10m.tif", "files": []}))
+
+
+@unittest.skipUnless(gdal is not None, "GDAL not installed")
+class ThreeDepFiles(unittest.TestCase):
+    """The same decisions read off a real GeoTIFF, including the feet-CRS flag."""
+
+    def test_file_on_a_metre_crs_with_only_the_name_is_weak_metres(self):
+        d = tempfile.mkdtemp(prefix="hz_3dep_")
+        path = _blank(os.path.join(d, "clip_3dep_10m.tif"), _epsg_wkt(32614))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            sc, how = S.resolve_terrain_scale_to_ft(path)
+        self.assertAlmostEqual(sc, S.FT_PER_M)
+        self.assertIn("WEAK", how)
+        self.assertTrue(any("3DEP" in str(w.message) for w in caught))
+
+    def test_file_reprojected_to_feet_is_not_read_as_metres(self):
+        d = tempfile.mkdtemp(prefix="hz_3dep_ft_")
+        path = _blank(os.path.join(d, "clip_3dep_10m.tif"), US_FT_WKT)
+        sc, why = S.resolve_terrain_scale_to_ft(path)
+        self.assertIsNone(sc)
+        self.assertIn("projected in feet", why)
+
+    def test_source_tag_on_a_feet_crs_is_still_metres(self):
+        # The trusted provenance tag is not the weak name cue, so a feet horizontal CRS
+        # does not strip it. An explicit unit still wins (next test).
+        d = tempfile.mkdtemp(prefix="hz_3dep_src_")
+        path = _blank(os.path.join(d, "clip_3dep_10m.tif"), US_FT_WKT,
+                      source="USGS 3DEP ImageServer")
+        sc, how = S.resolve_terrain_scale_to_ft(path)
+        self.assertAlmostEqual(sc, S.FT_PER_M)
+        self.assertIn("USGS 3DEP source", how)
+        self.assertNotIn("WEAK", how)
+
+    def test_explicit_feet_wins_over_the_name(self):
+        d = tempfile.mkdtemp(prefix="hz_3dep_chosen_")
+        path = _blank(os.path.join(d, "clip_3dep_10m.tif"), _epsg_wkt(32614))
+        sc, how = S.resolve_terrain_scale_to_ft(path, z_units="ft")
+        self.assertEqual(sc, 1.0)
+        self.assertIn("chosen", how)
+
+    def test_unitless_without_a_cue_is_unknown(self):
+        d = tempfile.mkdtemp(prefix="hz_nounit_")
+        path = _blank(os.path.join(d, "terrain_10m.tif"), _epsg_wkt(32614))
+        sc, why = S.resolve_terrain_scale_to_ft(path)
+        self.assertIsNone(sc)
+        self.assertIn("no elevation unit", why)
+
+    def test_info_flags_a_projected_feet_crs(self):
+        d = tempfile.mkdtemp(prefix="hz_flag_")
+        path = _blank(os.path.join(d, "clip_3dep_10m.tif"), US_FT_WKT)
+        info = S._raster_z_info(path)
+        self.assertTrue(info.get("xy_projected_nonmetre"))
+        metric = _blank(os.path.join(d, "utm.tif"), _epsg_wkt(32614))
+        self.assertFalse(S._raster_z_info(metric).get("xy_projected_nonmetre"))
+
+
+if __name__ == "__main__":
+    unittest.main()
