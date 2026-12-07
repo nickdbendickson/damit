@@ -488,9 +488,11 @@ def _dem_units_suspect(dem_crest_ft, fields):
     feet-metres factor (3.2808 within 3 %) - a DEM in the wrong units, which the run's
     unit check reports instead of the DEM being taken as the top of dam."""
     d = float(dem_crest_ft)
-    if not (VD.ND_MIN_FT <= d <= VD.ND_MAX_FT):
-        return ("the DEM crest {:.2f} ft is outside North Dakota's {:.0f} - {:.0f} ft (DEM units or "
-                "datum?)".format(d, VD.ND_MIN_FT, VD.ND_MAX_FT))
+    lo, hi, where = VD.ground_range_ft()    # DamIT: North Dakota's range only in North Dakota
+    if not (lo <= d <= hi):
+        return ("the DEM crest {:.2f} ft is outside {} {:.0f} - {:.0f} ft (DEM units or "
+                "datum?)".format(d, "North Dakota's" if where == "North Dakota" else
+                                 "the ground of {},".format(where), lo, hi))
     top = (fields.get("top_of_dam_ft") or {}).get("source")
     if top:
         for r in (d / float(top), float(top) / d):

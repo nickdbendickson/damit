@@ -12,7 +12,7 @@ import { WET_FT } from "./acer.ts";
 import { DEPTH_BANDS } from "./floodstrip.ts";
 import { CRS_DEFS, DIFF_BINS, type VarId } from "./raster-meta.ts";
 
-export { classifyFile, CRS_DEFS, DEFAULT_ASCII_CRS, DIFF_BINS, type FileRole, M_TO_FT, VAR_LABEL, type VarId, wantFile } from "./raster-meta.ts";
+export { classifyFile, CRS_DEFS, DEFAULT_ASCII_CRS, DIFF_BINS, type FileRole, M_TO_FT, utmCrsForLon, VAR_LABEL, type VarId, wantFile } from "./raster-meta.ts";
 
 export { WET_FT };
 const SQM_PER_AC = 4046.8564224;

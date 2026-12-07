@@ -2,8 +2,8 @@
  * NOAA VERTCON NGVD29 → NAVD88 vertical offset for any US location.
  *
  * Strategy:
- * 1. The desktop server's /api/vertcon endpoint (pyproj, which ships with QGIS and has the full
- *    CONUS VERTCON grid built in). Covers all 50 states. Requires the desktop server to be running.
+ * 1. The desktop server's /api/vertcon endpoint (the lower-48 VERTCON grid shipped with DamIT,
+ *    vertcon_conus.py; no pyproj). Covers the lower 48 states. Requires the desktop server to be running.
  * 2. The bundled North Dakota grid (vertcon_nd.ts): an offline fallback that covers ND without the
  *    server. This is the original crest/DamSafety behavior.
  * 3. null: the engine handles null by flagging the crest as unconverted and holding the screen at
@@ -34,7 +34,7 @@ export async function fetchVertconShiftFt(lon: number, lat: number): Promise<num
   const key = cacheKey(lon, lat);
   if (cache.has(key)) return cache.get(key)!;
 
-  // Try the desktop server (pyproj, full CONUS)
+  // Try the desktop server (its bundled lower-48 grid)
   try {
     if (!hasDesktopServer()) throw new Error("no desktop server");
     const res = await fetch(`/api/vertcon?lat=${lat}&lon=${lon}`, { headers: crestApiHeaders() });
@@ -91,5 +91,5 @@ export function cachedVertconShiftFt(lon: number, lat: number): number | null {
   return ndShiftFt(lon, lat);
 }
 
-export const VERTCON_SOURCE_SERVER = "pyproj VERTCON (PROJ-data us_noaa_vertconc.tif) via DamIT desktop server";
+export const VERTCON_SOURCE_SERVER = "NOAA VERTCON (bundled lower-48 grid) via DamIT desktop server";
 export { VERTCON_SOURCE as VERTCON_SOURCE_ND } from "./vertcon_nd.ts";
