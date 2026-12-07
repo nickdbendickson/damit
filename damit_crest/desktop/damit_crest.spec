@@ -17,7 +17,7 @@ a = Analysis(
     pathex=["."],
     binaries=[],
     # DamIT Catalog's NID-ID rule: damit_desktop/nid_rule.py loads this file (no copy of the rule in Crest).
-    datas=[("damit_desktop/web", "damit_desktop/web"), ("damit_desktop/icon.png", "damit_desktop"), ("../../docs/img/damit-wordmark-light.png", "docs/img"), ("../../damit_catalog/handoff.py", "damit_catalog")],
+    datas=[("damit_desktop/web", "damit_desktop/web"), ("damit_desktop/icon.png", "damit_desktop"), ("../../damit_runner/compat/vertcon_conus.bin", "damit_desktop"), ("../../docs/img/damit-wordmark-light.png", "docs/img"), ("../../damit_catalog/handoff.py", "damit_catalog")],
     hiddenimports=[
         "damit_desktop",
         "damit_desktop.__main__",

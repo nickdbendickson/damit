@@ -111,7 +111,7 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "4a506a81103d1f0a96053ac6ddec0901c410d53c1ebc7b5b4fd5a47bee3267a4",
+   "diff": "097d78dc17b44f451a7b32bbbaeef8f1dfeddc9e12808c67400c6ff624d276de",
    "from": "DamSafety_Runner/algorithms.py"
   },
   "damit_runner/compat/nodata_sample.py": {
@@ -261,8 +261,9 @@
    "from": "DamSafety_Runner/core/flood.py"
   },
   "damit_runner/core/gdal_io.py": {
-   "diff": "1641d1cef420426319624523b832a3092125659d020a2f581090be555f0c967d",
-   "from": "DamSafety_Runner/core/gdal_io.py"
+   "diff": "91e13bd862697b6643a4ae8861da0c2e5e2e91716ac25901a188af807535dcae",
+   "from": "DamSafety_Runner/core/gdal_io.py",
+   "note": "DamIT only (2026-12-07 CRS and units review): North Dakota's elevation rules apply only to a dam in North Dakota; the lower 48's ground range elsewhere."
   },
   "damit_runner/core/geom2d.py": {
    "diff": "",
@@ -471,8 +472,9 @@
    "from": "DamSafety_Runner/core/units.py"
   },
   "damit_runner/core/vdatum_run.py": {
-   "diff": "7dd5b7a69bcb6213ca5640237a0cd986acd0d13bb29ee90edf017eeda5cb832d",
-   "from": "DamSafety_Runner/core/vdatum_run.py"
+   "diff": "669b9607a37127aec94e7f50764864853b7c2a85dcc50fbe94eab81274869524",
+   "from": "DamSafety_Runner/core/vdatum_run.py",
+   "note": "DamIT only (2026-12-07 CRS and units review): North Dakota's elevation rules apply only to a dam in North Dakota; the lower 48's ground range elsewhere."
   },
   "damit_runner/core/verification.py": {
    "diff": "26e26aebe7017625aa7e2590c69f47e778e1c71406c39f0c1b8b1399723a3c2d",

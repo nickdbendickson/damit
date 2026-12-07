@@ -4,18 +4,43 @@
  */
 export const M_TO_FT = 3.280839895;
 
-/** CRSs the import knows. NAD 83 is taken as WGS 84 (about 1 m in North Dakota), which the map cannot show. */
-export const CRS_DEFS: Record<string, { label: string; def: string }> = {
-  "EPSG:32614": { label: "WGS 84 / UTM 14N (EPSG:32614)", def: "+proj=utm +zone=14 +datum=WGS84 +units=m +no_defs" },
-  "EPSG:26914": { label: "NAD83 / UTM 14N (EPSG:26914)", def: "+proj=utm +zone=14 +datum=NAD83 +units=m +no_defs" },
-  "EPSG:32613": { label: "WGS 84 / UTM 13N (EPSG:32613)", def: "+proj=utm +zone=13 +datum=WGS84 +units=m +no_defs" },
-  "EPSG:26913": { label: "NAD83 / UTM 13N (EPSG:26913)", def: "+proj=utm +zone=13 +datum=NAD83 +units=m +no_defs" },
-  "EPSG:5070": {
-    label: "NAD83 / Conus Albers (EPSG:5070, Breach Runner)",
-    def: "+proj=aea +lat_0=23 +lon_0=-96 +lat_1=29.5 +lat_2=45.5 +x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs",
-  },
-};
+/** WGS 84 and NAD83 UTM for one zone (north), in the order the picker lists them. */
+function utmDefs(zone: number): [string, { label: string; def: string }][] {
+  return [
+    [`EPSG:${32600 + zone}`, { label: `WGS 84 / UTM ${zone}N (EPSG:${32600 + zone})`, def: `+proj=utm +zone=${zone} +datum=WGS84 +units=m +no_defs` }],
+    [`EPSG:${26900 + zone}`, { label: `NAD83 / UTM ${zone}N (EPSG:${26900 + zone})`, def: `+proj=utm +zone=${zone} +datum=NAD83 +units=m +no_defs` }],
+  ];
+}
+
+/**
+ * CRSs the import knows: UTM zones 10 to 19 (the lower 48 states; North Dakota's 14 and 13 first) and CONUS Albers.
+ * NAD 83 is taken as WGS 84 (about 1 m apart), which the map cannot show.
+ */
+export const CRS_DEFS: Record<string, { label: string; def: string }> = Object.fromEntries([
+  ...utmDefs(14),
+  ...utmDefs(13),
+  [
+    "EPSG:5070",
+    {
+      label: "NAD83 / Conus Albers (EPSG:5070, Breach Runner)",
+      def: "+proj=aea +lat_0=23 +lon_0=-96 +lat_1=29.5 +lat_2=45.5 +x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs",
+    },
+  ],
+  ...[10, 11, 12, 15, 16, 17, 18, 19].flatMap(utmDefs),
+]);
+/** A grid with no CRS of its own and no dam to place it by is read as this (eastern North Dakota). */
 export const DEFAULT_ASCII_CRS = "EPSG:32614";
+
+/**
+ * The CRS a grid with no CRS of its own is read as for a dam at this longitude: WGS 84 / UTM in the dam's zone
+ * (zones 10 to 19), else DEFAULT_ASCII_CRS. Before, every such grid was read as UTM 14N, which is right only between
+ * 102 and 96 degrees west.
+ */
+export function utmCrsForLon(lon: number | null | undefined): string {
+  if (typeof lon !== "number" || !Number.isFinite(lon)) return DEFAULT_ASCII_CRS;
+  const code = `EPSG:${32600 + Math.floor((lon + 180) / 6) + 1}`;
+  return CRS_DEFS[code] ? code : DEFAULT_ASCII_CRS;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // File roles

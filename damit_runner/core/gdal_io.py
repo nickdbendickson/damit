@@ -92,8 +92,8 @@ def guess_z_from_crs(path):
         f, name = (US_FT, "US survey feet") if abs(lin - US_FT) < 1e-7 else (FT, "feet")
         med, _n = sample_median(ds)
         if med is not None and _nd_ground(med) and not _nd_ground(med * f):
-            return 1.0, ("metres (assumed: the CRS is in {} but a median of {:.0f} is North "
-                         "Dakota ground only as metres)").format(name, med)
+            return 1.0, ("metres (assumed: the CRS is in {} but a median of {:.0f} is {} "
+                         "ground only as metres)").format(name, med, ground_name())
         return f, "{} (assumed from the CRS's linear unit)".format(name)
     return 1.0, "metres (assumed: the CRS is not in feet)"
 
@@ -224,13 +224,13 @@ def resolve_dem_z(path, choice=Z_AUTO):
         if verdict == "record":
             raise ValueError(
                 "'DEM elevation units' is {}, but {} records {} ({}) and its median {:.1f} is "
-                "North Dakota ground only as {} ({}): set 'DEM elevation units' to {} (or "
+                "{} ground only as {} ({}): set 'DEM elevation units' to {} (or "
                 "'Detect from the raster').".format(
-                    Z_LABELS[choice], name, ZU.NAMES[got], how, med, ZU.NAMES[got],
+                    Z_LABELS[choice], name, ZU.NAMES[got], how, med, ground_name(), ZU.NAMES[got],
                     _readings(med, got, unit), Z_LABELS[got]))
         if verdict == "chosen" or choice in Z_TAG_WRONG:
-            why = ("its median {:.1f} is North Dakota ground only as {} ({})".format(
-                med, ZU.NAMES[unit], _readings(med, unit, got)) if verdict == "chosen" else
+            why = ("its median {:.1f} is {} ground only as {} ({})".format(
+                med, ground_name(), ZU.NAMES[unit], _readings(med, unit, got)) if verdict == "chosen" else
                 "'DEM elevation units' says the tag is wrong")
             return unit, ("chosen: {} records {} ({}), but {}: read as {}, as chosen. Correct "
                           "the record so 'Detect from the raster' reads it: {}.").format(
@@ -275,10 +275,43 @@ def detected_z_note(choice, how):
 
 
 ND_GROUND_M = (200.0, 1100.0)      # North Dakota: 229 m (Pembina) to 1069 m (White Butte)
+# DamIT (2026-12-07 CRS and units review): the ground check below is North Dakota's only for a
+# dam in North Dakota. Anywhere else it is the lower 48's ground, Death Valley -86 m to Mount
+# Whitney 4,421 m: before, a DEM whose median was under 100 m (the coasts) or over 1,200 m (the
+# mountain West) stopped the run as "outside the North Dakota ground range". set_ground_region()
+# is called by the run tools with the dam point; until then the North Dakota range applies.
+US_GROUND_M = (-90.0, 4450.0)
+ND_LON, ND_LAT = (-104.06, -96.55), (45.93, 49.01)      # as compat/vdatum.py
+_GROUND = {"range": ND_GROUND_M, "stop": (100.0, 1200.0), "name": "North Dakota",
+           "about": "about 230-1070 m"}
+
+
+def set_ground_region(lon, lat):
+    """The ground range the elevation-unit checks use for a dam at lon / lat (degrees): North
+    Dakota's inside the state, the lower 48's elsewhere. Unreadable coordinates: North Dakota's,
+    as before. Returns the region's name."""
+    try:
+        lon, lat = float(lon), float(lat)
+        nd = not (math.isfinite(lon) and math.isfinite(lat)) or (
+            ND_LON[0] <= lon <= ND_LON[1] and ND_LAT[0] <= lat <= ND_LAT[1])
+    except (TypeError, ValueError):
+        nd = True
+    if nd:
+        _GROUND.update(range=ND_GROUND_M, stop=(100.0, 1200.0), name="North Dakota",
+                       about="about 230-1070 m")
+    else:
+        _GROUND.update(range=US_GROUND_M, stop=(-100.0, 4500.0), name="lower 48 states",
+                       about="about -86 to 4,421 m")
+    return _GROUND["name"]
+
+
+def ground_name():
+    return _GROUND["name"]
 
 
 def _nd_ground(z_m):
-    return ND_GROUND_M[0] <= z_m <= ND_GROUND_M[1]
+    lo, hi = _GROUND["range"]
+    return lo <= z_m <= hi
 
 
 def median_unit_problem(med, zc, how=""):
@@ -293,12 +326,14 @@ def median_unit_problem(med, zc, how=""):
     med_m = med * f
     alt = Z_METERS if f != 1.0 else Z_FEET
     alt_m = med * _TO_M[alt]
-    bad = med_m < 100 or med_m > 1200 or (not _nd_ground(med_m) and _nd_ground(alt_m))
+    lo_stop, hi_stop = _GROUND["stop"]
+    bad = med_m < lo_stop or med_m > hi_stop or (not _nd_ground(med_m) and _nd_ground(alt_m))
     if not bad:
         return None
-    text = ("DEM median {:.1f} with units '{}'{} is {:.0f} m, outside the North Dakota ground "
-            "range (about 230-1070 m). ").format(
-                med, Z_LABELS.get(zc, zc), " ({})".format(how) if how else "", med_m)
+    text = ("DEM median {:.1f} with units '{}'{} is {:.0f} m, outside the {} ground "
+            "range ({}). ").format(
+                med, Z_LABELS.get(zc, zc), " ({})".format(how) if how else "", med_m,
+                ground_name(), _GROUND["about"])
     if _nd_ground(alt_m):
         text += ("Read as {} it is {:.0f} m, which fits: set 'DEM elevation units' to {}{}.").format(
             "metres" if alt == Z_METERS else "feet", alt_m, Z_LABELS[alt],

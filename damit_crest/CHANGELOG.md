@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-07 (CRS and units review)
+
+- **NGVD29 to NAVD88 shift outside North Dakota (fix).** The desktop server's `/api/vertcon` asked pyproj to transform
+  `EPSG:5102` to `EPSG:5103`, which are datum codes, not coordinate systems, so every call failed: a dam in North
+  Dakota fell back to the bundled ND grid and a dam anywhere else got no shift. The server now reads NOAA's VERTCON
+  grid for the lower 48 states (`damit_runner/compat/vertcon_conus.bin`, shipped with the app) without pyproj. North
+  Dakota values do not change.
+- **Results import: every lower-48 UTM zone.** The import knew UTM 13N, 14N and CONUS Albers only, and read a grid
+  with no CRS of its own as UTM 14N. It now knows zones 10 to 19 (WGS 84 and NAD83) and reads such a grid in the UTM
+  zone of the run's dam; with no dam record it is UTM 14N as before.
+
 ## 2026-11-30 (receptors needing review)
 
 - **USA Structures footprints for Classify.** The desk looks up FEMA / ORNL USA Structures building footprints for the
