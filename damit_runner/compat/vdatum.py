@@ -88,6 +88,52 @@ LOCAL_MAX_FT = 500.0
 LOCAL_BAND_WHY = ("between {:.0f} and {:.0f} ft: a local datum (no North Dakota ground is that "
                   "low), never datum-converted")
 ROUND_STEP_FT = 100.0
+# DamIT (2026-12-07 CRS and units review): the two absolute tests above are facts about North
+# Dakota's ground, so they are applied only to a dam in North Dakota. Anywhere else in the
+# U.S. the ground itself can be below 500 ft (the Gulf and Atlantic coasts, California's Central
+# Valley) or above 3,600 ft (the Rockies), so a value there is local only by the DEM tests
+# (DEM_TOL_FT, ROUND_TOL_FT) or when the engineer says so, and the range test is the lower 48's
+# own ground: Death Valley -282 ft to Mount Whitney 14,505 ft. plan() sets the region from the
+# dam's longitude and latitude; until a dam is planned the North Dakota rules apply, as before.
+ND_LON = (-104.06, -96.55)
+ND_LAT = (45.93, 49.01)
+US_MIN_FT = -300.0
+US_MAX_FT = 14600.0
+_REGION = {"nd": True}
+
+
+def in_north_dakota(lon, lat):
+    """True inside North Dakota's bounding box (a few miles of its neighbours included)."""
+    try:
+        lon, lat = float(lon), float(lat)
+    except (TypeError, ValueError):
+        return False
+    return ND_LON[0] <= lon <= ND_LON[1] and ND_LAT[0] <= lat <= ND_LAT[1]
+
+
+def set_region(lon, lat):
+    """The elevation rules for the dam at lon / lat: North Dakota's (the 0 - 500 ft local band and
+    the 500 - 3,600 ft ground range) inside the state, the lower 48's ground range and no band
+    elsewhere. Unreadable coordinates keep the North Dakota rules. Returns True for North Dakota."""
+    try:
+        known = math.isfinite(float(lon)) and math.isfinite(float(lat))
+    except (TypeError, ValueError):
+        known = False
+    _REGION["nd"] = (not known) or in_north_dakota(lon, lat)
+    return _REGION["nd"]
+
+
+def region_is_nd():
+    return bool(_REGION["nd"])
+
+
+def ground_range_ft():
+    """(lowest, highest, name) of plausible ground elevation (ft) for the region set by plan()."""
+    if _REGION["nd"]:
+        return ND_MIN_FT, ND_MAX_FT, "North Dakota"
+    return US_MIN_FT, US_MAX_FT, "the lower 48 states"
+
+
 # 1.18.2 plausibility guard (PierreD 2026-10-29): a DEM-tied value farther than this from the
 # DEM crest (above or below, ft) is not used - REVIEW, left unconverted
 TIE_MAX_FROM_CREST_FT = 100.0
@@ -97,6 +143,7 @@ TIE_PENDING = "pending"
 NAVD88_TAG = "NAVD88 ft"          # dam.json top_of_dam_datum of a converted (or NAVD88) value
 FT = 0.3048
 METHOD_GRID = "VERTCON grid (NOAA vertconc.gtx 2018, bundled ND clip, bilinear)"
+METHOD_CONUS = "VERTCON grid (NOAA vertcon w/c/e 2018, bundled lower-48 grid, bilinear)"
 METHOD_PYPROJ = "VERTCON grid via pyproj vgridshift (PROJ us_noaa_vertconc.tif)"
 METHOD_NONE = "none"
 
@@ -188,11 +235,18 @@ def shift_m(lon, lat, use_pyproj=True):
     s = grid_shift_m(lon, lat)
     if s is not None:
         return s, METHOD_GRID
+    try:                                   # DamIT: the lower 48 states, bundled (no pyproj)
+        from . import vertcon_conus
+        s = vertcon_conus.shift_m(lon, lat)
+    except Exception:                                    # noqa - a missing data file
+        s = None
+    if s is not None:
+        return s, METHOD_CONUS
     if use_pyproj:
         s = pyproj_shift_m(lon, lat)
         if s is not None:
             return s, METHOD_PYPROJ
-    return None, ("outside the bundled North Dakota VERTCON grid and no pyproj / "
+    return None, ("outside the bundled VERTCON grid (the lower 48 states) and no pyproj / "
                   "us_noaa_vertconc.tif to fall back on")
 
 
@@ -214,6 +268,8 @@ def is_local_elev(value_ft):
     try:
         v = float(value_ft)
     except (TypeError, ValueError):
+        return False
+    if not _REGION["nd"]:                 # DamIT: real ground is this low in other states
         return False
     return math.isfinite(v) and LOCAL_MIN_FT <= v <= LOCAL_MAX_FT
 
@@ -238,6 +294,7 @@ def plan(lon, lat, stated="", override=AUTO, use_pyproj=True, what="the dam elev
     convert_ft() applies it to each value and lists it in rec["fields"].
     values (1.18.2): {key: ft} of the run's elevations; a top of dam (or, with no top, a pool)
     between 0 and 500 ft makes the record local whatever the stated / chosen datum."""
+    set_region(lon, lat)             # DamIT: North Dakota's absolute rules only in North Dakota
     src, how = resolve(stated, override)
     rec = {"target": TARGET, "source_datum": src, "how": how, "stated": str(stated or ""),
            "override": mode(override), "lon": _r(lon, 6), "lat": _r(lat, 6),
@@ -318,10 +375,14 @@ def local_check(value_ft, dem_crest_ft=None, shift_ft=0.0, what="top of dam"):
     if is_local_elev(v):              # 1.18.2: first and unconditional
         return True, "the {} {:.2f} ft is {}".format(what, v, LOCAL_BAND_WHY.format(
             LOCAL_MIN_FT, LOCAL_MAX_FT))
-    if v < ND_MIN_FT or v > ND_MAX_FT:
-        return True, ("the {} {:.2f} ft is outside North Dakota's range of ground elevations "
-                      "(about 750 - 3,510 ft; checked {:.0f} - {:.0f} ft)".format(
-                          what, v, ND_MIN_FT, ND_MAX_FT))
+    lo, hi, where = ground_range_ft()
+    if v < lo or v > hi:
+        if where == "North Dakota":
+            return True, ("the {} {:.2f} ft is outside North Dakota's range of ground elevations "
+                          "(about 750 - 3,510 ft; checked {:.0f} - {:.0f} ft)".format(
+                              what, v, ND_MIN_FT, ND_MAX_FT))
+        return True, ("the {} {:.2f} ft is outside the range of ground elevations in {} "
+                      "(checked {:.0f} - {:.0f} ft)".format(what, v, where, lo, hi))
     try:
         c = float(dem_crest_ft) if dem_crest_ft is not None else None
     except (TypeError, ValueError):

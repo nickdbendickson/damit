@@ -1583,6 +1583,15 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             raise QgsProcessingException("The model CRS must be projected in metres ({} is "
                                          "not)".format(work.authid()))
         has = lambda n: self.parameterDefinition(n) is not None
+        # DamIT: the elevation-unit checks below test the DEM against the ground of the place
+        # the dam is in (North Dakota's range in North Dakota, the lower 48's elsewhere); before,
+        # a coastal or a mountain DEM stopped as "outside the North Dakota ground range".
+        try:
+            ll0 = QgsCoordinateTransform(sample_point_crs, QgsCoordinateReferenceSystem("EPSG:4269"),
+                                         context.transformContext()).transform(QgsPointXY(sample_point))
+            gdal_io.set_ground_region(ll0.x(), ll0.y())
+        except Exception:                                # noqa - no point: the rule as before
+            gdal_io.set_ground_region(None, None)
         man = self.parameterAsRasterLayer(parameters, "MANNING_RASTER", context) \
             if has("MANNING_RASTER") else None
         nlcd = self.parameterAsRasterLayer(parameters, "NLCD_RASTER", context) \
