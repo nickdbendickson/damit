@@ -271,3 +271,22 @@ describe("source of record", () => {
     assert.deepEqual(disagreement({ lisflood: wet, dsswise: out }), []);
   });
 });
+
+describe("CRS for a grid with no CRS of its own (2026-12-07 CRS and units review)", () => {
+  it("knows the lower 48's UTM zones, North Dakota's first", async () => {
+    const { CRS_DEFS, utmCrsForLon, DEFAULT_ASCII_CRS } = await import("./raster-meta.ts");
+    assert.deepEqual(Object.keys(CRS_DEFS).slice(0, 5), ["EPSG:32614", "EPSG:26914", "EPSG:32613", "EPSG:26913", "EPSG:5070"]);
+    for (let z = 10; z <= 19; z++) {
+      assert.match(CRS_DEFS[`EPSG:${32600 + z}`].def, new RegExp(`\\+zone=${z} \\+datum=WGS84`));
+      assert.match(CRS_DEFS[`EPSG:${26900 + z}`].def, new RegExp(`\\+zone=${z} \\+datum=NAD83`));
+    }
+    assert.equal(utmCrsForLon(-97.38), "EPSG:32614"); // Absaraka, North Dakota
+    assert.equal(utmCrsForLon(-103.5), "EPSG:32613"); // western North Dakota
+    assert.equal(utmCrsForLon(-84.38), "EPSG:32616"); // Edenville, Michigan
+    assert.equal(utmCrsForLon(-121.49), "EPSG:32610"); // Sacramento, California
+    assert.equal(utmCrsForLon(-70.0), "EPSG:32619"); // Maine
+    assert.equal(utmCrsForLon(-150), DEFAULT_ASCII_CRS); // Alaska: not in the list
+    assert.equal(utmCrsForLon(null), DEFAULT_ASCII_CRS);
+    assert.equal(utmCrsForLon(Number.NaN), DEFAULT_ASCII_CRS);
+  });
+});

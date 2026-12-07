@@ -9,6 +9,7 @@ import {
   CRS_DEFS,
   classifyFile,
   DEFAULT_ASCII_CRS,
+  utmCrsForLon,
   frame,
   type FileRole,
   type GridGeo,
@@ -186,7 +187,9 @@ export function createEngine() {
         runNotes = r.notes.filter((n) => !n.startsWith("final:") && !n.startsWith("version:"));
         notes.push({ name: f.name, use: `run record: ${runDam?.id ?? "?"} / ${runDam?.nid ?? "?"}, ${runDam?.crs ?? "no CRS"}` });
       }
-    const asciiCrs = req.crs === "auto" ? (runDam?.crs && CRS_DEFS[runDam.crs] ? runDam.crs : DEFAULT_ASCII_CRS) : req.crs;
+    // No CRS chosen: the run record's, else UTM in the dam's own zone (not UTM 14N for every state), else the default.
+    const asciiCrs =
+      req.crs === "auto" ? (runDam?.crs && CRS_DEFS[runDam.crs] ? runDam.crs : runDam ? utmCrsForLon(runDam.lon) : DEFAULT_ASCII_CRS) : req.crs;
 
     const cands: Cand[] = [];
     const asciiPending: { name: string; role: Extract<FileRole, { kind: "grid" }>; grid: ReturnType<typeof parseAsciiGrid> }[] = [];
