@@ -8,6 +8,9 @@ name: engine_parity
 #   pull request / push: against the DamSafety commit PARITY.json was recorded at, so an edit to a ported file
 #                        has to be acknowledged (re-record with --update);
 #   daily:               against DamSafety's main, so a DamSafety fix that was not ported shows up within a day.
+# The two DamSafety-main jobs (damsafety-main, boann-behind) also run on pull requests, where they never fail: being
+# behind DamSafety main is not the PR's fault, but a failing scheduled run shows on no PR, so they went red daily from
+# 2026-11-16 unseen. On a PR they write ::warning:: annotations and a job summary instead; daily they still fail.
 
 on:
   push:
@@ -49,7 +52,7 @@ jobs:
 
   damsafety-main:
     name: Ported files match DamSafety main
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'push'      # pull request: warnings only; daily / by hand: fails on drift
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +64,42 @@ jobs:
           repository: nickdbendickson/DWR_Plugins
           path: _dwr
       - name: Parity with DamSafety main (a failure lists the files to port)
-        run: python3 scripts/check_engine_parity.py --dwr _dwr
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, "scripts")
+          import check_engine_parity as P
+          rc = P.main(["--dwr", "_dwr"])               # the gate's own report, as before
+          if rc not in (0, 1):
+              sys.exit(rc)                             # not a DWR checkout: fails on every event
+          esc = lambda s: s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          rec = P.load_record()
+          problems, counts = P.check("_dwr", rec)
+          main, since = P._commit("_dwr") or "main", rec.get("synced_to") or ""
+          if problems:
+              line = ("DamIT's ported engine is behind DamSafety main {} in {} files (PARITY.json is at {}): port the "
+                      "DamSafety changes, or re-record with --update".format(main[:12], len(problems), since[:12]))
+              print("::warning title=Ported files behind DamSafety main::" + esc(line))
+              for p in problems[:9]:                   # GitHub keeps 10 warnings per step; the summary has them all
+                  path, _, why = p.partition(": ")
+                  if os.path.isfile(path):             # shown on the file when the PR touches it
+                      print("::warning file={},title=Drifted from DamSafety main::{}".format(path, esc(why)))
+                  else:
+                      print("::warning title=Drifted from DamSafety main::" + esc(p))
+          else:
+              line = "ported files match DamSafety main {}: {} identical, {} accepted differences".format(
+                  main[:12], counts["identical"], counts["accepted"])
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                  f.write("### Ported files vs DamSafety main\n\n{}\n\n".format(line))
+                  if problems:
+                      f.write("[DamSafety changes since PARITY.json](https://github.com/{}/compare/{}...{})\n\n".format(
+                          P.SOURCE_REPO, since, main))
+                      f.write("".join("- {}\n".format(p) for p in problems))
+          sys.exit(1 if problems and os.environ.get("EVENT") != "pull_request" else 0)
+          PY
 
   boann-lock:
     name: Vendored Boann matches BOANN.lock and DWR_Plugins at the locked commit
@@ -87,7 +125,7 @@ jobs:
 
   boann-behind:
     name: Vendored Boann is DamSafety main's (a failure means a sync PR is due)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name != 'push'      # pull request: a warning only; daily / by hand: fails when behind
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,17 +137,42 @@ jobs:
           repository: nickdbendickson/DWR_Plugins
           path: _dwr
       - name: Compare with DWR main (sync with scripts/boann_sync.py --dwr <checkout at the merged SHA>)
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
           python3 - <<'PY'
-          import sys
+          import os, re, sys
           sys.path.insert(0, "scripts")
           import boann_sync as B
+          src = "_dwr/" + B.SOURCE_REL
+          if not os.path.isdir(src):
+              sys.exit("_dwr has no " + B.SOURCE_REL)  # fails on every event, like a broken checkout
           lock = B.load_lock()
-          main = B.files("_dwr/" + B.SOURCE_REL)
-          changed = sorted(k for k in set(main) | set(lock["files"]) if main.get(k) != lock["files"].get(k))
-          print("locked: Boann {} at {}".format(lock["boann_version"], lock["commit"]))
-          print("DWR main: Boann {}".format(B.boann_version("_dwr/" + B.SOURCE_REL)))
+          have, main = lock["files"], B.files(src)
+          changed = sorted(k for k in set(main) | set(have) if main.get(k) != have.get(k))
+          mine, theirs, head = lock["boann_version"], B.boann_version(src), B.git_head("_dwr") or "main"
+          print("locked: Boann {} at {}".format(mine, lock["commit"]))
+          print("DWR main: Boann {} at {}".format(theirs, head))
           for k in changed:
               print("  differs on main:", k)
-          sys.exit(1 if changed else 0)
+          esc = lambda s: s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          key = lambda v: tuple(int(n) for n in re.findall(r"\d+", v or ""))
+          if changed:
+              new, gone = sum(k not in have for k in changed), sum(k not in main for k in changed)
+              line = ("vendored Boann {} is {} DWR main {}: {} files ({} new, {} changed, {} gone). A sync PR is due: "
+                      "python3 scripts/boann_sync.py --dwr <DWR_Plugins at {}>".format(
+                          mine, "behind" if key(mine) < key(theirs) else "ahead of" if key(mine) > key(theirs)
+                          else "out of step with", theirs, len(changed), new, len(changed) - new - gone, gone, head[:12]))
+              print("::warning title=Vendored Boann behind DamSafety main::" + esc(line))
+          else:
+              line = "vendored Boann {} is DWR main's: {} files match".format(mine, len(have))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                  f.write("### Vendored Boann vs DamSafety main\n\n{}\n\n".format(line))
+                  if changed:
+                      f.write("[DamSafety changes since BOANN.lock](https://github.com/{}/compare/{}...{})\n\n".format(
+                          B.SOURCE_REPO, lock["commit"], head))
+                      f.write("".join("- `{}/{}` ({})\n".format(B.SOURCE_REL, k, "new" if k not in have else
+                                                               "gone" if k not in main else "changed") for k in changed))
+          sys.exit(1 if changed and os.environ.get("EVENT") != "pull_request" else 0)
           PY
