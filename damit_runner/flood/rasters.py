@@ -7,6 +7,7 @@ import contextlib
 import json
 import math
 import os
+import warnings
 
 import numpy as np
 
@@ -71,12 +72,17 @@ def dem_info(path):
         ds = None
     s = srs_from(wkt) if wkt else None
     metric = bool(s is not None and s.IsProjected() and abs(s.GetLinearUnits() - 1.0) < 1e-9)
+    # Projected in a non-metre (feet) horizontal unit: a tell that a DEM was reprojected,
+    # used to distrust a weak '3DEP in the name' metres cue (see infer_3dep_metres). A
+    # geographic CRS (degrees) is not projected, so it is not flagged.
+    xy_projected_nonmetre = bool(s is not None and s.IsProjected() and not metric)
     xs = (gt[0], gt[0] + nx * gt[1])
     ys = (gt[3], gt[3] + ny * gt[5])
     return {"wkt": wkt, "bounds": (min(xs), min(ys), max(xs), max(ys)), "cell": abs(gt[1]), "metric": metric,
             "z_unit": unit, "z_vert": vert, "size": (nx, ny), "path": path,
             "files": files, "z_source": (md.get("SOURCE") or "").strip(),
-            "z_source_units": (md.get("UNITS") or "").strip()}
+            "z_source_units": (md.get("UNITS") or "").strip(),
+            "xy_projected_nonmetre": xy_projected_nonmetre}
 
 
 def model_wkt(dem_path, lonlat):
@@ -90,16 +96,28 @@ class DemZError(ValueError):
     """The DEM records no elevation unit that can be trusted. Reading it as metres publishes a depth of 0."""
 
 
+def _mentions_3dep(info):
+    """True when the DEM's path or any of its file names contains '3dep'."""
+    path = str((info or {}).get("path") or "")
+    files = list((info or {}).get("files") or []) or ([path] if path else [])
+    names = [os.path.basename(f) for f in files if f]
+    return "3dep" in " ".join([path] + names).lower()
+
+
 def infer_3dep_metres(info):
     """Why this DEM should be read as metres because it is USGS 3DEP, or None.
 
-    Used only when no band unit or vertical CRS is recorded. Looks at the Download DEM SOURCE
-    tag (kept after a rename that drops the sibling facts file), USGS_* file names (Finder's
-    rule: every 3DEP product is metres), and '3dep' in the path. An explicit Z_UNITS / DEM_Z
-    setting is never overridden. A unit-less DEM with no 3DEP cue is still refused (a feet
-    DEM must not be read as metres).
+    Used only when no band unit or vertical CRS is recorded. The trusted cues are the
+    Download DEM SOURCE tag (kept after a rename that drops the sibling facts file) and
+    USGS_* file names (Finder's rule: every 3DEP product is metres). '3dep' merely
+    appearing in the path/name is a WEAK cue: it is logged (z_how) and warned about but
+    still assumed metres for a plain clip, EXCEPT that it is refused when the DEM's
+    horizontal CRS is projected in feet -- a tell the tile was reprojected and its
+    vertical unit can no longer be assumed (a 3DEP tile reprojected to feet keeps the
+    word in its name). An explicit Z_UNITS / DEM_Z setting is never overridden, and a
+    unit-less DEM with no 3DEP cue is still refused (a feet DEM must not be read as
+    metres).
     """
-    import os
     from ..core import dem_zunit as ZU
     source = str((info or {}).get("z_source") or "")
     units = str((info or {}).get("z_source_units") or "")
@@ -114,9 +132,16 @@ def infer_3dep_metres(info):
     real = [n for n in names if n and not n.lower().endswith((".vrt", ".aux.xml", ".ovr", ".xml"))]
     if real and all(n.upper().startswith("USGS_") for n in real):
         return "assumed metres: USGS 3DEP files (every file named USGS_*); no band unit or vertical CRS was recorded"
-    blob = " ".join([path] + names).lower()
-    if "3dep" in blob:
-        return "assumed metres: 3DEP in the file name; no band unit or vertical CRS was recorded"
+    if _mentions_3dep(info):
+        if (info or {}).get("xy_projected_nonmetre"):
+            return None     # projected in feet -> reprojected tile, do not guess; refuse below
+        warnings.warn(
+            "assuming metres from '3DEP' in the DEM file name alone -- there is no band "
+            "unit, vertical CRS or 3DEP provenance tag to confirm it. A 3DEP tile "
+            "reprojected to feet keeps the word in its name; set Z_UNITS to be sure.",
+            stacklevel=2)
+        return ("assumed metres (WEAK): '3DEP' in the file name only; no band unit, vertical "
+                "CRS or provenance tag -- verify the DEM is metres, not feet")
     return None
 
 
@@ -150,9 +175,13 @@ def resolve_z(info, z_units="auto"):
     if assumed:
         info["z_how"], info["z_to_m"] = assumed, 1.0
         return 1.0, assumed
+    extra = ""
+    if info.get("xy_projected_nonmetre") and _mentions_3dep(info):
+        extra = (" The file name mentions 3DEP, but its horizontal CRS is projected in feet, "
+                 "so the tile was reprojected and its elevation unit was not assumed.")
     raise DemZError("no elevation unit is recorded on the DEM (no band unit, no vertical CRS, "
                     "not a USGS 3DEP file). Set Z_UNITS to m, ft, or us_ft. A blank unit is not "
-                    "read as metres.")
+                    "read as metres." + extra)
 
 
 def z_scale(info, z_units="auto"):
@@ -160,10 +189,12 @@ def z_scale(info, z_units="auto"):
 
     z_units 'm' / 'ft' / 'us_ft' (and the other names dem_zunit.unit_choice accepts), or 'auto'
     from the band unit, else a compound CRS vertical unit, else metres when the file is USGS
-    3DEP (source tag, USGS_* names, or '3dep' in the path) with the assumption logged.
-    Auto with nothing recorded and no 3DEP cue raises DemZError. A blank band unit is not
-    metres: that is what zeroed a feet DEM (ground 1600 read as 1600 m, pool at the top of
-    dam in real metres, depth clipped to 0). An explicit setting is used as given.
+    3DEP by its source tag or USGS_* names (logged). '3dep' in the name alone is a weak cue:
+    it is warned about and logged as WEAK, and refused outright when the horizontal CRS is
+    projected in feet (a reprojected tile). Auto with nothing recorded and no 3DEP cue raises
+    DemZError. A blank band unit is not metres: that is what zeroed a feet DEM (ground 1600
+    read as 1600 m, pool at the top of dam in real metres, depth clipped to 0). An explicit
+    setting is used as given.
     """
     return resolve_z(info, z_units)[0]
 

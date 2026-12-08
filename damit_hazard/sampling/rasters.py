@@ -217,18 +217,33 @@ def _raster_z_info(path):
         wkt = ds.GetProjection() or ""
         if wkt:
             s = osr.SpatialReference()
-            if s.ImportFromWkt(wkt) == 0 and s.IsCompound():
+            if s.ImportFromWkt(wkt) == 0:
+                if s.IsCompound():
+                    try:
+                        vert = s.GetAttrValue("VERT_CS|UNIT") or s.GetAttrValue("VERT_DATUM") or ""
+                    except Exception:
+                        vert = ""
+                    u = (vert or "").strip().lower()
+                    if u in ("metre", "meters", "metre", "m"):
+                        info["z_vert"] = "m"
+                    elif "survey" in u or u in ("us_ft", "us-ft"):
+                        info["z_vert"] = "us_ft"
+                    elif "foot" in u or "feet" in u or u == "ft":
+                        info["z_vert"] = "ft"
+                # A projected horizontal CRS in feet (not metres) is a tell that a 3DEP tile
+                # was reprojected: its file name still says 3dep, but the elevations may not
+                # be metres. A geographic CRS is not projected, so it is not flagged.
                 try:
-                    vert = s.GetAttrValue("VERT_CS|UNIT") or s.GetAttrValue("VERT_DATUM") or ""
+                    if s.IsProjected() and abs(float(s.GetLinearUnits()) - 1.0) >= 1e-9:
+                        info["xy_projected_nonmetre"] = True
                 except Exception:
-                    vert = ""
-                u = (vert or "").strip().lower()
-                if u in ("metre", "meters", "metre", "m"):
-                    info["z_vert"] = "m"
-                elif "survey" in u or u in ("us_ft", "us-ft"):
-                    info["z_vert"] = "us_ft"
-                elif "foot" in u or "feet" in u or u == "ft":
-                    info["z_vert"] = "ft"
+                    pass
+        try:
+            listed = list(ds.GetFileList() or [])
+        except Exception:
+            listed = []
+        if listed:
+            info["files"] = listed
         md = ds.GetMetadata() or {}
         info["z_source"] = str(md.get("SOURCE") or md.get("source") or "")
         info["z_source_units"] = str(md.get("UNITS") or md.get("units") or "")
@@ -248,8 +263,27 @@ def _unit_to_ft_scale(choice):
     return None, None
 
 
-def _3dep_metres_reason(info):
+def _mentions_3dep(info):
+    """True when the DEM's path or any of its file names contains '3dep'."""
     import os
+    path = str((info or {}).get("path") or "")
+    files = list((info or {}).get("files") or []) or ([path] if path else [])
+    names = [os.path.basename(f) for f in files if f]
+    return "3dep" in " ".join([path] + names).lower()
+
+
+def _3dep_metres_reason(info):
+    """Why this DEM should be read as metres because it is USGS 3DEP, or None.
+
+    Used only when no band unit or vertical CRS is recorded. The trusted cues are the
+    source tag and USGS_* file names. '3dep' merely appearing in the path or a file name
+    is a weak cue: it is assumed metres only so a plain clip keeps working, and it is
+    refused when the horizontal CRS is projected in feet (a 3DEP tile reprojected to a
+    State Plane keeps the word in its name, and reading those elevations as metres
+    inflates ground about 3.28x so a water-surface-minus-ground receptor scores dry).
+    """
+    import os
+    import warnings
     path = str((info or {}).get("path") or "")
     source = str((info or {}).get("z_source") or "")
     files = list((info or {}).get("files") or []) or ([path] if path else [])
@@ -259,9 +293,16 @@ def _3dep_metres_reason(info):
     real = [n for n in names if n and not n.lower().endswith((".vrt", ".aux.xml", ".ovr", ".xml"))]
     if real and all(n.upper().startswith("USGS_") for n in real):
         return "assumed metres: USGS 3DEP files (every file named USGS_*); no band unit or vertical CRS was recorded"
-    blob = " ".join([path] + names).lower()
-    if "3dep" in blob:
-        return "assumed metres: 3DEP in the file name; no band unit or vertical CRS was recorded"
+    if _mentions_3dep(info):
+        if (info or {}).get("xy_projected_nonmetre"):
+            return None
+        warnings.warn(
+            "assuming metres from '3DEP' in the DEM file name alone -- there is no band "
+            "unit, vertical CRS or 3DEP provenance tag to confirm it. A 3DEP tile "
+            "reprojected to feet keeps the word in its name; set the terrain units to be sure.",
+            stacklevel=3)
+        return ("assumed metres (WEAK): '3DEP' in the file name only; no band unit, vertical "
+                "CRS or provenance tag -- verify the DEM is metres, not feet")
     return None
 
 
@@ -332,13 +373,18 @@ def resolve_terrain_scale_to_ft(path, z_units="auto", depth=None, wse=None):
     assumed = _3dep_metres_reason(info)
     if assumed:
         return FT_PER_M, assumed
+    extra = ""
+    if info.get("xy_projected_nonmetre") and _mentions_3dep(info):
+        extra = (" The file name mentions 3DEP, but its horizontal CRS is projected in feet, "
+                 "so the tile was reprojected and its elevation unit was not assumed.")
     # Temporary raw raster for the WSE-depth match
     if depth is not None and wse is not None:
         raw_ter = Raster(path, 1.0)
         got = _match_wse_scale(raw_ter, depth, wse)
         if got[0] is not None:
             return got
-    return None, "no elevation unit is recorded on the DEM (no band unit, no vertical CRS, not a USGS 3DEP file, and no WSE-depth match)"
+    return None, ("no elevation unit is recorded on the DEM (no band unit, no vertical CRS, "
+                  "not a USGS 3DEP file, and no WSE-depth match)" + extra)
 
 
 def open_terrain(path, z_units="auto", depth=None, wse=None):

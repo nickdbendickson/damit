@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -66,6 +67,21 @@ class ZScale(unittest.TestCase):
 
     def test_3dep_in_the_name_is_metres(self):
         self.assertEqual(R.z_scale({"z_unit": "", "path": "clip_3dep_10m.tif"}), 1.0)
+
+    def test_3dep_in_the_name_is_a_weak_assumption_and_warns(self):
+        info = {"z_unit": "", "z_vert": "", "path": "clip_3dep_10m.tif"}
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            factor, how = R.resolve_z(dict(info), "auto")
+        self.assertEqual(factor, 1.0)
+        self.assertIn("WEAK", how)
+        self.assertTrue(any("3DEP" in str(x.message) for x in w))
+
+    def test_3dep_in_the_name_but_feet_horizontal_crs_is_refused(self):
+        # a 3DEP tile reprojected to a US State Plane (feet) CRS must not be guessed metres
+        with self.assertRaises(R.DemZError):
+            R.z_scale({"z_unit": "", "z_vert": "", "path": "clip_3dep_10m.tif",
+                       "xy_projected_nonmetre": True})
 
     def test_explicit_feet_wins_over_a_3dep_cue(self):
         info = {"z_unit": "", "z_source": "USGS 3DEP ImageServer (elevation.nationalmap.gov)",
