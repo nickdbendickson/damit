@@ -12,6 +12,30 @@ clean-room NIT (segais/kernel/nit_tables.py), after Nithila Devi & Kuiry (2024) 
       fine pixels across the shared edge, raised to an optional crest level (BoannGrid's barrier
       scan or a breakline). Edge faces use the cell's own outer pixels.
 
+Conveyance ladders (13.1.0, opt-in; after Segais's clean-room conveyance tables, segais #18-#20):
+  instead of summing the r sub-edges at every face evaluation, each face keeps its two sums on a
+  depth ladder built once at the start, after the crests are applied. Node k of L sits at
+      z0 + span (k / (L - 1))^2,  z0 = the face's lowest sill, span = its sill spread + pad,
+  so the node below a level is found with one square root. Node k stores
+      Sh_k = sum_j max(z_k - s_j, 0)                (linear in level between the sills)
+      T_k  = (sum_j max(z_k - s_j, 0)^(5/3))^(3/5)  (the conveyance sum to the 3/5 power)
+  and a lookup interpolates both linearly in level, then raises T back to 5/3. Segais stores the
+  5/3 sum itself; interpolating its 3/5 power is exact for a flat-bottomed face and cuts the error
+  on shallow faces (the convex sum is over-estimated by a straight chord) about tenfold for the
+  same L. Squared spacing packs the nodes toward the invert, as Segais's power 1.5 does. Above
+  the top node the last segment extrapolates. Below z0 the face is dry.
+
+Representative roughness (14.2.0, opt-in "nitsubn 1"; after the face tables of van Ormondt et al.
+2025 [vO25], GMD 18:843, which carry a roughness that represents the wet part of the face at each
+level): each sub-edge keeps its own Manning n (the mean of the two fine pixels across it), and the
+ladder's conveyance sum weights each sub-edge by n_face / n_k (roughness_weights), so a smooth
+channel and a rough wooded bank in one face convey as their own n say instead of at the cell mean.
+It lives in the ladders only (the kernels read the weighted T unchanged), so it needs them on.
+
+Not added, and why: a wet-fraction table (SFINCS's) is algebraically the same update as the
+compound face here (the fraction cancels through the step; Segais 12-05, checked to 7e-15), and
+equal-volume cell tables are an approximation of the exact sorted-bed inverse NIT already uses.
+
 Nothing here comes from Boann's older sub-grid modules.
 """
 import numpy as np
@@ -67,6 +91,110 @@ def apply_crests(sx, sy, crest_x=None, crest_y=None):
     return n
 
 
+def subedge_n(n_fine, r, valid=None):
+    """(nx (nyc, nxc + 1, r), ny (nyc + 1, nxc, r)): Manning n of every sub-edge, laid out as
+    face_sills. An inner sub-edge takes the mean n of the two fine pixels that meet there (one
+    of them when the other is outside the domain); a grid-edge sub-edge its own pixel's n. NaN
+    where neither pixel is in the domain."""
+    n = np.asarray(n_fine, np.float64)
+    if valid is not None:
+        n = np.where(valid, n, np.nan)
+    n = np.where(np.isfinite(n) & (n > 0), n, np.nan)
+    b = _blocks(n, r)
+    nyc, nxc = b.shape[:2]
+
+    def mean2(a, c):
+        with np.errstate(invalid="ignore"):
+            return np.where(np.isnan(a), c, np.where(np.isnan(c), a, 0.5 * (a + c)))
+    nx = np.empty((nyc, nxc + 1, r))
+    nx[:, 1:-1, :] = mean2(b[:, :-1, :, -1], b[:, 1:, :, 0])
+    nx[:, 0, :] = b[:, 0, :, 0]
+    nx[:, -1, :] = b[:, -1, :, -1]
+    ny = np.empty((nyc + 1, nxc, r))
+    ny[1:-1, :, :] = mean2(b[:-1, :, -1, :], b[1:, :, 0, :])
+    ny[0, :, :] = b[0, :, 0, :]
+    ny[-1, :, :] = b[-1, :, -1, :]
+    return nx, ny
+
+
+def roughness_weights(nsub_x, nsub_y, ncell):
+    """Per-sub-edge conveyance weights w_k = n_face / n_k (14.2.0, nitsubn).
+
+    The face's friction uses n_face (nit_ref: the mean of the two cells' n; an edge face its own
+    cell's n) over the conveyance K = sum d_k^(5/3) dx_f / dx. Weighting each sub-edge's term by
+    n_face / n_k makes n_face^2 / K_w^2 = 1 / (sum d_k^(5/3) / n_k dx_f / dx)^2: the compound
+    Manning conveyance of the sub-edges with their own n, the representative roughness of the
+    face at each level [vO25]. ncell is the cell n WITHOUT the sinuosity factor, so a sinuosity
+    factor carried by n_face still multiplies the friction. A uniform n gives w = 1 exactly."""
+    c = np.asarray(ncell, np.float64)
+    fx = np.empty(nsub_x.shape[:2])
+    fx[:, 1:-1] = 0.5 * (c[:, :-1] + c[:, 1:])
+    fx[:, 0], fx[:, -1] = c[:, 0], c[:, -1]
+    fy = np.empty(nsub_y.shape[:2])
+    fy[1:-1, :] = 0.5 * (c[:-1, :] + c[1:, :])
+    fy[0, :], fy[-1, :] = c[0, :], c[-1, :]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        wx = np.where(np.isfinite(nsub_x), fx[..., None] / nsub_x, 1.0)
+        wy = np.where(np.isfinite(nsub_y), fy[..., None] / nsub_y, 1.0)
+    wx = np.where(np.isfinite(wx) & (wx > 0), wx, 1.0)
+    wy = np.where(np.isfinite(wy) & (wy > 0), wy, 1.0)
+    return wx, wy
+
+
+def conv_ladders(sills, n_levels, pad, weights=None):
+    """Conveyance ladders of faces with sub-edge sills (..., r): (..., 2 L + 2) per face, laid out
+    [z0, span, Sh_0 .. Sh_{L-1}, T_0 .. T_{L-1}] (see the module notes). With weights (..., r)
+    (14.2.0, roughness_weights) T_k = (sum_j w_j max(z_k - s_j, 0)^(5/3))^(3/5); Sh is unweighted."""
+    s = np.asarray(sills, np.float64)
+    L = int(n_levels)
+    if L < 2:
+        raise ValueError("a conveyance ladder needs at least 2 levels (got {})".format(L))
+    z0 = s.min(axis=-1)
+    span = (s.max(axis=-1) - z0) + float(pad)
+    u = np.arange(L, dtype=np.float64) / float(L - 1)
+    lev = z0[..., None] + span[..., None] * (u * u)                      # (..., L)
+    d = np.maximum(lev[..., :, None] - s[..., None, :], 0.0)             # (..., L, r)
+    sh = d.sum(axis=-1)
+    p = d ** (5.0 / 3.0)
+    if weights is not None:
+        p = p * np.asarray(weights, np.float64)[..., None, :]
+    t = p.sum(axis=-1) ** 0.6
+    out = np.empty(s.shape[:-1] + (2 * L + 2,))
+    out[..., 0] = z0
+    out[..., 1] = span
+    out[..., 2:2 + L] = sh
+    out[..., 2 + L:] = t
+    return out
+
+
+def conv_lookup(lad, ef):
+    """(sum of depths, sum of depths^(5/3)) of faces with ladders lad (..., 2 L + 2) at levels ef
+    (...), interpolated as the kernels do (nit_face_p in kernels_nit.metal), operation for
+    operation."""
+    lad = np.asarray(lad, np.float64)
+    ef = np.asarray(ef, np.float64)
+    L = (lad.shape[-1] - 2) // 2
+    z0, span = lad[..., 0], lad[..., 1]
+    m2 = float(L - 1) * float(L - 1)
+    tt = (ef - z0) / span
+    x = float(L - 1) * np.sqrt(np.maximum(tt, 0.0))
+    k = np.minimum(np.floor(x), L - 2).astype(np.int64)
+    kf = k.astype(np.float64)
+    a = kf * kf / m2
+    b = (kf + 1.0) * (kf + 1.0) / m2
+    w = (tt - a) / (b - a)
+    kk = k[..., None]
+    sh0 = np.take_along_axis(lad, 2 + kk, axis=-1)[..., 0]
+    sh1 = np.take_along_axis(lad, 3 + kk, axis=-1)[..., 0]
+    t0 = np.take_along_axis(lad, 2 + L + kk, axis=-1)[..., 0]
+    t1 = np.take_along_axis(lad, 3 + L + kk, axis=-1)[..., 0]
+    sd = sh0 + w * (sh1 - sh0)
+    tv = t0 + w * (t1 - t0)
+    sk = np.where(tv > 0.0, np.maximum(tv, 0.0) ** (5.0 / 3.0), 0.0)
+    dry = ef <= z0
+    return np.where(dry, 0.0, sd), np.where(dry, 0.0, sk)
+
+
 class Tables:
     """The NIT tables of one coarse grid.
 
@@ -74,11 +202,13 @@ class Tables:
     zbed   (nyc, nxc)    lowest fine bed, s[..., 0]
     zmean  (nyc, nxc)    mean fine bed
     sx, sy               face sills (face_sills), crests applied
+    cx, cy               conveyance ladders of the faces (conv_ladders), or None (off)
     rank   (nyf, nxf)    each fine pixel's place in its cell's sorted list (for per-pixel arrival)
     dx, dxf, asub, r
     """
 
-    def __init__(self, dem_fine, r, dxf, edge_dem=None, crest_x=None, crest_y=None):
+    def __init__(self, dem_fine, r, dxf, edge_dem=None, crest_x=None, crest_y=None,
+                 conv_levels=0, conv_pad=10.0):
         z = np.asarray(dem_fine, np.float64)
         if z.shape[0] % r or z.shape[1] % r:
             raise ValueError("the fine grid ({} x {}) is not a whole number of {} x {} cells"
@@ -101,11 +231,25 @@ class Tables:
                      .reshape(self.nyc * self.r, self.nxc * self.r))
         self.sx, self.sy = face_sills(z, self.r, edge_dem)
         self.crest_subedges = apply_crests(self.sx, self.sy, crest_x, crest_y)
+        self.nlev = int(conv_levels)
+        self.cx = self.cy = None
+        self.conv_pad = float(conv_pad)
+        if self.nlev:
+            self.cx = conv_ladders(self.sx, self.nlev, conv_pad)
+            self.cy = conv_ladders(self.sy, self.nlev, conv_pad)
         # running sums of the sorted beds, for the exact inverse
         self.csum = np.cumsum(self.s, axis=-1)
         k = np.arange(self.m, dtype=np.float64)
         below = self.csum - self.s                      # sum of the beds under each knot
         self.vknot = self.asub * (k * self.s - below)   # V at eta = s_k
+
+    def weight_ladders(self, wx, wy):
+        """Rebuild the conveyance ladders with per-sub-edge weights (roughness_weights); needs
+        the ladders on (conv_levels > 0): the r-sum kernels carry no weights."""
+        if not self.nlev:
+            raise ValueError("per-sub-edge roughness needs the conveyance ladders (nitconvtable)")
+        self.cx = conv_ladders(self.sx, self.nlev, self.conv_pad, wx)
+        self.cy = conv_ladders(self.sy, self.nlev, self.conv_pad, wy)
 
     def volume(self, eta):
         """V(eta) per cell [N24 Eq. 10], summed in sorted order."""

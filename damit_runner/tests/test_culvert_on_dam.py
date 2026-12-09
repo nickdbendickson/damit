@@ -60,12 +60,12 @@ def culvert_guess_on_dam_marks_cut_crossing_dam_line():
     # no dam line: nothing marked
     none = cg.guess_crossings([road], [chan])
     assert cg.mark_on_dam(none, None) == 0 and none[0]["on_dam"] is False
-    # CSV carries the on_dam column as the last field
+    # CSV carries the on_dam column (found by name: DamSafety 3.138.0 added crossing columns after it)
     p = _os.path.join(tempfile.mkdtemp(), "c.csv")
     cg.write_candidates_csv(p, rows)
     csv_lines = open(p).read().splitlines()
-    assert csv_lines[0].split(",")[-1] == "on_dam"
-    assert csv_lines[1].split(",")[-1] == "yes"
+    k = csv_lines[0].split(",").index("on_dam")
+    assert csv_lines[1].split(",")[k] == "yes"
     # the guessed-culvert report table carries an On dam column
     r = copy.deepcopy(_MIN_REPORT)
     r["culvert_guesses_cut"] = [{"name": "guess: road 1 crosses channel 1", "width_m": 1.2,
