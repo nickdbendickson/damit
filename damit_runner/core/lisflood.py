@@ -9,6 +9,7 @@ Arrival time needs the `inittm_depth` keyword added by scripts/patch_lisflood.py
 the patch the release workflow applies. Without it LISFLOOD-FP
 ignores the keyword and records arrival at its internal wet/dry depth (about
 1 mm); `check_lisflood()` tells the two apart."""
+import json
 import math
 import os
 import subprocess
@@ -581,6 +582,21 @@ GPU_SUBLI_OLD_EXE = os.path.join(BOANN_DIR, "engine_subli.py")
 GPU_SUBLI_WORDS = ("gpu-nit", "nit", "metal-nit", "gpu-subli", "metal-subli", "subli", "subgrid-li",
                    "sub-grid li", "gpu subli", "subgrid local inertial", "sub-grid local inertial")
 
+# 3.144.0: Boann on a block quadtree (Boann quadtree design phase Q6): fine cells where the ground
+# or the deck needs them (relief, gauges, inflow points, breaklines), cells of 2, 4 or 8 DEM cells
+# a side elsewhere, results written at the DEM cell. FV1 on the quadtree is the shock-capturing
+# family; ACC on the quadtree is for subcritical floodplain flow (on steep fast fronts its peaks
+# come out lower than the uniform ACC's). 3.145.0: ACC on the quadtree takes the culvert links
+# (takes_culvert_links); FV1 on the quadtree does not get them from the Runner yet (its culverts
+# are cut into the DEM, as for FV1). 3.151.0 (Boann 13.6.0): both take an in-terrain breach (the
+# breach cells kept fine). By name only.
+GPU_FVQ_EXE = os.path.join(BOANN_DIR, "engine_fvq.py")
+GPU_FVQ_WORDS = ("gpu-fvq", "metal-fvq", "fvq", "fv1q", "quadtree", "shock quadtree",
+                 "quadtree fv1", "fv quadtree")
+GPU_ACCQ_EXE = os.path.join(BOANN_DIR, "engine_accq.py")
+GPU_ACCQ_WORDS = ("gpu-accq", "metal-accq", "accq", "acc-quadtree", "quadtree acc",
+                  "acc quadtree")
+
 # 3.44.0: "Recommended (auto)": the engine is picked for this computer, by an explicit choice only
 # (never as a silent fallback for a named engine). A Mac with an Apple GPU runs Boann's ACC scheme
 # (the same scheme as LISFLOOD-FP 8.3, matched within millimetres, many times faster there); any
@@ -719,6 +735,28 @@ def is_gpu_subli(exe):
     return bool(exe) and os.path.abspath(str(exe)) == GPU_SUBLI_EXE
 
 
+def is_gpu_fvq(exe):
+    """3.144.0: Boann FV1 on a block quadtree"""
+    return bool(exe) and os.path.abspath(str(exe)) == GPU_FVQ_EXE
+
+
+def is_gpu_accq(exe):
+    """3.144.0: Boann ACC on a block quadtree"""
+    return bool(exe) and os.path.abspath(str(exe)) == GPU_ACCQ_EXE
+
+
+def is_gpu_quadtree(exe):
+    return is_gpu_fvq(exe) or is_gpu_accq(exe)
+
+
+def takes_culvert_links(exe, fv=False):
+    """3.145.0: the engines the Runner hands its culverts as Boann culvert links (the rest get
+    them cut into the DEM): Boann ACC (3.133.0) and ACC on a quadtree (Boann 12.4.0). fv
+    (3.153.0, opt-in NDBREACH_BOANN_CULVERT_LINKS=all): also Boann FV1 (Boann 10.7.0) and FV1 on
+    the quadtree (Boann 12.4.0)."""
+    return is_gpu(exe) or is_gpu_accq(exe) or (bool(fv) and (is_gpu_fv(exe) or is_gpu_fvq(exe)))
+
+
 def is_gpu_fv_any(exe):
     """Either shock-capturing finite-volume scheme (FV1 1st order or FV2 2nd order)."""
     return is_gpu_fv(exe) or is_gpu_fv2(exe)
@@ -728,14 +766,16 @@ def is_gpu_shock(exe):
     """Any of Boann's shock-capturing solvers: FV1, FV2 (finite volume), DG2 (discontinuous
     Galerkin) or the sub-grid finite-volume scheme - as opposed to the diffusive ACC scheme or the
     built-in engine."""
-    return is_gpu_fv(exe) or is_gpu_fv2(exe) or is_gpu_dg2(exe) or is_gpu_subfv(exe)
+    return (is_gpu_fv(exe) or is_gpu_fv2(exe) or is_gpu_dg2(exe) or is_gpu_subfv(exe)
+            or is_gpu_fvq(exe))
 
 
 def is_gpu_any(exe):
     """Any GPU engine: the ACC scheme, the sub-grid local-inertial scheme, or any shock-capturing
     scheme (FV1, FV2, DG2 or sub-grid FV)."""
     return (is_gpu(exe) or is_gpu_fv(exe) or is_gpu_fv2(exe)
-            or is_gpu_dg2(exe) or is_gpu_subfv(exe) or is_gpu_subli(exe))
+            or is_gpu_dg2(exe) or is_gpu_subfv(exe) or is_gpu_subli(exe)
+            or is_gpu_quadtree(exe))
 
 
 def boann_info(exe):
@@ -746,7 +786,8 @@ def boann_info(exe):
         return None
     from .metalflood.version import BOANN_VERSION
     from .metalflood import cli as _cli
-    key = ("dg2" if is_gpu_dg2(exe) else
+    key = ("fvq" if is_gpu_fvq(exe) else "accq" if is_gpu_accq(exe) else
+           "dg2" if is_gpu_dg2(exe) else
            "subfv" if is_gpu_subfv(exe) else "nit" if is_gpu_subli(exe) else
            "fv2" if is_gpu_fv2(exe) else
            "fv" if is_gpu_fv(exe) else "acc")
@@ -793,7 +834,7 @@ def _legacy_boann(v):
     if new == GPU_SUBLI_OLD_EXE:
         return GPU_SUBLI_EXE
     return new if new in (GPU_EXE, GPU_FV_EXE, GPU_FV2_EXE, GPU_DG2_EXE,
-                          GPU_SUBFV_EXE, GPU_SUBLI_EXE) else None
+                          GPU_SUBFV_EXE, GPU_SUBLI_EXE, GPU_FVQ_EXE, GPU_ACCQ_EXE) else None
 
 
 def _is_retired_sgc(v):
@@ -819,6 +860,10 @@ def resolve_exe(exe):
         return GPU_SUBLI_EXE  # Boann 9.0.0: a saved path to the old sub-grid LI engine runs NIT
     if v.lower() in BUILTIN_WORDS:
         return BUILTIN_EXE
+    if v.lower() in GPU_FVQ_WORDS:
+        return GPU_FVQ_EXE
+    if v.lower() in GPU_ACCQ_WORDS:
+        return GPU_ACCQ_EXE
     if v.lower() in GPU_DG2_WORDS:
         return GPU_DG2_EXE
     if v.lower() in GPU_SUBFV_WORDS:
@@ -840,6 +885,12 @@ def describe_exe(exe):
         return "the built-in engine (local inertial, in numpy; NOT LISFLOOD-FP)"
     if is_gpu(exe):
         return "Boann (LISFLOOD-FP 8.3's ACC scheme on the GPU; NOT LISFLOOD-FP)"
+    if is_gpu_fvq(exe):
+        return ("Boann, shock-capturing on a quadtree (HLLC finite volume, fine cells where the "
+                "ground needs them; NOT LISFLOOD-FP)")
+    if is_gpu_accq(exe):
+        return ("Boann, fast on a quadtree (ACC local inertial, fine cells where the ground needs "
+                "them; NOT LISFLOOD-FP)")
     if is_gpu_subfv(exe):
         return ("Boann, sub-grid finite volume (coarse HLLC with per-cell LiDAR sub-cells on the "
                 "GPU; NOT LISFLOOD-FP)")
@@ -868,6 +919,10 @@ def engine_label(exe):
         return "built-in engine (local inertial, numpy; NOT LISFLOOD-FP)"
     if is_gpu(exe):
         return "Boann (ACC scheme on the GPU; NOT LISFLOOD-FP)"
+    if is_gpu_fvq(exe):
+        return "Boann, shock-capturing on a quadtree (HLLC finite volume; NOT LISFLOOD-FP)"
+    if is_gpu_accq(exe):
+        return "Boann, fast on a quadtree (ACC local inertial; NOT LISFLOOD-FP)"
     if is_gpu_subfv(exe):
         return "Boann, sub-grid finite volume (coarse HLLC with LiDAR sub-cells; NOT LISFLOOD-FP)"
     if is_gpu_subli(exe):
@@ -884,6 +939,10 @@ def engine_label(exe):
 
 def engine_name(exe):
     """A short noun for log lines and prose: "the built-in engine" or "LISFLOOD-FP"."""
+    if is_gpu_fvq(exe):
+        return "Boann (shock-capturing, quadtree)"
+    if is_gpu_accq(exe):
+        return "Boann (quadtree)"
     if is_gpu_dg2(exe):
         return "Boann (discontinuous Galerkin, 2nd order)"
     if is_gpu_fv2(exe):
@@ -923,7 +982,8 @@ class LisfloodSettings:
                  initial_depth=None, gauges=None, snapshot_s=None, extra_sources=None,
                  solver=SOLVER_ACC, closed_edges=(), allow_unpatched=False, theta=1.0,
                  cfl=None, limit_slopes=True, max_wall_s=0.0, rate=None, sgc=None, subgrid_r=None,
-                 subgrid_upwind=False, terrain_breach=None, culverts=None):
+                 subgrid_upwind=False, terrain_breach=None, culverts=None, storm=None,
+                 breaklines=None):
         if solver not in SOLVERS:
             raise ModelError("unknown LISFLOOD-FP solver '{}' (one of {})".format(
                 solver, ", ".join(SOLVERS)))
@@ -960,6 +1020,11 @@ class LisfloodSettings:
         # engine (Boann 10.6.0 'culvertfile'); written to <name>.culvert for that engine only.
         # The DEM then keeps these culverts uncut (structures.MODEL_BOANN_LINKS).
         self.culverts = list(culverts or [])
+        # 3.147.0: a storm on the model grid with Boann's losses (core/storm_grid.py), or None
+        self.storm = storm
+        # 3.153.0: Boann breaklines [(name, (m, 3) x y crest_m)] in the work CRS
+        # (core/boann_breaklines.py), written to <name>.breakline for the engines that take them
+        self.breaklines = list(breaklines or [])
         # v3.11.0: domain edges written as closed walls ("N", "S", "E", "W") instead of free
         # outflow. The near-dam FV1 run closes the edges that face the reservoir: with FV1 a
         # free edge across ponded water brings water INTO the model (see core/refine.py).
@@ -1161,6 +1226,28 @@ def raise_crest(dem, crest_xy, inflow_xy, top_m, length_m=200.0, width_m=12.0,
     data[raise_mask] = top_m
     return int(np.count_nonzero(raise_mask))
 
+def breaklines_on_grid(st, dem_real):
+    """3.154.0: the Boann breaklines of st that go into a deck on dem_real's grid: those that
+    meet it (boann_breaklines.on_grid, Boann's own test, border included). Boann gives a line
+    that misses the grid no crest face; since Boann 14.1.0 it stops a deck none of whose lines
+    meets the grid while one lies far off it (as a file in another CRS), and warns on one whose
+    lines all lie near it. The first pass's grid is small, so lines of the breaklines layer can
+    miss it. Records st.breaklines_written = (lines written, lines given), None for an engine
+    that takes no breaklines, and st.breakline_origin = the grid's lower-left corner (the
+    deck's local 0, 0)."""
+    st.breakline_origin = (dem_real.x0, dem_real.yll)
+    st.breaklines_written = None
+    bls = getattr(st, "breaklines", None)
+    if not bls:
+        return []
+    from . import boann_breaklines as blmod
+    if not blmod.takes(getattr(st, "exe", None)):
+        return []
+    on = blmod.on_grid(bls, dem_real.bounds)
+    st.breaklines_written = (len(on), len(bls))
+    return on
+
+
 def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflow_line=None):
     os.makedirs(workdir, exist_ok=True)
     tb = getattr(st, "terrain_breach", None)
@@ -1291,11 +1378,21 @@ def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflo
         from .terrain_breach import write_deck
         lines.append(write_deck(workdir, name, dem, tb))
     cvs = getattr(st, "culverts", None)
-    if cvs and is_gpu(getattr(st, "exe", None)):       # 3.133.0: Boann ACC culvert links
+    if cvs and takes_culvert_links(getattr(st, "exe", None), fv=True):  # 3.133.0 / 3.145.0 /
+        # 3.153.0: links (the list is filled only when the run gives this engine links)
         from .structures import write_boann_culvert_file
         write_boann_culvert_file(os.path.join(workdir, name + ".culvert"), cvs,
                                  dem_real.x0, dem_real.yll)
         lines.append("culvertfile {}.culvert".format(name))
+    on = breaklines_on_grid(st, dem_real)              # 3.153.0: Boann breaklines
+    if on:
+        from . import boann_breaklines as blmod
+        blmod.write(os.path.join(workdir, name + ".breakline"), on, dem_real.x0, dem_real.yll)
+        lines.append("breaklinefile {}.breakline".format(name))
+    storm = getattr(st, "storm", None)
+    if storm:                                          # 3.147.0: rain on the grid + losses
+        from .storm_grid import write as write_storm
+        lines += write_storm(workdir, name, storm, getattr(st, "exe", None))
     par = os.path.join(workdir, name + ".par")
     with open(par, "w", encoding="utf-8") as f:
         f.write("# written by DamIT Runner\n")
@@ -1494,7 +1591,16 @@ def _run_gpu(workdir, par, st, progress=None, cancel=None, log=None):
     t0 = time.time()
     lines = []
     exe = st.exe
-    if is_gpu_dg2(exe):
+    if is_gpu_fvq(exe):
+        # 3.144.0: the quadtree engines are imported direct, as sub-grid FV is (below)
+        from .metalflood import engine_fvq as _fvq
+        runner, name, version = _fvq.run_par, _fvq.NAME, _fvq.VERSION
+        tag = "Boann (shock-capturing, quadtree)"
+    elif is_gpu_accq(exe):
+        from .metalflood import engine_accq as _accq
+        runner, name, version = _accq.run_par, _accq.NAME, _accq.VERSION
+        tag = "Boann (quadtree)"
+    elif is_gpu_dg2(exe):
         runner, name, version = mf.run_par_dg2, mf.DG2_NAME, mf.DG2_VERSION
         tag = "Boann (discontinuous Galerkin, 2nd order)"
     elif is_gpu_subfv(exe):
@@ -1527,16 +1633,118 @@ def _run_gpu(workdir, par, st, progress=None, cancel=None, log=None):
         if progress:
             progress(min(100.0, 100.0 * t / sim), "{} t = {:.2f} h".format(tag, t / 3600.0))
     backend = os.environ.get("DAMSAFETY_MF_BACKEND") or "auto"
+    # 3.154.0: Boann's breakline warnings of this run, kept beside lisflood.log for read_results
+    # (a resumed run too); one from an earlier run never outlives it
+    notes_path = os.path.join(workdir, BOANN_NOTES_FILE)
+    if os.path.exists(notes_path):
+        os.remove(notes_path)
+    wr = getattr(st, "breaklines_written", None)
+    if wr and wr[0] < wr[1]:
+        say("Breaklines: {} of the {} line(s) meet this pass's grid; the others are left out of "
+            "its deck.".format(wr[0], wr[1]))
     try:
-        runner(par, progress=prog, cancel=cancel, log=say, backend=backend)
+        stats = runner(par, progress=prog, cancel=cancel, log=say, backend=backend)
+        # Boann 14.1.0 puts its breakline warnings only into the stats it returns
+        bk = (stats.get("breaklines") if isinstance(stats, dict) else None) or {}
+        ws = [str(w) for w in bk.get("warnings") or []]
+        if ws:
+            pre = boann_note_prefix(workdir)
+            notes = [pre + w for w in ws] + [pre + _runner_breakline_sentence(st, " ".join(ws))]
+            for n in notes:
+                say(n)
+            with open(notes_path, "w", encoding="utf-8") as f:
+                json.dump(notes, f, indent=1)
     except mf.Cancelled:
         raise Cancelled("cancelled")
     except mf.EngineError as e:
+        if _breakline_stop(st, e):
+            # a short pointer first, then Boann's reason, which the batch summary (a message's
+            # first 500 characters) keeps, then the Runner's whole sentence
+            raise ModelError("{} Boann: {} {}".format(
+                _breakline_pointer(tag), e, _runner_breakline_sentence(st, e)))
         raise ModelError("{}: {}".format(tag, e))
     finally:
         with open(os.path.join(workdir, "lisflood.log"), "w", encoding="utf-8") as f:
             f.write(name + " " + version + "\n" + "\n".join(lines) + "\n")
     return time.time() - t0
+
+
+BOANN_NOTE = "Boann breaklines"          # 3.154.0: the start of every Boann breakline note
+BOANN_NOTES_FILE = "boann_breaklines.json"  # 3.154.0: a pass's notes, beside its lisflood.log
+
+
+def boann_note_prefix(workdir):
+    """3.154.0: the start of a Boann breakline note of the pass run in workdir: 'Boann
+    breaklines (lisflood): ' for the domain passes, '(lisflood_base)' for the no-breach run. A
+    later pass in the same folder replaces them (workflow.add_pass_notes)."""
+    return "{} ({}): ".format(BOANN_NOTE, os.path.basename(os.path.normpath(workdir)))
+
+
+def _runner_breakline_sentence(st, boann=""):
+    """3.154.0: where the Runner takes a deck's breaklines from, for Boann's breakline stops and
+    warnings (boann: their text), which name deck words the Runner writes again on every pass;
+    the remedies in them that only a deck can take (crest_z, breakline_heights, decimetres,
+    vertex z of 0) are said again for the Runner."""
+    x0, y0 = getattr(st, "breakline_origin", None) or (0.0, 0.0)
+    out = ("The Runner writes this pass's breakline file from layers.breaklines (the lines "
+           "on its grid, in local coordinates: add {:.0f} to x, {:.0f} to y), each crest the "
+           "highest ground across the line on model.breakline_dem (unit: "
+           "model.breakline_dem_z; \"feet\" or \"us_feet\" for feet) or else the run's DEM "
+           "(unit: dem.z_units), and writes it again every pass: fix crests there, not in the "
+           "deck.".format(x0, y0))
+    b = str(boann)
+    if "crest_z" in b or "breakline_heights" in b:
+        out += (" The deck words crest_z and breakline_heights are not Runner settings: every "
+                "crest is the highest ground on that raster.")
+    if "decimetres" in b:
+        out += (" Heights in decimetres, centimetres or millimetres are that raster's: "
+                "model.breakline_dem_z takes meters, feet or us_feet only, so convert the raster "
+                "to metres.")
+    if "third coordinate" in b:
+        out += (" Vertex z of 0 come from that raster, not from the layer: it reads 0 under the "
+                "line (a 0 fill, or a NoData value it does not declare).")
+    return out
+
+
+def _breakline_pointer(tag):
+    """3.154.0: the start of a Boann breakline stop on the Runner, short enough that the batch
+    summary (a message's first 500 characters) keeps Boann's reason after it."""
+    return ("{} stopped on this pass's breaklines (the Runner takes their crests from "
+            "model.breakline_dem, unit model.breakline_dem_z, else from the DEM, unit "
+            "dem.z_units).".format(tag))
+
+
+def _breakline_stop(st, e):
+    """3.154.0: whether a Boann EngineError is a breakline stop (breakline.BreaklineError, which
+    the engines raise again as EngineError) of a deck this pass gave breaklines."""
+    wr = getattr(st, "breaklines_written", None)
+    if not wr or not wr[0]:
+        return False
+    from .metalflood import breakline as mfbl
+    seen, c = set(), e
+    while c is not None and id(c) not in seen:
+        if isinstance(c, mfbl.BreaklineError):
+            return True
+        seen.add(id(c))
+        c = c.__cause__ or c.__context__
+    return False
+
+
+def _boann_notes(workdir, st):
+    """3.154.0: the Boann breakline notes _run_gpu kept for the run in workdir, [] for an engine
+    that takes no breaklines or a run without them."""
+    p = os.path.join(workdir, BOANN_NOTES_FILE)
+    if not getattr(st, "breaklines", None) or not os.path.exists(p):
+        return []
+    from . import boann_breaklines as blmod
+    if not blmod.takes(getattr(st, "exe", None)):
+        return []
+    try:
+        with open(p, encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return []
+    return [str(n) for n in got] if isinstance(got, list) else []
 
 
 def run(workdir, par, st, progress=None, cancel=None, log=None, name="run"):
@@ -1875,6 +2083,9 @@ def read_results(workdir, dem, st, hydrograph, name="run"):
         notes.append("The flood model's mass-balance error is {}% of the injected volume (limit "
                      "1%); try a smaller cell size or initial time step.".format(
                          stats["max_volume_error_pct"]))
+    notes += [n for n in _boann_notes(workdir, st) if n not in notes]   # 3.154.0
+    if getattr(st, "breaklines_written", None):
+        stats["breaklines_written"] = list(st.breaklines_written)        # 3.154.0
     return Envelopes(dem.like(hmax, nodata=np.nan, dtype=f32), dem.like(vmax, nodata=np.nan, dtype=f32),
                      dem.like(arr, nodata=np.nan, dtype=f32), dem.like(wse, nodata=np.nan, dtype=f32),
                      stats, notes, read_gauges(workdir, st, name),
@@ -1973,6 +2184,8 @@ def check_lisflood(exe, workdir, solver=SOLVER_ACC, sgc=False):
     deep = int((env.depth.data >= 0.3 - ARRIVAL_TOL_M).sum())
     patched = raw_wet <= 1.03 * deep + 3
     who = ("The built-in engine" if is_builtin(exe)
+           else "Boann (shock-capturing, quadtree)" if is_gpu_fvq(exe)
+           else "Boann (quadtree)" if is_gpu_accq(exe)
            else "Boann (discontinuous Galerkin, 2nd order)" if is_gpu_dg2(exe)
            else "Boann (sub-grid finite volume)" if is_gpu_subfv(exe)
            else "Boann (sub-grid local inertial)" if is_gpu_subli(exe)
@@ -2001,6 +2214,11 @@ def check_lisflood(exe, workdir, solver=SOLVER_ACC, sgc=False):
     if is_gpu_subli(exe):
         msg += (" This is Boann, sub-grid local inertial NIT (coarse local inertial with per-cell "
                 "LiDAR sub-cells on {}), NOT LISFLOOD-FP itself.".format(gpu_backend_note()))
+    if is_gpu_quadtree(exe):
+        msg += (" This is Boann, {} on a block quadtree (fine cells where the ground needs them, "
+                "coarser cells elsewhere, on {}), NOT LISFLOOD-FP itself.".format(
+                    "shock-capturing HLLC" if is_gpu_fvq(exe) else "ACC local inertial",
+                    gpu_backend_note()))
     if not patched and not is_inprocess(exe):
         msg += (" The arrival-depth patch is NOT active (arrival time will be the first "
                 "wetting, about 1 mm). Rebuild with scripts/build_lisflood_linux.sh on Linux or "

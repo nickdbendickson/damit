@@ -119,11 +119,15 @@ struct Params {
     float t0;
     float t_end;
     float theta;          // unused
-    uint rain;            // 1: series n_series is a rainfall rate (m/s), added to every valid cell
+    uint rain;            // 1: series n_series is a rainfall rate (m/s), added to every valid cell;
+                          // 2: the same, times each cell's share n2[nx*ny + i] (rainfall losses)
                           // each step (FV1 only; matches the ACC engine). Was pad4.
     uint n_wl;            // water-level (HFIX / HVAR) edge faces, s_cell / s_series [n_src ..)
-    uint src_cfl;         // unused (the ACC engine's inflow-aware step; keeps the layout)
-    uint advect;          // unused (the ACC engine's advection term, Boann 8.1.0; keeps the layout)
+    uint n_bface;         // bridge faces (FV1, 10.11.0; 0: none), see mf_bface. Was src_cfl,
+                          // never read by this family
+    uint bbase;           // their block's offset in ser_q. Was advect, never read here
+    uint n_zface;         // breakline crest faces (FV1, 11.1.0; 0: none), see mf_zface
+    uint zbase;           // their block's offset in ser_q
 };
 
 // Buffer layout for the FV scheme (its own order, 0..27; Params at 28). fxs / fys hold each face's
@@ -207,7 +211,11 @@ inline float mf_froude(float uL, float vL, float hL, float uR, float vR, float h
 // the wall (Audusse) form by w = min(1, ho / h), so a lake under a thin beach film meets a wall
 // and a sheet keeps the slope force, instead of switching at a tiny neighbour depth. A surface at
 // or above the face bed takes the paper's form unblended (Db = 0), so moving deep water keeps the
-// whole drive of the lifted surface.
+// whole drive of the lifted surface. Within the other side's depth of the face bed (lift < ho)
+// the blend eases in, w = 1 - (1 - min(1, ho / h)) lift / ho (Boann 12), so the bed term is
+// continuous where a surface crosses the face bed; a surface lower than that, and any surface
+// against a dry side, keep the full blend. The step there (Boann 10-11) let a last-bit rounding
+// difference (fused multiply-adds) flip a side across it and grow to millimetres.
 inline float mf_srm_bed(float h, float s, float e, float db, float ho, bool raised, float hg) {
     float aud = hg * (h * h - s * s);            // Audusse float form, also the wall form
     if (h <= MF_HVEL) {                          // a film with no velocity: no slope force
@@ -223,6 +231,9 @@ inline float mf_srm_bed(float h, float s, float e, float db, float ho, bool rais
     }
     float wet = hg * (h + s) * (e - dbw);
     float w = fmin(1.0f, ho / h);
+    if (lift < ho) {
+        w = 1.0f - (1.0f - w) * (lift / ho);     // eases in from the face bed (continuous)
+    }
     return aud + w * (wet - aud);
 }
 
@@ -289,6 +300,53 @@ inline SRM mf_srm(float zL, float hL, float zR, float hR, float mL, float mR, fl
     return o;
 }
 
+// -- breaklines (Boann quadtree design, phase Q1, 2026-12-07; breakline.py) ---------------------
+//
+// A breakline face carries a crest elevation (on the run's bed datum, like z). Where the crest
+// stands above both cells, the face is reconstructed on the crest instead of on max(zL, zR):
+// Audusse et al. (2004) with z_face = crest, h*_L = max(0, eta_L - crest), h*_R likewise, and the
+// bed terms 1/2 g (h^2 - h*^2) on each side. A lake below the crest meets a wall (h* = 0); a lake
+// above it stays at rest (equal h* on both sides). The surface reconstruction (mf_srm) is not used
+// on a crest face: a crest is a step, not a resolved slope. Block of MF_ZBLK floats per crest face
+// at ser_q[p.zbase], sorted by key = 2 f + axis (hi, lo, base 4096), then the crest and a pad. The
+// face's west / north cell carries ok bit 32 (x face) or 64 (y face).
+#define MF_OK_CX 32u
+#define MF_OK_CY 64u
+#define MF_ZBLK 4u
+#define MF_NOCREST (-3.0e38f)
+
+// ser_q offset of crest face (f, axis)'s entry, 0xFFFFFFFF when it has none (13.4.0: structure
+// faces read their word 3)
+inline uint mf_zfind(device const float* ser_q, uchar okL, uint f, uint axis, constant Params& p) {
+    if (p.n_zface == 0u || (okL & (axis == 0u ? MF_OK_CX : MF_OK_CY)) == 0u) {
+        return 0xFFFFFFFFu;
+    }
+    uint key = 2u * f + axis;
+    float hi = (float)(key >> 12), lo = (float)(key & 4095u);
+    uint a = 0u, b = p.n_zface;
+    while (a < b) {
+        uint m = (a + b) >> 1;
+        uint o = p.zbase + m * MF_ZBLK;
+        if (ser_q[o] < hi || (ser_q[o] == hi && ser_q[o + 1u] < lo)) a = m + 1u; else b = m;
+    }
+    if (a < p.n_zface) {
+        uint o = p.zbase + a * MF_ZBLK;
+        if (ser_q[o] == hi && ser_q[o + 1u] == lo) return o;
+    }
+    return 0xFFFFFFFFu;
+}
+
+// face depths and bed terms on a crest zc above both cells (Audusse 2004 on the crest)
+inline SRM mf_crest(float zL, float hL, float zR, float hR, float zc, float g) {
+    SRM o;
+    float hg = 0.5f * g;
+    o.sL = fmax(0.0f, zL + hL - zc);
+    o.sR = fmax(0.0f, zR + hR - zc);
+    o.bL = hg * (hL * hL - o.sL * o.sL);
+    o.bR = hg * (hR * hR - o.sR * o.sR);
+    return o;
+}
+
 // HLLC flux across a face, in the face-normal frame: the + side moves in +normal. hn is the
 // normal velocity, ht the tangential one. Returns (mass, normal-momentum, tangential-momentum).
 inline F3 mf_hllc(float hL, float hnL, float htL, float hR, float hnR, float htR, float g) {
@@ -339,6 +397,38 @@ inline F3 mf_hllc(float hL, float hnL, float htL, float hR, float hnR, float htR
     f.mt = Fh * (Sstar >= 0.0f ? htL : htR);
     return f;
 }
+
+// the crest's free-overflow cap (Boann 11.1.0, the ACC's a9_crest_cap on the HLLC flux): a face
+// on a crest above both cells passes at most critical flow over a broad crest, q = C H^1.5 with H
+// the upstream level over the crest (C = sqrt(g) (2/3)^1.5 = 1.705 m^0.5/s), drowned once the
+// downstream head passes M H as q C H^1.5 min(1, s sqrt(1 - s) / (M sqrt(1 - M))), s = H_down / H.
+// Where the HLLC mass flux runs downhill faster than that, the mass flux and both momentum fluxes
+// are scaled by one ratio. It never raises a flux or turns one round; a lake at rest has no mass
+// flux, so it stays at rest.
+#define MF_CREST_C 1.7046f
+#define MF_CREST_M 0.67f
+inline F3 mf_crest_cap(F3 fl, float etaL, float etaR, float zc) {
+    float eu = fmax(etaL, etaR), ed = fmin(etaL, etaR);
+    float sg = etaL > etaR ? 1.0f : -1.0f;
+    if (!(eu > zc) || fl.h * sg <= 0.0f) {
+        return fl;
+    }
+    float H = eu - zc, Hd = ed - zc;
+    float w = MF_CREST_C * H * sqrt(H);
+    if (Hd > MF_CREST_M * H) {
+        float s = Hd / H;
+        w = w * fmin(1.0f, s * sqrt(1.0f - s) / (MF_CREST_M * sqrt(1.0f - MF_CREST_M)));
+    }
+    float a = fabs(fl.h);
+    if (a > w) {
+        float r = w / a;
+        fl.h *= r;
+        fl.mn *= r;
+        fl.mt *= r;
+    }
+    return fl;
+}
+
 
 // -- water-level (stage) boundary --------------------------------------------------------
 // Water-level face j (0 <= j < n_wl) is s_cell[n_src + j] = its edge position
@@ -519,7 +609,7 @@ inline bool mf_face_y(device const uint* st, device const uint* ton, uint gx, ui
 // block start), first inlet entry, inlet count, first outlet entry, outlet count, first state
 // word, tau, kcap, m, first inlet level entry, count, first outlet level entry, count. State
 // words: Q, eta_in, eta_out, |Q| max, eta_in max, eta_out max.
-#define MF_CBLK 21u
+#define MF_CBLK 24u
 
 inline uint mf_cbase(constant Params& p) { return p.n_src + p.n_wl + 1u; }
 inline uint mf_ctail(constant Params& p) {
@@ -594,6 +684,34 @@ inline void mf_culvert_clear(device float* src, device const uint* s_cell,
     }
 }
 
+// a pump on the culvert link (Boann 13.4.0; structure.py; kernels_acc9.metal's a9_pump): eqcap < 0
+// marks it, hd[2] / hd[3] its on / off intake levels, its table (nt lifts, then nt flows) the
+// curve; state word 6 says whether it runs
+inline float mf_pump(device const float* tb, uint nt, float e_in, float e_out, float on, float off,
+                     device float* stw) {
+    float run = stw[6];
+    if (run == 0.0f && e_in >= on) {
+        run = 1.0f;
+    } else if (run != 0.0f && e_in <= off) {
+        run = 0.0f;
+    }
+    stw[6] = run;
+    if (run == 0.0f) {
+        return 0.0f;
+    }
+    float lift = e_out - e_in;
+    if (lift <= tb[0]) {
+        return tb[nt];
+    }
+    for (uint j = 1u; j < nt; ++j) {
+        if (lift <= tb[j]) {
+            float f = (lift - tb[j - 1u]) / (tb[j] - tb[j - 1u]);
+            return tb[nt + j - 1u] + f * (tb[nt + j] - tb[nt + j - 1u]);
+        }
+    }
+    return tb[2u * nt - 1u];
+}
+
 // the culverts' planned rates for this step (k_begin_fv, after the point sources); returns their
 // sum (zero but for rounding), which the step books as inflow
 inline float mf_culverts(device const float* z, device const float* h, device float* src,
@@ -618,11 +736,20 @@ inline float mf_culverts(device const float* z, device const float* h, device fl
         float d_in = mf_patch_depth(h, s_cell, s_in, n_in);
         float d_out = mf_patch_depth(h, s_cell, s_out, n_out);
         float de = e_in - e_out;
+        // blockage scenario (10.12.0): sticky once the inlet headwater reaches the trigger
+        if (cw[s_st + 6u] == 0.0f && e_in - hd[0] >= hd[23]) {
+            cw[s_st + 6u] = 1.0f;
+        }
+        bool bl = cw[s_st + 6u] != 0.0f;
         float q = 0.0f;
-        if (de > 0.0f) {
-            q = mf_ctab(blk + (uint)(hd[7] + 0.5f), e_in - hd[0], de, hd[2], hd[3], nh, nt);
+        if (hd[16] < 0.0f) {
+            q = mf_pump(blk + (uint)(hd[7] + 0.5f), nt, e_in, e_out, hd[2], hd[3], cw + s_st);
+        } else if (de > 0.0f) {
+            q = mf_ctab(blk + (uint)(hd[bl ? 21 : 7] + 0.5f), e_in - hd[0], de, hd[2], hd[3], nh,
+                        nt);
         } else if (de < 0.0f) {
-            q = -mf_ctab(blk + (uint)(hd[8] + 0.5f), e_out - hd[1], -de, hd[2], hd[4], nh, nt);
+            q = -mf_ctab(blk + (uint)(hd[bl ? 22 : 8] + 0.5f), e_out - hd[1], -de, hd[2], hd[4],
+                         nh, nt);
         }
         float ain = (float)n_in * a, aout = (float)n_out * a;
         float m = hd[16];
@@ -672,6 +799,241 @@ inline float mf_culverts(device const float* z, device const float* h, device fl
 
 // one thread: the step's dt from the CFL condition (max wave speed over the window) and the
 // source rates at the start of the step
+// -- bridges (FV1; Boann culvert and bridge design, 2026-12-05; bridge.py; 10.11.0, the ACC rules
+// of kernels_acc9.metal in finite-volume form) -----------------------------------------------------
+//
+// A bridge face is an interior face the bridge's upstream deck edge crosses. It keeps its HLLC flux
+// and takes
+//   - pier drag below the low chord: each of the face's two cells loses normal momentum at the rate
+//     Cd beta' |u| hu / (4 dx) (implicit, k_cont_fv), so the two together lose the head
+//     Cd beta' V^2 / 2g across the face (beta': the piers' share of the opening times the share of
+//     the cell's depth below the chord);
+//   - rules 2 only: once the upstream energy level (level + the upstream cell's velocity head)
+//     passes the low chord, the face's mass flux running from the higher level to the lower is
+//     capped at flow through the opening under the deck less the piers (free sluice, or submerged
+//     orifice once the tailwater is above the low chord) plus weir flow over the deck (drowned
+//     past the modular limit M), all on the energy level (11.0.0). A capped face carries the capped mass flux, its momentum
+//     at the upstream face velocity, and each side's own hydrostatic push, as at a wall: the deck
+//     takes the difference. The cap never raises a flux or turns one round.
+// Block of MF_BBLK floats per bridge face at ser_q[p.bbase], as bridge.kernel_pack (levels on the
+// run's bed datum): key hi, key lo (key = 2 f + axis, base 4096), low chord, deck top, beta, pier
+// Cd, Cd free, Cd submerged, weir C, M, rules, bridge index. The face's west / north cell carries ok
+// bit 8 (x face) or 16 (y face).
+#define MF_OK_BX 8u
+#define MF_OK_BY 16u
+#define MF_BBLK 12u
+#define MF_BSWITCH 0.05f   // bridge.SWITCH_BAND
+#define MF_NOFACE 0xFFFFFFFFu
+
+// ser_q offset of bridge face (f, axis)'s entry; MF_NOFACE when it has none
+inline uint mf_bface(device const float* ser_q, uint f, uint axis, constant Params& p) {
+    uint key = 2u * f + axis;
+    float hi = (float)(key >> 12), lo = (float)(key & 4095u);
+    uint a = 0u, b = p.n_bface;              // binary search over the sorted keys
+    while (a < b) {
+        uint m = (a + b) >> 1;
+        uint o = p.bbase + m * MF_BBLK;
+        if (ser_q[o] < hi || (ser_q[o] == hi && ser_q[o + 1u] < lo)) a = m + 1u; else b = m;
+    }
+    if (a < p.n_bface) {
+        uint o = p.bbase + a * MF_BBLK;
+        if (ser_q[o] == hi && ser_q[o + 1u] == lo) return o;
+    }
+    return MF_NOFACE;
+}
+
+struct BF { float h, mn, mt, bL, bR; };
+
+// the cap of rules 2 on an interior bridge face's flux fl (face-normal frame): eL / eR the two
+// surfaces, zf the face bed, sL / sR the face depths, tL / tR the tangential velocities, bL / bR
+// the bed terms
+inline BF mf_bridge_cap(device const float* ser_q, uint o, float eL, float eR, float zf, float sL,
+                        float sR, float tL, float tR, float g, F3 fl, float bL, float bR,
+                        float hL, float hR, float nL, float nR) {
+    BF out;
+    out.h = fl.h; out.mn = fl.mn; out.mt = fl.mt; out.bL = bL; out.bR = bR;
+    if (ser_q[o + 10u] < 1.5f || eL == eR) {
+        return out;
+    }
+    float zlow = ser_q[o + 2u], ztop = ser_q[o + 3u], beta = ser_q[o + 4u];
+    float eu = fmax(eL, eR), ed = fmin(eL, eR);
+    float sg = eL > eR ? 1.0f : -1.0f;
+    // upstream energy level: + the upstream cell's velocity head (moving toward the bridge only,
+    // at most critical: h / 2) [11.0.0]
+    float hu = sg > 0.0f ? hL : hR;
+    float nu = (sg > 0.0f ? nL : nR) * sg, tu = sg > 0.0f ? tL : tR;
+    float E = eu;
+    if (nu > 0.0f && hu > MF_HVEL) {
+        E = eu + fmin((nu * nu + tu * tu) / (2.0f * g), 0.5f * hu);
+    }
+    if (E <= zlow || fl.h * sg <= 0.0f) {
+        return out;
+    }
+    float Z = fmax(zlow - zf, 0.0f);
+    float a = Z * (1.0f - beta);
+    float qf = ser_q[o + 6u] * a * sqrt(2.0f * g * fmax(E - zf - 0.5f * Z, 0.0f));
+    float qs = ser_q[o + 7u] * a * sqrt(2.0f * g * (E - ed));
+    // outlet free: sluice; tailwater above the low chord: orifice (straight blend over the first
+    // MF_BSWITCH of the opening height)
+    float wb = Z > 0.0f ? fmin(fmax((ed - zlow) / (MF_BSWITCH * Z), 0.0f), 1.0f) : 1.0f;
+    float cap = qf + wb * (qs - qf);
+    if (E > ztop) {
+        float H = E - ztop, Hd = ed - ztop, M = ser_q[o + 9u];
+        float w = ser_q[o + 8u] * H * sqrt(H);
+        if (Hd > M * H) {
+            float sr = Hd / H;
+            w = w * fmin(1.0f, sr * sqrt(1.0f - sr) / (M * sqrt(1.0f - M)));
+        }
+        cap = cap + w;
+    }
+    if (fabs(fl.h) <= cap) {
+        return out;
+    }
+    float q = sg * cap;
+    // the upstream cell gives the water at its own face velocity; the water leaves through the
+    // opening (at most the upstream face depth deep, less the piers, plus the depth over the deck)
+    // and carries the opening's velocity into the downstream cell. The deck takes the difference.
+    float su = sg > 0.0f ? sL : sR;
+    float ao = fmin(su, Z) * (1.0f - beta) + (eu > ztop ? fmin(eu - ztop, su) : 0.0f);
+    float mu = su > MF_HVEL ? q * q / su : 0.0f;
+    float md = ao > MF_HVEL ? q * q / ao : mu;
+    out.h = q;
+    out.mn = sg > 0.0f ? mu : md;                // the - (L) side's view
+    float mo = sg > 0.0f ? md : mu;              // the + (R) side's view
+    out.mt = q * (sg > 0.0f ? tL : tR);
+    out.bL = bL + 0.5f * g * sL * sL;
+    out.bR = bR + 0.5f * g * sR * sR + (mo - out.mn);
+    return out;
+}
+
+// a bridge face's pier drag rate on one of its cells, per unit speed: Cd beta' / (4 dx), the
+// cell's surface eta, the face's two beds zL / zR (0 when the face has no entry or the cell is
+// at or below the face bed)
+inline float mf_bdrag(device const float* ser_q, uint f, uint axis, float zL, float zR, float eta,
+                      constant Params& p) {
+    uint o = mf_bface(ser_q, f, axis, p);
+    if (o == MF_NOFACE) {
+        return 0.0f;
+    }
+    float zf = fmax(zL, zR);
+    if (eta <= zf) {
+        return 0.0f;
+    }
+    float below = fmin(fmax((ser_q[o + 2u] - zf) / (eta - zf), 0.0f), 1.0f);
+    return ser_q[o + 5u] * ser_q[o + 4u] * below / (4.0f * p.dx);
+}
+
+// -- weirs, roads and gates (FV1; Boann 13.4.0; structure.py, the ACC's a9_structure in finite-
+// volume form) ----------------------------------------------------------------------------------
+//
+// A structure face is a crest face (mf_zface) whose word 3 is 1 + its structure's row in the law
+// block after the crest entries (MF_SBLK floats: kind 1 weir / 2 gate, C, Cc, Cs, Villemonte n,
+// the gate's opening series, w = the structure's share of the face, pad). The face is
+// reconstructed on its crest or sill (the face bed when that is higher; Audusse as breaklines)
+// and its mass flux is the law, from the higher level to the lower (weir: C H^1.5 drowned by
+// Villemonte, linear from Hd / H = 0.95; gate: the sill weir while the lip is clear of the water,
+// else the smaller of it and the free sluice / submerged gate law; H on the upstream energy
+// level). The face carries that mass flux, its momentum at the giving cell's face
+// velocity on the giving side and on the other at the jet's (over the crest or through the
+// opening, but no slower than the receiving cell's depth carries it: a drowned jet spreads into
+// the pool), and each side's own hydrostatic push, as at a wall: the structure takes the
+// difference.
+// A closed gate is a wall.
+#define MF_SBLK 8u
+#define MF_SLIN 0.95f
+#define MF_SSWITCH 0.05f
+
+inline float mf_villemonte(float s, float n) {
+    if (s <= 0.0f) return 1.0f;
+    if (s >= 1.0f) return 0.0f;
+    if (s < MF_SLIN) return pow(1.0f - pow(s, n), 0.385f);
+    return pow(1.0f - pow(MF_SLIN, n), 0.385f) * (1.0f - s) / (1.0f - MF_SLIN);
+}
+
+// series k at time tm without the shared cursor (k_faces runs on many threads): linear between
+// knots, held at the ends
+inline float mf_series_ro(uint k, float tm, device const uint* ser_off,
+                          device const float* ser_t, device const float* ser_q) {
+    uint first = ser_off[k], end = ser_off[k + 1];
+    if (end <= first) return 0.0f;
+    if (tm <= ser_t[first]) return ser_q[first];
+    for (uint a = first + 1u; a < end; ++a) {
+        if (tm <= ser_t[a]) {
+            float span = ser_t[a] - ser_t[a - 1u];
+            float w = span > 0.0f ? (tm - ser_t[a - 1u]) / span : 1.0f;
+            return ser_q[a - 1u] + w * (ser_q[a] - ser_q[a - 1u]);
+        }
+    }
+    return ser_q[end - 1u];
+}
+
+// a structure face's flux. o: its crest entry; zs: its crest / sill (on the bed datum); sL / sR,
+// bL / bR: the face depths and bed terms on it; aL / aR, atL / atR: the depths and tangential
+// velocities of the face's own two cells; eL / eR, nL / nR, tL / tR, hL / hR: the level, normal
+// and tangential velocity and depth of the cells the law reads, one cell further out on each
+// side (the cell next to a crest sits in its drawdown; the face's own cell at the grid's edge)
+inline BF mf_structure(device const float* ser_q, uint o, float zs, float sL, float sR, float bL,
+                       float bR, float aL, float aR, float atL, float atR, float eL, float eR,
+                       float nL, float nR, float tL, float tR, float hL, float hR, float g,
+                       float tm, device const uint* ser_off, device const float* ser_t,
+                       constant Params& p) {
+    BF out;
+    uint w0 = p.zbase + p.n_zface * MF_ZBLK + ((uint)(ser_q[o + 3u] + 0.5f) - 1u) * MF_SBLK;
+    device const float* w = ser_q + w0;
+    float eu = fmax(eL, eR), ed = fmin(eL, eR);
+    float q = 0.0f;
+    float a = 3.0e38f;
+    if (w[0] > 1.5f) {
+        a = fmax(mf_series_ro((uint)(w[5] + 0.5f), tm, ser_off, ser_t, ser_q), 0.0f);
+    }
+    if (eu - zs > p.dry && eL != eR && a > 0.0f) {
+        // upstream energy level: + the read cell's velocity head (moving toward the face only,
+        // at most critical: h / 2), as bridges
+        float sg = eL > eR ? 1.0f : -1.0f;
+        float hu = sg > 0.0f ? hL : hR;
+        float nu = (sg > 0.0f ? nL : nR) * sg, tu = sg > 0.0f ? tL : tR;
+        float E = eu;
+        if (nu > 0.0f && hu > MF_HVEL) {
+            E = eu + fmin((nu * nu + tu * tu) / (2.0f * g), 0.5f * hu);
+        }
+        float H = E - zs, Hd = fmax(ed - zs, 0.0f);
+        q = w[1] * H * sqrt(H) * mf_villemonte(Hd / H, w[4]);
+        if (w[0] > 1.5f && H > a) {
+            float qf = w[2] * a * sqrt(2.0f * g * H) / sqrt(1.0f + w[2] * a / H);
+            float qg = qf;
+            if (Hd > a) {
+                float qs = w[3] * a * sqrt(2.0f * g * fmax(H - Hd, 0.0f));
+                float wb = fmin(fmax((Hd - a) / (MF_SSWITCH * a), 0.0f), 1.0f);
+                qg = qf + wb * (fmin(qs, qf) - qf);
+            }
+            q = fmin(q, qg);
+        }
+        q = q * w[6];
+    }
+    // the law replaces the flux (an HLLC flux reconstructed on a step passes about half the
+    // broad-crest flow, 0.93 against 1.705 H^1.5, so a cap would rarely bind), from the higher
+    // read level to the lower
+    bool fromL = eL > eR;
+    float sgv = fromL ? sL : sR;
+    // no more than the giving cell's own face depth can pass in a step (its wave speed bounds
+    // it, as the CFL step assumes): the read cell one further out can be full while this one is
+    // still filling
+    q = fmin(q, sgv * sqrt(g * sgv));
+    float qc = fromL ? q : -q;
+    // the jet: at most as fast as over the crest / through the opening, no slower than the
+    // receiving cell's own depth carries it (a drowned jet spreads into the pool)
+    float ao = fmax(fromL ? aR : aL, fmin(sgv, a));
+    float mg = sgv > MF_HVEL ? qc * qc / sgv : 0.0f;
+    float mj = ao > MF_HVEL ? qc * qc / ao : mg;
+    out.h = qc;
+    out.mn = fromL ? mg : mj;                    // the - (L) side's view
+    float mo = fromL ? mj : mg;                  // the + (R) side's view
+    out.mt = qc * (fromL ? atL : atR);
+    out.bL = bL + 0.5f * g * sL * sL;
+    out.bR = bR + 0.5f * g * sR * sR + (mo - out.mn);
+    return out;
+}
+
 kernel void k_begin_fv(MF_ARGS_FV) {
     device float* sf = (device float*)st;
     float t = sf[S_T];
@@ -736,12 +1098,18 @@ kernel void k_begin_fv(MF_ARGS_FV) {
     sf[S_RAIND] += rr * dt;
 }
 
-// FREE-edge outflow floor: the Manning normal-depth velocity that the water-surface slope to the
-// inner cell drives, so a flooded basin that decelerates into a FREE boundary still drains instead
-// of ponding. 0 when the surface does not slope outward, and at an established outflow the cell's
-// own velocity already exceeds it, so the transmissive outflow is only ever raised, never cut.
-inline float mf_free_und(float etac, float etain, float hc, float n2c, float dx) {
-    float slope = (etain - etac) / dx;
+// FREE-edge outflow floor: the Manning normal-depth velocity of the edge cell's depth, on the
+// smaller of the water-surface fall and the bed fall to the edge cell from the cell one step
+// inward, so a flooded basin that decelerates into a FREE boundary still drains instead of
+// ponding. 0 when either does not fall outward, and at an established outflow the cell's own
+// velocity already exceeds it, so the transmissive outflow is only ever raised, never cut.
+// Boann 14.0.0: the bed fall caps it. On the surface fall alone the floor fed itself: it drained
+// the edge cell, which steepened the surface into it, which raised the floor, until the edge cell
+// held a few cm moving at 20 m/s and the momentum it carried out backed the river up behind it
+// (a 200 m channel at normal depth 1.42 m stood at 2.6 m at 2 m cells, 4.6 m at 1 m).
+inline float mf_free_und(float etac, float etain, float hc, float n2c, float dx, float zc,
+                         float zin) {
+    float slope = fmin(etain - etac, zin - zc) / dx;
     // deadband: a surface flat to within MF_SLOPE_EPS has no drainage drive, and sqrt(slope) is
     // ill-conditioned as slope -> 0, so below it the transmissive flux stands (keeps engines matched).
     if (slope <= MF_SLOPE_EPS || hc <= MF_HVEL) {
@@ -753,12 +1121,24 @@ inline float mf_free_und(float etac, float etain, float hc, float n2c, float dx)
 // one domain-edge face, built from the spec's ghost table and solved with the interior HLLC flux,
 // the ghost on the outward side. lev: the face's water level (> MF_WL_CUT on an HFIX / HVAR face);
 // fr: the edge is FREE (else closed); hi, un, ut, zi, n2i: the edge cell (grid-axis velocities);
-// etain: the surface of the cell one step inward, has_in false on a one-cell-wide grid; sgn: the
-// outward sign. The flux is in grid axes. qout / qin collect the volume rate per unit width that
-// leaves / enters through the face (FREE and water-level faces; a closed face passes none).
-inline F3 mf_edge_face(float lev, bool fr, bool has_in, float etain, float zi, float hi, float un,
-                       float ut, float n2i, float sgn, float dx, float g,
-                       thread float* qout, thread float* qin) {
+// etain, zin: the surface and bed of the cell one step inward, has_in false on a one-cell-wide
+// grid; sgn: the outward sign; dx: centre to centre to the inward cell; cs: the edge cell's size.
+// The flux is in grid axes. qout / qin collect the volume rate per unit width that leaves / enters
+// through the face (FREE and water-level faces; a closed face passes none).
+// FREE (Boann 14.0.0): the ground and the water go on past the edge. The ghost stands one cell
+// out on a bed that keeps the fall from the inward cell to the edge cell (no fall where the bed
+// rises outward, so a high last cell never builds a sill); its surface falls by that much or by
+// the surface's own fall into the edge cell, whichever is more (so a pool against an edge whose
+// ground falls away drains, and so does water running off a flat or rising edge); it carries the
+// edge cell's velocity, the outward part raised to the floor (mf_free_und). The face is then
+// solved like an interior face (mf_srm, its bed term to the edge cell), so in uniform flow the
+// edge passes exactly what an interior face does and a river leaves the grid at normal depth. It once copied the edge cell onto its own
+// bed: each interior face of a sloping reach left a little more than that edge passed (the
+// interior face's surface-step bed term), so the river backed up about 5 % over the last cells.
+// An inward flux is never taken: a face that would draw water in is a wall.
+inline F3 mf_edge_face(float lev, bool fr, bool has_in, float etain, float zin, float zi,
+                       float hi, float un, float ut, float n2i, float sgn, float dx, float cs,
+                       float g, thread float* qout, thread float* qin) {
     F3 fl;
     fl.h = 0.0f; fl.mn = 0.0f; fl.mt = 0.0f;
     bool level = lev > MF_WL_CUT;
@@ -768,11 +1148,26 @@ inline F3 mf_edge_face(float lev, bool fr, bool has_in, float etain, float zi, f
     } else if (!(hi > MF_HVEL)) {
         return fl;                    // a dry cell at a FREE or closed edge: nothing crosses
     } else if (fr) {
-        float und = has_in ? mf_free_und(zi + hi, etain, hi, n2i, dx) : 0.0f;
+        float und = has_in ? mf_free_und(zi + hi, etain, hi, n2i, dx, zi, zin) : 0.0f;
         un = mf_free_un(un, und, sgn);
-        gq.h = hi;
-        gq.un = un;
-        gq.ut = ut;
+        // the bed and the surface fall outward over one cell (<= 0): the ghost's bed keeps the
+        // bed's fall, its surface the larger of the two falls
+        float dzo = has_in ? fmin(zi - zin, 0.0f) * (cs / dx) : 0.0f;
+        float deo = has_in ? fmin(zi + hi - etain, 0.0f) * (cs / dx) : 0.0f;
+        float zg = zi + dzo;
+        float hg = fmax(hi + fmin(deo - dzo, 0.0f), 0.0f);
+        float mg = sgn * dzo;              // the edge cell's and the ghost's bed slope, + axis
+        float fq = mf_froude(un, ut, hi, un, ut, hg, g);
+        SRM s = sgn > 0.0f ? mf_srm(zi, hi, zg, hg, mg, mg, fq, g)
+                           : mf_srm(zg, hg, zi, hi, mg, mg, fq, g);
+        fl = mf_hllc(s.sL, un, ut, s.sR, un, ut, g);
+        float qo = sgn > 0.0f ? fl.h : -fl.h;
+        if (qo >= 0.0f) {
+            fl.mn += sgn > 0.0f ? s.bL : s.bR;    // the edge cell's bed term rides the flux
+            *qout += qo;
+            return fl;
+        }
+        gq = mf_ghost_wall(hi, un, ut);
     } else {
         gq = mf_ghost_wall(hi, un, ut);
     }
@@ -822,17 +1217,49 @@ kernel void k_faces_fv(MF_ARGS_FV) {
             if (ok[l] != 0 && ok[rr] != 0) {
                 float zl = z[l], zr = z[rr];
                 // each cell's minmod bed slope along x (0 next to the edge or NoData)
-                float mL = (c >= 2u && ok[l - 1u] != 0) ? mf_mm(zl - z[l - 1u], zr - zl) : 0.0f;
-                float mR = (c + 1u < nx && ok[rr + 1u] != 0) ? mf_mm(zr - zl, z[rr + 1u] - zr) : 0.0f;
+                float mL = (c >= 2u && ok[l - 1u] != 0) ? mf_mm(zl - z[l - 1u], zr - zl)
+                          : (c == 1u && (p.free_mask & MF_W) != 0u) ? fmax(zr - zl, 0.0f) : 0.0f;
+                float mR = (c + 1u < nx && ok[rr + 1u] != 0) ? mf_mm(zr - zl, z[rr + 1u] - zr)
+                          : (c + 1u == nx && (p.free_mask & MF_E) != 0u) ? fmin(zr - zl, 0.0f) : 0.0f;
                 float uL = mf_vel(hu[l], h[l]);
                 float vL = mf_vel(hv[l], h[l]);
                 float uR = mf_vel(hu[rr], h[rr]);
                 float vR = mf_vel(hv[rr], h[rr]);
-                SRM s = mf_srm(zl, h[l], zr, h[rr], mL, mR,
-                               mf_froude(uL, vL, h[l], uR, vR, h[rr], g), g);
+                uint zo = mf_zfind(ser_q, ok[l], f, 0u, p);
+                float zc = zo != 0xFFFFFFFFu ? ser_q[zo + 2u] : MF_NOCREST;
+                bool crest = zc > fmax(zl, zr);
+                SRM s = crest ? mf_crest(zl, h[l], zr, h[rr], zc, g)
+                              : mf_srm(zl, h[l], zr, h[rr], mL, mR,
+                                       mf_froude(uL, vL, h[l], uR, vR, h[rr], g), g);
                 fl = mf_hllc(s.sL, uL, vL, s.sR, uR, vR, g);
+                bool sface = zo != 0xFFFFFFFFu && ser_q[zo + 3u] > 0.5f;
+                if (sface) {
+                    // a weir, road or gate face (13.4.0): on its crest / sill, the law's flux
+                    float zs = fmax(zc, fmax(zl, zr));
+                    s = mf_crest(zl, h[l], zr, h[rr], zs, g);
+                    uint l2 = (c >= 2u && ok[l - 1u] != 0) ? l - 1u : l;
+                    uint r2 = (c + 1u < nx && ok[rr + 1u] != 0) ? rr + 1u : rr;
+                    BF sf2 = mf_structure(ser_q, zo, zs, s.sL, s.sR, s.bL, s.bR, h[l], h[rr], vL,
+                                          vR, z[l2] + h[l2], z[r2] + h[r2],
+                                          mf_vel(hu[l2], h[l2]), mf_vel(hu[r2], h[r2]),
+                                          mf_vel(hv[l2], h[l2]), mf_vel(hv[r2], h[r2]), h[l2],
+                                          h[r2], g, p.t0 + ((device float*)st)[S_T], ser_off,
+                                          ser_t, p);
+                    fl.h = sf2.h; fl.mn = sf2.mn; fl.mt = sf2.mt; s.bL = sf2.bL; s.bR = sf2.bR;
+                } else if (crest) {
+                    fl = mf_crest_cap(fl, zl + h[l], zr + h[rr], zc);
+                }
                 bxL = s.bL;
                 bxR = s.bR;
+                if (p.n_bface != 0u && (ok[l] & MF_OK_BX) != 0u) {
+                    uint bo = mf_bface(ser_q, f, 0u, p);
+                    if (bo != MF_NOFACE) {
+                        BF bf = mf_bridge_cap(ser_q, bo, zl + h[l], zr + h[rr],
+                                              crest ? zc : fmax(zl, zr), s.sL,
+                                              s.sR, vL, vR, g, fl, bxL, bxR, h[l], h[rr], uL, uR);
+                        fl.h = bf.h; fl.mn = bf.mn; fl.mt = bf.mt; bxL = bf.bL; bxR = bf.bR;
+                    }
+                }
             } else if (ok[l] != 0 && h[l] > MF_HVEL) {  // NoData on the right: a wall, as at the domain edge
                 float wn = mf_vel(hu[l], h[l]);
                 float wt = mf_vel(hv[l], h[l]);
@@ -850,8 +1277,8 @@ kernel void k_faces_fv(MF_ARGS_FV) {
                 float hi = h[i];
                 uint jn = nx > 1u ? (west ? i + 1u : i - 1u) : i;   // one step inward
                 fl = mf_edge_face(lev, (p.free_mask & (west ? MF_W : MF_E)) != 0u, nx > 1u,
-                                  z[jn] + h[jn], z[i], hi, mf_vel(hu[i], hi),
-                                  mf_vel(hv[i], hi), n2[i], west ? -1.0f : 1.0f, p.dx, g,
+                                  z[jn] + h[jn], z[jn], z[i], hi, mf_vel(hu[i], hi),
+                                  mf_vel(hv[i], hi), n2[i], west ? -1.0f : 1.0f, p.dx, p.dx, g,
                                   &outflow, &wlin);
             }
         }
@@ -872,18 +1299,50 @@ kernel void k_faces_fv(MF_ARGS_FV) {
             if (ok[u] != 0 && ok[d] != 0) {
                 float zu = z[u], zd = z[d];
                 // each cell's minmod bed slope along +y (south; 0 next to the edge or NoData)
-                float mU = (r >= 2u && ok[u - nx] != 0) ? mf_mm(zu - z[u - nx], zd - zu) : 0.0f;
-                float mD = (r + 1u < ny && ok[d + nx] != 0) ? mf_mm(zd - zu, z[d + nx] - zd) : 0.0f;
+                float mU = (r >= 2u && ok[u - nx] != 0) ? mf_mm(zu - z[u - nx], zd - zu)
+                          : (r == 1u && (p.free_mask & MF_N) != 0u) ? fmax(zd - zu, 0.0f) : 0.0f;
+                float mD = (r + 1u < ny && ok[d + nx] != 0) ? mf_mm(zd - zu, z[d + nx] - zd)
+                          : (r + 1u == ny && (p.free_mask & MF_S) != 0u) ? fmin(zd - zu, 0.0f) : 0.0f;
                 // normal velocity is +y (toward larger row index = south); tangential is +x
                 float nU = mf_vel(hv[u], h[u]);
                 float tU = mf_vel(hu[u], h[u]);
                 float nD = mf_vel(hv[d], h[d]);
                 float tD = mf_vel(hu[d], h[d]);
-                SRM s = mf_srm(zu, h[u], zd, h[d], mU, mD,
-                               mf_froude(nU, tU, h[u], nD, tD, h[d], g), g);
+                uint zo = mf_zfind(ser_q, ok[u], f, 1u, p);
+                float zc = zo != 0xFFFFFFFFu ? ser_q[zo + 2u] : MF_NOCREST;
+                bool crest = zc > fmax(zu, zd);
+                SRM s = crest ? mf_crest(zu, h[u], zd, h[d], zc, g)
+                              : mf_srm(zu, h[u], zd, h[d], mU, mD,
+                                       mf_froude(nU, tU, h[u], nD, tD, h[d], g), g);
                 fl = mf_hllc(s.sL, nU, tU, s.sR, nD, tD, g);
+                bool sface = zo != 0xFFFFFFFFu && ser_q[zo + 3u] > 0.5f;
+                if (sface) {
+                    // a weir, road or gate face (13.4.0): on its crest / sill, the law's flux
+                    float zs = fmax(zc, fmax(zu, zd));
+                    s = mf_crest(zu, h[u], zd, h[d], zs, g);
+                    uint u2 = (r >= 2u && ok[u - nx] != 0) ? u - nx : u;
+                    uint d2 = (r + 1u < ny && ok[d + nx] != 0) ? d + nx : d;
+                    BF sf2 = mf_structure(ser_q, zo, zs, s.sL, s.sR, s.bL, s.bR, h[u], h[d], tU,
+                                          tD, z[u2] + h[u2], z[d2] + h[d2],
+                                          mf_vel(hv[u2], h[u2]), mf_vel(hv[d2], h[d2]),
+                                          mf_vel(hu[u2], h[u2]), mf_vel(hu[d2], h[d2]), h[u2],
+                                          h[d2], g, p.t0 + ((device float*)st)[S_T], ser_off,
+                                          ser_t, p);
+                    fl.h = sf2.h; fl.mn = sf2.mn; fl.mt = sf2.mt; s.bL = sf2.bL; s.bR = sf2.bR;
+                } else if (crest) {
+                    fl = mf_crest_cap(fl, zu + h[u], zd + h[d], zc);
+                }
                 byU = s.bL;
                 byD = s.bR;
+                if (p.n_bface != 0u && (ok[u] & MF_OK_BY) != 0u) {
+                    uint bo = mf_bface(ser_q, f, 1u, p);
+                    if (bo != MF_NOFACE) {
+                        BF bf = mf_bridge_cap(ser_q, bo, zu + h[u], zd + h[d],
+                                              crest ? zc : fmax(zu, zd), s.sL,
+                                              s.sR, tU, tD, g, fl, byU, byD, h[u], h[d], nU, nD);
+                        fl.h = bf.h; fl.mn = bf.mn; fl.mt = bf.mt; byU = bf.bL; byD = bf.bR;
+                    }
+                }
             } else if (ok[u] != 0 && h[u] > MF_HVEL) {  // NoData on the south: a wall, as at the domain edge
                 float wn = mf_vel(hv[u], h[u]);
                 float wt = mf_vel(hu[u], h[u]);
@@ -901,8 +1360,8 @@ kernel void k_faces_fv(MF_ARGS_FV) {
                 float hi = h[i];
                 uint jn = ny > 1u ? (north ? i + nx : i - nx) : i;   // one step inward
                 fl = mf_edge_face(lev, (p.free_mask & (north ? MF_N : MF_S)) != 0u, ny > 1u,
-                                  z[jn] + h[jn], z[i], hi, mf_vel(hv[i], hi),
-                                  mf_vel(hu[i], hi), n2[i], north ? -1.0f : 1.0f, p.dx, g,
+                                  z[jn] + h[jn], z[jn], z[i], hi, mf_vel(hv[i], hi),
+                                  mf_vel(hu[i], hi), n2[i], north ? -1.0f : 1.0f, p.dx, p.dx, g,
                                   &outflow, &wlin);
             }
         }
@@ -958,7 +1417,13 @@ kernel void k_cont_fv(MF_ARGS_FV) {
     float dhu = -invdx * ((fxhu[fx + 1u] - fxs[fx]) + (fyhu[i + nx] - fyhu[i]));
     float dhv = -invdx * ((fxhv[fx + 1u] - fxhv[fx]) + (fyhv[i + nx] - fys[i]));
 
-    hn = h0 + dh + src[i] * dt / (dx * dx) + sf[S_RAIN] * dt;
+    if (p.rain == 2u) {
+        // rainfall losses (losses.py): n2[nx*ny + i] is the cell's share of the rain; the plain
+        // expression below is kept as it was so a run without losses is computed exactly as before
+        hn = h0 + dh + src[i] * dt / (dx * dx) + sf[S_RAIN] * dt * n2[p.nx * p.ny + i];
+    } else {
+        hn = h0 + dh + src[i] * dt / (dx * dx) + sf[S_RAIN] * dt;
+    }
     float hun = hu[i] + dhu;
     float hvn = hv[i] + dhv;
     if (p.n_culv != 0u && src[i] < 0.0f && hn > 0.0f) {
@@ -990,6 +1455,28 @@ kernel void k_cont_fv(MF_ARGS_FV) {
             float cf = 1.0f + 2.0f * a / (1.0f + sqrt(1.0f + 4.0f * a));   // = (1 + sqrt(1 + 4a)) / 2, no cancellation near 1
             hun /= cf;
             hvn /= cf;
+        }
+        if (p.n_bface != 0u && hn > MF_HVEL) {
+            // pier drag of the cell's bridge faces (mf_bdrag), each component solved exactly as
+            // the friction above: q = q* / ((1 + sqrt(1 + 4a)) / 2), a = dt k |u*|
+            float e = z[i] + hn;
+            float kx = 0.0f, ky = 0.0f;
+            if (c + 1u < nx && (ok[i] & MF_OK_BX) != 0u)
+                kx += mf_bdrag(ser_q, fx + 1u, 0u, z[i], z[i + 1u], e, p);
+            if (c > 0u && (ok[i - 1u] & MF_OK_BX) != 0u)
+                kx += mf_bdrag(ser_q, fx, 0u, z[i - 1u], z[i], e, p);
+            if (r + 1u < ny && (ok[i] & MF_OK_BY) != 0u)
+                ky += mf_bdrag(ser_q, i + nx, 1u, z[i], z[i + nx], e, p);
+            if (r > 0u && (ok[i - nx] & MF_OK_BY) != 0u)
+                ky += mf_bdrag(ser_q, i, 1u, z[i - nx], z[i], e, p);
+            if (kx > 0.0f) {
+                float a = dt * kx * fabs(hun / hn);
+                hun /= 1.0f + 2.0f * a / (1.0f + sqrt(1.0f + 4.0f * a));
+            }
+            if (ky > 0.0f) {
+                float a = dt * ky * fabs(hvn / hn);
+                hvn /= 1.0f + 2.0f * a / (1.0f + sqrt(1.0f + 4.0f * a));
+            }
         }
     }
     if (ok[i] == 0) {

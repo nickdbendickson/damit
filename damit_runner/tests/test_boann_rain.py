@@ -203,6 +203,45 @@ def boann_rain_fv1_runs_off_a_slope_and_balances():
 
 
 @test
+def boann_rain_mass_log_is_a_running_total_and_the_csv_reads_it_once():
+    """Boann 11.2.0 (first numbered 11.0.1): the .mass rain column is the rain added so far (m3), a running total, in ACC,
+    FV1 and NIT alike (NIT wrote the interval's rate before), and outputs.mass_csv takes it as
+    such. Before, mass_csv summed the running total again as if it were a rate (50 mm on 9 km2
+    reported as 2.4 billion m3), which inflated the water held and shrank the reported per cent
+    volume error."""
+    _need_cpu_build()
+    from damit_runner.core.metalflood import engine_fv, engine_nit
+    from damit_runner.core.metalflood import outputs
+    z = np.full((12, 15), 50.0)
+    z[3, 4] = np.nan
+    rain = ((36.0, 0.0), (36.0, 0.9999), (0.0, 1.0), (0.0, 1.5))
+    runs = (("acc", mfe.run_par, ()), ("fv1", engine_fv.run_par, ()),
+            ("nit", engine_nit.run_par, ("subgrid 2",)))
+    for name, run, extra in runs:
+        d = tempfile.mkdtemp(prefix="rain_mass_" + name + "_")
+        try:
+            st = run(_deck(d, z, rain=rain, sim=int(1.5 * 3600), extra=extra), backend="cpu")
+            want = st["rain_m3"]
+            assert want > 600.0, (name, st)     # each engine's rain amount has its own test
+            mass = os.path.join(d, "results", "run.mass")
+            col = outputs.read_mass(mass)[:, 11]
+            assert np.all(np.diff(col) >= -1e-3), (name, col)           # a running total
+            assert abs(col[-1] - want) < 0.01, (name, col[-1], want)
+            csv = os.path.join(d, "results", "run_mass.csv")
+            v0 = st.get("initial_volume_m3", st.get("start_volume_m3", 0.0))
+            pct = outputs.mass_csv(mass, csv, v0)
+            rows = np.loadtxt(csv, delimiter=",", skiprows=1, ndmin=2)
+            assert abs(rows[-1, 12] - want) < 0.01, (name, rows[-1, 12], want)   # rain_total_m3
+            span = np.diff(rows[:, 0], prepend=0.0)
+            assert abs(float((rows[:, 9] * span).sum()) - want) < 0.01, name    # rain_m3s x span
+            # the per cent error is over the water actually held: start volume + rain
+            assert abs(rows[-1, 13] - st["mass_error_m3"]) < 0.05, (name, rows[-1, 13], st)
+            assert abs(pct - 100.0 * rows[-1, 13] / (v0 + want)) < 1e-9, (name, pct)
+        finally:
+            shutil.rmtree(d, True)
+
+
+@test
 def boann_rain_other_engines_refuse_it():
     """FV1 adds rain now; the FV2 / DG2 / sub-grid FV engines do not yet (Boann 9.0.0: the old
     sub-grid local-inertial engine that also refused it is gone; NIT's rain is its own test): they stop with a message rather than run a deck without its rain."""
@@ -264,7 +303,10 @@ def boann_rain_fv1_gpu_matches_cpu_build():
 def boann_rain_matches_lisflood_fp():
     """The same rain deck through LISFLOOD-FP (NDBREACH_LISFLOOD) and Boann ACC. On 2026-11-23
     against LISFLOOD-FP 8.3: the same 3,820 steps, rain volume equal to 0.002 m3, the final volume
-    2443.30 vs 2443.25 m3, max depths within 1 mm (the .max file's rounding)."""
+    2443.30 vs 2443.25 m3, max depths within 1 mm (the .max file's rounding). Boann 13.0.0 solves
+    the Manning friction on the new discharge, which LISFLOOD-FP does not (it takes the old one),
+    so the two are no longer the same scheme: on this deck Boann ends 0.2 % higher (2447.76 m3;
+    11.0.0 2442.44, FV1 2379.58), max depths still within 5 mm. The volume band is 0.5 %."""
     exe = os.environ.get("NDBREACH_LISFLOOD")
     if not exe or not os.path.isfile(exe):
         raise Skip("NDBREACH_LISFLOOD is not set")
@@ -282,7 +324,7 @@ def boann_rain_matches_lisflood_fp():
         lf_last = open(os.path.join(d, "lf", "results", "run.mass")).read().split("\n")[-2].split()
         lf_vol, lf_rain = float(lf_last[5]), float(lf_last[-1])
         assert abs(st["rain_m3"] - lf_rain) < 1e-3 * lf_rain, (st["rain_m3"], lf_rain)
-        assert abs(st["final_volume_m3"] - lf_vol) < 1e-3 * lf_vol, (st["final_volume_m3"], lf_vol)
+        assert abs(st["final_volume_m3"] - lf_vol) < 5e-3 * lf_vol, (st["final_volume_m3"], lf_vol)
     finally:
         shutil.rmtree(d, True)
 

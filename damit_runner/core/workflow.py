@@ -49,6 +49,8 @@ from . import conditioning as cond
 from . import flood as floodmod
 from . import impacts as impmod
 from . import structures as structmod
+from . import storm_grid as stormmod         # 3.147.0
+from . import boann_breaklines as blmod      # 3.153.0
 from . import terrain
 from . import grid_default as griddef
 from . import crestburn
@@ -145,6 +147,17 @@ GRID_SPREAD_WARN_MEDIAN_FT = 1.0   # the wide-shallow signature: median wet dept
 # (DWR-2801: 10 m is the record cell PierreD chose, 5 m the check; ACER TM 11 lives GROW as the
 # grid refines, so the coarse run understates them).
 GRID_REFINE_CELL_M = 10.0
+# 3.136.0 (PierreD 2026-12-07, Boann settings review): the Runner's starting model cell is 4 m
+# (was 10 m). Boann ACC on 4 m cells is the everyday run; on DWR-2801 the CSI against DSS-WISE
+# rose 0.36 -> 0.43 -> 0.57 from 20 -> 10 -> 5 m, and Soukup (DWR-2653) FV1 4 m matched the 2 m
+# reference. A saved setting or a typed cell is kept as given.
+# DamIT Runner 0.27.0: DamIT keeps 10 m. Its default engine is LISFLOOD-FP (FLOOD_ENGINE 0), where
+# 4 m cells would be far slower; DamSafety's 4 m start goes with its Boann ACC default.
+DEFAULT_CELL_M = 10.0
+# 3.136.0: the "Final run (EAP)" preset: Boann shock-capturing FV1 on FINAL_RUN_CELL_M cells (a
+# finer cell the engineer set is kept). FV1 is the engine every outside check of Boann measured
+# (Soukup B24, Malpasset, Toce, EA suite) and gives the velocities the depth x velocity hazard uses.
+FINAL_RUN_CELL_M = 4.0
 GRID_CHECK_CELL_M = 0.0           # check run OFF by default (PierreD, 2026-11-06): on DWR-2801
 GRID_CHECK_SUGGESTED_M = 5.0      # a 5 m check of a 10.5 M-cell domain took ~14 h; set 5 to opt in
 GRID_CHECK_MAX_CELLS = 40e6        # skip the check run when its grid would be larger than this
@@ -183,10 +196,17 @@ class RunSettings:
         self.breach_method = brmod.METHOD_PIPING
         self.overrides = brmod.BreachOverrides()
         self.user_hydrograph = None
+        # the library default stays 10 m; the run tool, the window, the wizard and the command
+        # line start at DEFAULT_CELL_M (3.136.0)
         self.cell_size_m = 10.0
         self.planning_cell_m = 30.0
         self.manning_n = 0.05            # uniform fallback where there is no n raster / NLCD class (shared default, Core defaults.json); prefer a land-cover raster
         self.manning_scale = 1.0         # multiplies the Manning raster too (sensitivity)
+        # 3.148.0 (HEC TD-39): n x near_dam_n_factor within near_dam_n_full_ft of the dam, back
+        # to 1 by near_dam_n_end_ft (sediment, debris, turbulence just below a breach). 1 = off
+        self.near_dam_n_factor = 1.0
+        self.near_dam_n_full_ft = 1000.0
+        self.near_dam_n_end_ft = 5280.0
         self.arrival_depth_ft = ARRIVAL_DEPTH_FT    # 0.1 ft since 3.10.53 (was 1 ft)
         self.edge_tolerance_ft = 1.0
         # Grok audit 3.1 (3.16.8): once this % of the breach volume has left the model, the
@@ -301,6 +321,13 @@ class RunSettings:
         # may still grow. None of the three is in as_dict at these values.
         self.steep_fv1 = _env_off("STEEP_FV1") is False
         self.steep_fv1_cell_m = lfmod.STEEP_FV1_CELL_M
+        # 3.136.0: set by apply_final_run (the "Final run (EAP)" preset); not in as_dict when off
+        self.final_run = False
+        # 3.147.0: a storm on the model grid (core/storm_grid.py): a CSV of hour, mm/h (or a
+        # .rain file), with Boann's losses ({} = all of it runs off). Boann engines only; off
+        # (empty) by default, so nothing is written and no result moves.
+        self.storm_rain = ""
+        self.storm_losses = {}
         self.seed_plan = None
         self.rail_lines = []             # rail polylines in the work CRS (gmsh embankment lines)
         self.culvert_candidates = []     # listed in culvert_candidates.csv
@@ -309,6 +336,19 @@ class RunSettings:
         # when culvert_burn_matched is set (screening values chosen by the engineer)
         self.culvert_inventory = []
         self.culvert_match_m = 75.0
+        # 3.138.0: SARP / USGS crossing points (in culvert_inventory, kind "crossing") snap to
+        # the flow path and to these CHANNEL_LINES lines (work CRS)
+        self.culvert_channel_lines = []
+        # 3.138.0: what the SARP / USGS crossing points may do (tag a road-crossing guess, add a
+        # crossing of their own; USGS points on trails / private roads separately), whether the
+        # crossings they add are modelled as culverts, and whether guessed / matched culverts may
+        # be cut into the DEM (off: only as Boann culvert links or ANUGA culverts)
+        self.culvert_xing_tag = True
+        self.culvert_xing_add = True
+        self.culvert_xing_minor_tag = True
+        self.culvert_xing_minor_add = False
+        self.culvert_xing_model = True
+        self.culvert_cut = True
         self.culvert_burn_matched = False
         # 3.14.0: unmatched guesses are cut into the DEM as guessed / unverified culverts
         # (culvert_guess.guess_structures); False = listed only, as before 3.14.0
@@ -317,6 +357,15 @@ class RunSettings:
         # control, Boann 10.6.0) instead of open cuts; NDBREACH_BOANN_CULVERT_LINKS=0 cuts them
         # as before. Bridges and notches are cut either way; other engines are unaffected.
         self.boann_culvert_links = structmod.boann_links_setting(True)
+        # 3.153.0: opt-in culvert links for Boann FV1 / FV1 on the quadtree too
+        self.boann_culvert_links_fv = structmod.boann_links_fv_setting()
+        # 3.153.0: road / rail / levee breaklines for Boann ([(name, (n, 2) xy)] in the model CRS;
+        # core/boann_breaklines.py): each line's crest from breakline_dem (a finer terrain, e.g.
+        # 1 m lidar; None = the terrain source) across breakline_width_m; empty = none, as before
+        self.boann_breaklines = []
+        self.breakline_dem = None
+        self.breakline_dem_z = "auto"
+        self.breakline_width_m = None
         self.invert_tol_m = 3.0 * 0.3048  # 3.5: inventory inverts within this of the LiDAR bed are used
         self.edits = None                # conditioning.Edits (channels, ponds, notches)
         self.refine_lines = []           # polylines used as ANUGA mesh edges
@@ -539,7 +588,7 @@ class RunSettings:
             elif k == "rail_lines":
                 if v:
                     d[k] = len(v)
-            elif k in ("culvert_inventory", "crest_burn_lines"):
+            elif k in ("culvert_inventory", "crest_burn_lines", "culvert_channel_lines"):
                 d[k] = len(v or [])
             elif k == "crest_burn_http":
                 d[k] = v is not None
@@ -578,6 +627,17 @@ class RunSettings:
                 continue                 # off: the report stays as before (the raster is optional)
             elif k == "boann_culvert_links" and v:
                 continue                 # 3.133.0 default: engine_key / boann_culvert_links say it
+            elif k == "boann_culvert_links_fv" and not v:
+                continue                 # 3.153.0: off (the default) - as before
+            elif k == "boann_breaklines":
+                if not v:
+                    continue             # 3.153.0: none - the report and key stay as before
+                d[k] = {"lines": len(v), "xy_sum": round(float(sum(
+                    float(np.sum(np.asarray(xy, float))) for _n, xy in v)), 0)}
+            elif k in ("breakline_dem", "breakline_width_m") and not v:
+                continue                 # 3.153.0: not set
+            elif k == "breakline_dem_z" and v in ("auto", None, ""):
+                continue                 # 3.153.0: the default
             elif k == "breach_in_terrain" and not v:
                 continue                 # off: the report stays as before (the flood is unchanged)
             elif k == "hecras_mesh_seeds" and v in ("grid", None, ""):
@@ -594,6 +654,10 @@ class RunSettings:
                 continue                 # audit P2: automatic - the report stays as before
             elif k == "steep_fv1" and not v:
                 continue                 # 3.112.0: off - the report stays as before
+            elif k == "final_run" and not v:
+                continue                 # 3.136.0: off - the report stays as before
+            elif k in ("storm_rain", "storm_losses") and not v:
+                continue                 # 3.147.0: no storm - the report stays as before
             elif k == "steep_fv1_cell_m" and (not getattr(self, "steep_fv1", False)
                                               or v == lfmod.STEEP_FV1_CELL_M):
                 continue                 # 3.112.0: off or the default cell - as before
@@ -720,6 +784,20 @@ def key_settings(st):
         for k in _REFINE_KEYS:
             d.pop(k, None)
     d.pop("lisflood_solver_error", None)
+    # 3.148.0: the breach weir coefficient and the VTG cohesive switch are in the key only when
+    # set (an earlier checkpoint still resumes)
+    ov = d.get("overrides")
+    if isinstance(ov, dict):
+        ov = dict(ov)
+        if ov.get("weir_c") in (None, ""):
+            ov.pop("weir_c", None)
+        if not ov.get("vtg_cohesive"):
+            ov.pop("vtg_cohesive", None)
+        d["overrides"] = ov
+    # 3.148.0: the near-dam roughness is in the key only when it is on
+    if float(getattr(st, "near_dam_n_factor", 1.0) or 1.0) == 1.0:
+        for k in ("near_dam_n_factor", "near_dam_n_full_ft", "near_dam_n_end_ft"):
+            d.pop(k, None)
     # 3.26.0: the sub-grid channel settings change the flood only while channels are on
     if not getattr(st, "lisflood_sgc", False):
         for k in ("lisflood_sgc", "sgc_min_area_km2", "sgc_upstream_sqmi", "sgc_channel_n",
@@ -760,6 +838,8 @@ def key_settings(st):
     # engine, cell and seed_plan, and seed_plan stays in ITS key)
     for k in ("steep_fv1", "steep_fv1_cell_m"):
         d.pop(k, None)
+    # 3.136.0: the preset only picks the engine and the cell, which are keys of their own
+    d.pop("final_run", None)
     if not getattr(st, "crest_burn", False):
         for k in ("crest_burn", "crest_burn_dem", "crest_burn_lines"):
             d.pop(k, None)
@@ -795,9 +875,11 @@ def engine_key(st):
 
 def boann_links_on(st):
     """3.133.0: whether this run's flood engine models its culverts as Boann culvert links: the
-    Boann ACC engine, boann_culvert_links on, and at least one culvert among the structures."""
+    Boann ACC engine (3.145.0: or ACC on a quadtree), boann_culvert_links on, and at least one
+    culvert among the structures."""
     return (bool(getattr(st, "boann_culvert_links", True))
-            and lfmod.is_gpu(getattr(st, "lisflood_exe", None))
+            and lfmod.takes_culvert_links(getattr(st, "lisflood_exe", None),
+                                          fv=getattr(st, "boann_culvert_links_fv", False))
             and getattr(st, "lisflood_solver", lfmod.SOLVER_ACC) == lfmod.SOLVER_ACC
             and any(s.kind == structmod.KIND_CULVERT for s in (getattr(st, "structures", None)
                                                                 or [])))
@@ -847,6 +929,22 @@ def _env_number(name, default):
 def _env_flag(name):
     v = os.environ.get("NDBREACH_" + name) or os.environ.get(name) or ""
     return v.strip().lower() in ("1", "true", "yes", "on")
+
+
+def apply_final_run(st):
+    """3.136.0: turn RunSettings st into the "Final run (EAP)" preset: Boann FV1 (gpu-fv) on
+    FINAL_RUN_CELL_M cells, or the run's own cell when that is finer. The steep-site FV1 re-run is
+    off (the run already is FV1). The run report records final_run = True. Returns st."""
+    try:
+        cell = float(st.cell_size_m or FINAL_RUN_CELL_M)
+    except (TypeError, ValueError):
+        cell = FINAL_RUN_CELL_M
+    st.lisflood_exe = lfmod.GPU_FV_EXE
+    st.cell_size_m = min(cell, FINAL_RUN_CELL_M)
+    st.planning_cell_m = max(30.0, st.cell_size_m)
+    st.steep_fv1 = False
+    st.final_run = True
+    return st
 
 
 def _env_off(name):
@@ -2180,6 +2278,10 @@ def _bridge_points(st):
     """(x, y, half span m) of the bridges the crest burn leaves open: the run's bridge
     structures (the middle of each line) and any inventory crossings of kind bridge."""
     pts = crestburn.bridge_points(getattr(st, "crossings", None))
+    # 3.138.0: SARP / USGS crossing points typed bridge stay open too
+    from . import culvert_guess as _cg
+    pts += crestburn.bridge_points(_cg.bridge_crossings(
+        _cg.split_crossings(getattr(st, "culvert_inventory", None) or [])[1]))
     for s in getattr(st, "structures", None) or []:
         try:
             if s.kind != structmod.KIND_BRIDGE:
@@ -2843,10 +2945,25 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                 warnings.append(line)
         return start_cache[key]
 
-    def manning_for(bnds, cell):
+    def manning_for(bnds, cell, like=None):
         man = terrain_src.manning(bnds, cell) if hasattr(terrain_src, "manning") else None
         if man is not None and getattr(st, "manning_scale", 1.0) != 1.0:
             man = man.like(np.where(man.valid(), man.data * st.manning_scale, man.data))
+        # 3.148.0 (HEC TD-39): rougher ground just below the dam, on request
+        f = float(getattr(st, "near_dam_n_factor", 1.0) or 1.0)
+        if f != 1.0 and (man is not None or like is not None):
+            from . import td39
+            base = man if man is not None else st.manning_n * getattr(st, "manning_scale", 1.0)
+            man = td39.near_dam_manning(man if man is not None else like, base, dam_xy, f,
+                                        st.near_dam_n_full_ft, st.near_dam_n_end_ft)
+            line = ("Manning's n x{:g} within {:,.0f} ft of the dam, back to normal by {:,.0f} "
+                    "ft (HEC TD-39: sediment, debris and turbulence below a breach)".format(
+                        f, st.near_dam_n_full_ft, st.near_dam_n_end_ft))
+            if line not in warnings:
+                warnings.append(line)
+                log(line)
+            report["near_dam_n"] = {"factor": f, "full_ft": st.near_dam_n_full_ft,
+                                    "end_ft": st.near_dam_n_end_ft}
         return man
 
     refill_paths = []
@@ -2862,6 +2979,12 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             return dem_for("lisflood", bnds, cell), []
         g = dem_for(structmod.MODEL_BOANN_LINKS, bnds, cell)
         specs, fallback, notes = structmod.boann_culverts(st.structures, g)
+        if any(getattr(s, "no_cut", False) for s, _nm in fallback):    # 3.138.0
+            for s, nm in fallback:
+                if getattr(s, "no_cut", False):
+                    notes.append("Culvert {}: left out (culvert_cut is off, so it is not cut "
+                                 "into the DEM instead).".format(nm))
+            fallback = [(s, nm) for s, nm in fallback if not getattr(s, "no_cut", False)]
         if fallback:
             g, _, _ = cond.Edits(notches=[s.notch(cell) for s, _nm in fallback]).apply(g)
         for n in notes:
@@ -2873,6 +2996,47 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             "cut_instead": [nm for _s, nm in fallback],
             "invert_source": {sp["name"]: sp["invert_source"] for sp in specs}}
         return g, specs
+
+    _bl_cache = {}
+
+    def breaklines_for(dem):
+        """3.153.0: the Boann breaklines of this run ([(name, (m, 3) x y crest_m)] in the model
+        CRS), crest taken once from st.breakline_dem (else the terrain source); None without
+        lines or on an engine that does not take them (said once in the warnings)."""
+        lines = getattr(st, "boann_breaklines", None) or []
+        if not lines:
+            return None
+        if "lines" in _bl_cache:
+            return _bl_cache["lines"]
+        _bl_cache["lines"] = None
+        if not blmod.takes(st.lisflood_exe):
+            n = ("Breaklines given ({} line(s)) but the flood engine is not Boann ACC, FV1 or a "
+                 "Boann quadtree engine: it ran without them.".format(len(lines)))
+            warnings.append(n)
+            log(n)
+            return None
+        path = getattr(st, "breakline_dem", None)
+        try:
+            from . import gdal_io
+            if path:
+                zf = breakline_dem_factor(path, getattr(st, "breakline_dem_z", gdal_io.Z_AUTO))
+            else:
+                base = getattr(terrain_src, "base", terrain_src)
+                path = getattr(terrain_src, "dem_path", None) or getattr(base, "dem_path", None)
+                zf = getattr(terrain_src, "z_to_m", None) or getattr(base, "z_to_m", 1.0)
+                if not path:
+                    raise ValueError("the terrain source has no raster to take crests from; "
+                                     "give breakline_dem")
+            src = blmod.CrestSource(path, getattr(dem, "crs_wkt", None), zf)
+            out = blmod.build(lines, src, getattr(st, "breakline_width_m", None)
+                              or blmod.WIDTH_DEFAULT_M, log=log)
+        except (ValueError, RuntimeError, ImportError) as e:
+            raise lfmod.ModelError("Boann breaklines: {}".format(e))
+        _bl_cache["lines"] = out or None
+        report["boann_breaklines"] = dict(blmod.key(out) or {}, crest_raster=str(path),
+                                          width_m=float(getattr(st, "breakline_width_m", None)
+                                                        or blmod.WIDTH_DEFAULT_M))
+        return _bl_cache["lines"]
 
     # --- 3.10.90: inventory bridges checked against the road they carry (DWR-3034) -----
     # moved to the road's opening only on evidence (core/bridge_snap); every move is a warning
@@ -3300,6 +3464,31 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             candidates = guess_crossings(
                 [[(float(p[0]), float(p[1])) for p in np.asarray(ln)] for ln in roads],
                 [[(float(p[0]), float(p[1])) for p in path]])
+    # 3.138.0: SARP / USGS crossing points place crossings (a road the roads layer lacks) and
+    # type them (bridge / ford / culvert); they never size one (culvert_guess.apply_crossings)
+    not_culverts = []
+    from . import culvert_guess as _cg0
+    _inv_all = getattr(st, "culvert_inventory", None) or []
+    _xpts = _cg0.split_crossings(_inv_all)[1]
+    if _xpts and len(path) >= 2:
+        _xlines = [[(float(p[0]), float(p[1])) for p in path]] + [
+            [(float(p[0]), float(p[1])) for p in np.asarray(ln)]
+            for ln in (getattr(st, "culvert_channel_lines", None) or [])]
+        candidates, _xnotes = _cg0.apply_crossings(
+            candidates, _xpts, _xlines,
+            float(getattr(st, "culvert_match_m", _cg0.MATCH_M) or _cg0.MATCH_M),
+            tag=bool(getattr(st, "culvert_xing_tag", True)),
+            add=bool(getattr(st, "culvert_xing_add", True)),
+            minor_tag=bool(getattr(st, "culvert_xing_minor_tag", True)),
+            minor_add=bool(getattr(st, "culvert_xing_minor_add", False)))
+        for n in _xnotes:
+            log(n)
+        report["culvert_crossing_points"] = {
+            "points": len(_xpts),
+            "tagged": sum(1 for c in candidates if c.get("crossing_source") and
+                          not c.get("from_crossing")),
+            "added": sum(1 for c in candidates if c.get("from_crossing")),
+            "sources": sorted({c.get("source") for c in _xpts})}
     if candidates:
         from . import culvert_guess as cgmod
         match_m = float(getattr(st, "culvert_match_m", cgmod.MATCH_M) or cgmod.MATCH_M)
@@ -3309,12 +3498,22 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             if dropped:
                 log("{} culvert guess(es) within {:.0f} m of a STRUCTURES line dropped".format(
                     len(dropped), match_m))
-        inv = getattr(st, "culvert_inventory", None) or []
+        inv = cgmod.split_crossings(getattr(st, "culvert_inventory", None) or [])[0]
         if inv and candidates:
             candidates, mnotes = cgmod.match_inventory(candidates, inv, match_m)
             for n in mnotes:
                 log(n)
                 warnings.append(n)
+        if candidates and _xpts:
+            candidates, not_culverts, dnotes = cgmod.drop_not_culverts(candidates)
+            for n in dnotes:
+                log(n)
+                warnings.append(n)
+            if not_culverts:
+                report["culvert_crossings_not_culverts"] = [
+                    {"name": c.get("name"), "kind": c.get("kind"),
+                     "crossing_source": c.get("crossing_source"),
+                     "crossing_m": c.get("crossing_m")} for c in not_culverts]
     if candidates:
         from . import culvert_guess as cgmod
         n_match = sum(1 for c in candidates if c.get("match_m") is not None)
@@ -3323,7 +3522,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         # mark/report only - on_dam goes to the CSV and the report table, nothing is cut.
         n_on_dam = cgmod.mark_on_dam(candidates, getattr(dam, "crest_line_xy", None))
         csv_path = cgmod.write_candidates_csv(
-            os.path.join(model_dir, "culvert_candidates.csv"), candidates)
+            os.path.join(model_dir, "culvert_candidates.csv"), candidates + not_culverts)
         if n_on_dam:
             warnings.append(
                 "{} guessed culvert cut(s) cross the dam embankment line (marked on_dam in "
@@ -3333,6 +3532,8 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         if n_match:
             if burn:
                 burned = cgmod.matched_structures(candidates)
+                for b in burned:                     # 3.138.0
+                    b.no_cut = not bool(getattr(st, "culvert_cut", True))
                 try:
                     for n in cgmod.lidar_inverts(burned, terrain_src.read, min(cs, 1.0)):
                         log(n)
@@ -3354,7 +3555,16 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             n_guess = len(candidates) - n_match
             if bool(getattr(st, "culvert_burn_guesses", True)):
                 unmatched = [c for c in candidates if c.get("match_m") is None]
+                if not bool(getattr(st, "culvert_xing_model", True)):
+                    # 3.138.0: crossings placed by a SARP / USGS point are listed, not modelled
+                    for c in unmatched:
+                        if c.get("from_crossing"):
+                            c["note"] = ("listed only: placed by a SARP / USGS crossing point; "
+                                         "culvert_xing_model is off")
+                    unmatched = [c for c in unmatched if not c.get("from_crossing")]
                 gss = cgmod.guess_structures(unmatched)
+                for g_ in gss:                       # 3.138.0
+                    g_.no_cut = not bool(getattr(st, "culvert_cut", True))
                 try:
                     for n in cgmod.lidar_inverts(gss, terrain_src.read, min(cs, 1.0)):
                         log(n)
@@ -3365,7 +3575,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                     c["note"] = cgmod.GUESS_NOTE
                     c["burned"] = True
                 st.structures = list(st.structures) + gss
-                cgmod.write_candidates_csv(csv_path, candidates)
+                cgmod.write_candidates_csv(csv_path, candidates + not_culverts)
                 report["culvert_guesses_cut"] = [
                     {"name": g.name, "width_m": g.width_m, "height_m": g.height_m,
                      "barrels": g.barrels, "shape": g.shape, "source": "guess",
@@ -3390,6 +3600,24 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                     "The name starts with 'guess:'. They were not surveyed.".format(
                         n_guess, os.path.basename(csv_path)))
             log(warnings[-1])
+    if candidates and not bool(getattr(st, "culvert_cut", True)):
+        warnings.append(
+            "culvert_cut is off (CULVERT_CUT): guessed and inventory-matched culverts are not cut "
+            "into the DEM. Boann's ACC engine (culvert links) and ANUGA still model them; an "
+            "engine that can only cut (LISFLOOD-FP, Boann without culvert links) leaves them out.")
+        log(warnings[-1])
+    if candidates:
+        # 3.138.0: the culverts this run models, as Boann's shared culvert file (boann prep)
+        from . import culvert_guess as cgmod
+        try:
+            _cf, _nf = cgmod.write_shared_file(os.path.join(model_dir, cgmod.SHARED_FILE),
+                                               candidates, report.get("work_crs"))
+            if _cf:
+                report["culvert_file"] = {"path": os.path.basename(_cf), "culverts": _nf}
+                log("{} culvert(s) written to {} (Boann's shared culvert file)".format(
+                    _nf, os.path.basename(_cf)))
+        except Exception as e:                                   # noqa - never stop the run
+            log("shared culvert file not written: {}".format(e))
     max_extent = st.max_extent_mi * MILE
     step = st.expand_step_mi * MILE
     duration_s = max(hy.duration_s, hy_nb.duration_s if hy_nb is not None else 0.0)
@@ -3630,7 +3858,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
 
     def lisflood_run(tag, hyd, bnds, sim_s, prog, gauges=None, snap=None):
         dem, cv_links = flood_dem(bnds, cs)
-        man = manning_for(bnds, cs)
+        man = manning_for(bnds, cs, dem)
         # A notch in the bed needs the crest up before the reservoir is staged. Off, the
         # crest is raised after the start depth, as before, so that order does not move.
         tb_spec = None
@@ -3660,6 +3888,8 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                 sgc=chans,
                 terrain_breach=tb_spec,
                 culverts=cv_links,
+                storm=stormmod.settings_storm(st),
+                breaklines=breaklines_for(dem),
                 **stable_kw())
         lst = settings()
         wd = os.path.join(model_dir, "lisflood" + tag)
@@ -3841,7 +4071,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
     def load_lisflood(tag, hyd, bnds, sim_s):
         """Results of a finished run (resume)."""
         dem, cv_links = flood_dem(bnds, cs)
-        man = manning_for(bnds, cs)
+        man = manning_for(bnds, cs, dem)
         tb_spec = None
         if _notch_this_pass(tag, tb_on):
             init, tb_spec = _stage_notch_pass(dem, dam, st, dam_xy, inflow_xy, tb_geom,
@@ -3863,8 +4093,11 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                                      sgc=sgc_for(dem, tag),
                                      terrain_breach=tb_spec,
                                      culverts=cv_links,
+                                     storm=stormmod.settings_storm(st),
+                                     breaklines=breaklines_for(dem),
                                      **stable_kw())
         wd = os.path.join(model_dir, "lisflood" + tag)
+        lfmod.breaklines_on_grid(lst, dem)       # 3.154.0: the lines its deck held
         env = lfmod.read_results(wd, dem, lst, hyd)
         if tb_spec is not None:
             _tb_pool = tbmod.read_pool(os.path.join(wd, "results", "run.pool"))
@@ -3903,11 +4136,13 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         lmsg = ("This run uses Boann NIT, sub-grid local inertial (on {}), not LISFLOOD-FP "
                 "itself: the local-inertial scheme on cells {} times the DEM cell, each keeping "
                 "its DEM sub-cells as exact stage tables (after Nithila Devi & Kuiry 2024), with "
-                "hidden road and levee crests raised into the faces and the friction of winding "
-                "channels raised by their sinuosity. Depth and water-surface rasters are written "
-                "at the DEM cell; arrival time is that of the DEM cell's own level in its coarse "
-                "cell and velocity that of the coarse cell. It arrives early in steep, narrow "
-                "ravines: confirm a final hazard classification with a LISFLOOD-FP or FV1 run."
+                "hidden road and levee crests raised into the faces. Depth and water-surface "
+                "rasters are written at the DEM cell; arrival time is that of the DEM cell's own "
+                "level in its coarse cell and velocity that of the coarse cell. Each coarse cell "
+                "holds one flat water level, so thin sheet flow over sloping fields runs down the "
+                "ditches instead of spreading: the flood edge is narrower and arrives early "
+                "(Soukup ravine, 16 m cells: 85% of the FV1 4 m wet area, about 10 min early). "
+                "Confirm a final hazard classification with a LISFLOOD-FP or FV1 run."
                 .format(
                     lfmod.gpu_backend_note(), getattr(st, "user_subgrid_r", None) or 4))
         if lmsg not in warnings:
@@ -3921,6 +4156,9 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
         elif lfmod.is_gpu_subfv(st.lisflood_exe):
             _scheme = ("sub-grid finite volume (a coarse HLLC solver, each cell keeping its LiDAR "
                        "sub-cells as stage tables, of")
+        elif lfmod.is_gpu_fvq(st.lisflood_exe):
+            _scheme = ("shock-capturing on a block quadtree (an HLLC finite-volume solver, fine "
+                       "cells where the ground needs them, of")
         else:
             _scheme = "shock-capturing (an HLLC finite-volume solver of"
         fmsg = ("This run uses Boann, {} the 2-D shallow-water equations, on {}), not LISFLOOD-FP "
@@ -4032,7 +4270,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                "spread": spread, "stable_settings": stable_now,
                "stats": lf_env.stats}
         iterations.append(rec)
-        warnings += [n for n in lf_env.notes if n not in warnings]
+        add_pass_notes(warnings, lf_env.notes, wd)        # 3.154.0
         # a finished pass has run.max / run.maxVc / run.inittm. Copy them now so a
         # growing domain still leaves depth, velocity, and arrival rasters and polygons.
         if st.write_final:    # per-run rasters off (the probabilistic/Monte-Carlo default):
@@ -4415,7 +4653,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
             report["baseline_runtime_min"] = round(rt_b / 60.0, 1)
         lf_base_arrays = write_qa("_base", lf_base_env, "lisflood", init_grid)
         res.gauges_base = dict(lf_base_env.gauges)
-        warnings += [n for n in lf_base_env.notes if n not in warnings]
+        add_pass_notes(warnings, lf_base_env.notes, os.path.join(model_dir, "lisflood_base"))
 
     # --- ANUGA ------------------------------------------------------------------------
     an_base_env = None
@@ -4426,7 +4664,7 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                                 sim_time / 3600.0))
         dem_a = dem_for("anuga", bounds, cs)
         flooded = np.isfinite(lf_env.depth.data) & (lf_env.depth.data > 0.05)
-        man_a = manning_for(dem_a.bounds, cs)
+        man_a = manning_for(dem_a.bounds, cs, dem_a)
         ast = anmod.AnugaSettings(st.anuga_python, st.threads, st.manning_n, man_a,
                                   arrival_m, sim_time, 300.0, st.anuga_near_field_mi * MILE,
                                   st.anuga_fine_area_m2, st.anuga_coarse_area_m2,
@@ -4829,6 +5067,8 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
     _builtin_run = lfmod.is_builtin(st.lisflood_exe)
     report["flood_engine"] = ("Built-in engine (local inertial, numpy; NOT LISFLOOD-FP)"
                               if _builtin_run else
+                              lfmod.engine_label(st.lisflood_exe)
+                              if lfmod.is_gpu_quadtree(st.lisflood_exe) else
                               "Boann (ACC scheme on the GPU; NOT LISFLOOD-FP)"
                               if lfmod.is_gpu(st.lisflood_exe) else
                               "Boann, sub-grid finite volume (coarse HLLC with LiDAR sub-cells; "
@@ -6244,6 +6484,43 @@ def scr_has_final(r):
     return bool(r.get("final_engine") or r.get("screening_pass_lisflood"))
 
 
+def add_pass_notes(warnings, notes, workdir):
+    """3.154.0: add a flood pass's notes (lfmod.read_results) to the run's warnings, in place.
+    Boann's breakline notes describe that pass's deck (the lines that meet its grid), so they
+    replace the notes of the last pass run in the same folder (lfmod.boann_note_prefix), as the
+    checkerboard and spike messages do: the report keeps the final pass's, also after a
+    resume."""
+    pre = lfmod.boann_note_prefix(workdir)
+    warnings[:] = [w for w in warnings if not w.startswith(pre)]
+    warnings.extend(n for n in notes if n not in warnings)
+
+
+def breakline_dem_factor(path, choice):
+    """3.154.0: the factor to metres of the crest raster model.breakline_dem (gdal_io
+    z_to_m_factor). Its ValueError names the run DEM's setting; for this raster the setting is
+    model.breakline_dem_z."""
+    from . import gdal_io
+    try:
+        return gdal_io.z_to_m_factor(path, choice)[0]
+    except ValueError as e:
+        raise ValueError("the crest raster model.breakline_dem ({}) needs its elevation unit "
+                         "in model.breakline_dem_z (meters, feet or us_feet); the DEM's setting "
+                         "the message below names does not reach it. {}".format(path, e))
+
+
+def _breaklines_final_pass(r):
+    """3.154.0: the report's sentence on the lines the final pass's deck held."""
+    runs = r.get("lisflood_runs") or []
+    wr = ((runs[-1].get("stats") or {}).get("breaklines_written")
+          if runs and isinstance(runs[-1], dict) else None)
+    if not wr or len(wr) != 2:
+        return ""
+    if wr[0] == wr[1]:
+        return " The final pass's deck held all {} of them.".format(wr[1])
+    return (" The final pass's deck held {} of them: a pass's deck holds only the lines that "
+            "meet its grid.".format(wr[0]))
+
+
 def render_report(r):
     from .report_docx import (pass_number, domain_run_text, peak_inflow_text,   # stdlib only
                               run_assumption_lines, headline_peak_inputs)
@@ -6527,13 +6804,23 @@ def render_report(r):
     if r.get("boann_culvert_links"):                  # 3.133.0
         bl = r["boann_culvert_links"]
         lines += ["## Culverts as Boann culvert links", "",
-                  "Boann's ACC engine modelled these culverts as culvert links (HDS-5 inlet and "
+                  "Boann modelled these culverts as culvert links (HDS-5 inlet and "
                   "outlet control between the two ends) and left the embankment uncut there: "
                   "{}.".format(", ".join(bl.get("links") or []) or "none")]
         if bl.get("cut_instead"):
             lines += ["", "Cut into the DEM instead (no link could be placed): {}.".format(
                 ", ".join(bl["cut_instead"]))]
         lines += [""]
+    if r.get("boann_breaklines"):                     # 3.153.0
+        bk = r["boann_breaklines"]
+        lines += ["## Breaklines (Boann)", "",
+                  "{} line(s), {} crest points: each line's crest is the highest ground across a "
+                  "{:g} m transect on {}; Boann holds the water at that crest on the cell edges "
+                  "the line runs along where it stands above both cells.{} Boann's breakline "
+                  "warnings, if any, are under Things to check.".format(
+                      bk.get("lines"), bk.get("points"), bk.get("width_m", 8.0),
+                      bk.get("crest_raster"), _breaklines_final_pass(r)),
+                  ""]
     if r.get("culvert_matches"):
         lines += ["## Culvert matches", "",
                   "Road-crossing guesses sized from an inventory record within the match "
@@ -6580,6 +6867,25 @@ def render_report(r):
                 str(m.get("name", "")).replace("|", "/"), float(m.get("width_m") or 0.0) / FT,
                 float(m.get("height_m") or 0.0) / FT, m.get("barrels", ""), m.get("shape", ""),
                 inv, "yes" if m.get("on_dam") else "no"))
+        lines.append("")
+    cxp = r.get("culvert_crossing_points")
+    if cxp or r.get("culvert_crossings_not_culverts") or r.get("culvert_file"):
+        lines += ["## Road crossings from SARP / USGS and the shared culvert file", ""]
+        if cxp:
+            lines.append("- {} SARP / USGS crossing point(s) within the search ({}): {} tag a "
+                         "road-crossing guess, {} placed a crossing of their own on the flow "
+                         "path. They give location and type (culvert / bridge / ford), never a "
+                         "size.".format(cxp.get("points", 0), ", ".join(cxp.get("sources") or []),
+                                        cxp.get("tagged", 0), cxp.get("added", 0)))
+        for m in r.get("culvert_crossings_not_culverts") or []:
+            lines.append("- Not cut as a culvert ({}): {} ({} m)".format(
+                m.get("kind"), str(m.get("crossing_source") or "").replace("|", "/"),
+                m.get("crossing_m")))
+        cf = r.get("culvert_file")
+        if cf:
+            lines.append("- {} modelled culvert(s) written to {} (Boann's shared culvert file: "
+                         "`boann prep deck` / `boann prep check` read it).".format(
+                             cf.get("culverts"), cf.get("path")))
         lines.append("")
     if r.get("receptors"):
         lines += ["## Receptors", ""]
