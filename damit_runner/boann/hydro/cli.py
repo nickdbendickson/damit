@@ -1,10 +1,11 @@
 """Boann's command line: run a .par deck with any Boann solver, no QGIS needed.
 
-    boann run DECK.par [--solver acc|fv|fv2|dg2|subfv|nit] [--backend auto|metal|cpu|opencl]
+    boann run DECK.par [--solver acc|accq|fv|fv2|fvq|dg2|subfv|nit] [--backend auto|metal|cpu|opencl]
                        [--no-limiter] [--progress] [--quiet] [--stats-json PATH] [--profile]
                        [--outputs tif,csv,geojson,nc|all|none] [--restart FILE]
     boann ensemble CASE.par --vary nscale=0.8,1,1.2 [--vary qscale=...] [--members CSV]
                        [--solver ...] [--out DIR] [--depths 0.001,0.3,0.6]
+    boann mesh CASE.toml|DECK.par   build the quadtree and write its block map, no run
     boann check          which device a run would use here (Apple GPU, shipped CPU build, compiler)
     boann solvers        the solvers and the Runner engine words that pick each
     boann version        Boann's version and each solver's
@@ -28,6 +29,12 @@ SOLVERS = (
      ("gpu-fv", "shock", "fv1")),
     ("fv2", "engine_fv2", "shock-capturing HLLC finite volume, 2nd order (MUSCL + SSP-RK2)",
      ("gpu-fv2", "fv2")),
+    ("fvq", "engine_fvq", "shock-capturing HLLC finite volume, 1st order, on a block quadtree "
+     "(fine cells where the ground needs them; 'qt_tol' / 'qt_maxlevel' / 'qt_levels' in the "
+     ".par)", ("quadtree", "fv1q", "fv-quadtree")),
+    ("accq", "engine_accq", "local inertial (the acc solver) on a block quadtree (the same mesh "
+     "words as fvq); for subcritical floodplain flow, not steep fast dam-break fronts",
+     ("acc-quadtree", "acc9q", "quadtree-acc")),
     ("dg2", "engine_dg2", "discontinuous Galerkin, 2nd order (RKDG2; slope limiter on by default)",
      ("gpu-dg2", "dg2")),
     ("subfv", "engine_subfv", "sub-grid finite volume (coarse HLLC with fine sub-cells; "
@@ -42,7 +49,7 @@ _KEYS = {k: k for k, _m, _d, _w in SOLVERS}
 for _k, _m, _d, _words in SOLVERS:
     for _w in _words:
         _KEYS[_w] = _k
-COMMANDS = ("run", "convert", "ensemble", "check", "solvers", "version")
+COMMANDS = ("run", "convert", "ensemble", "prep", "losses", "downscale", "init", "mesh", "check", "solvers", "version")
 OUTPUTS = ((".max", "maximum depth (Depth)"), (".maxVc", "maximum velocity (Velocity)"),
            (".maxDV", "maximum depth x velocity, m2/s, at the same step "
             "(total water depth, not above the arrival depth)"),
@@ -51,7 +58,9 @@ OUTPUTS = ((".max", "maximum depth (Depth)"), (".maxVc", "maximum velocity (Velo
            (".discharge", "gauge discharge"),
            (".bed", "final bed after an in-terrain breach, m (only when a breach file is set)"),
            (".pool", "reservoir volume and outflow through an in-terrain breach "
-            "(only when a breach file gives a pool mask)"))
+            "(only when a breach file gives a pool mask)"),
+           (".reservoir.csv", "level-pool reservoir routing: level, volume, inflow, breach and "
+            "spillway flow, breach invert and width (only with a reservoirfile)"))
 
 
 class CliError(RuntimeError):
@@ -220,6 +229,73 @@ def run(par_path, solver=None, backend=None, limiter=None, progress=False, quiet
         outputs.products_wanted(deckio_par(par_path), products)    # a bad outputs word stops here
     except ValueError as e:
         raise CliError(str(e))
+    # Boann 12.5.0: a case whose coordinate system is in feet or degrees stops here (crs_units.py)
+    from . import crs_units
+    try:
+        case_crs = outputs.case_crs(deckio_par(par_path), os.path.dirname(os.path.abspath(par_path)))
+    except ValueError as e:
+        raise CliError(str(e))
+    trouble = crs_units.unit_problem(case_crs)
+    from . import deckio
+    if trouble:
+        # Boann 14.1.0: the stop says what its route does to the heights the deck declares in
+        # feet (converted by the reprojection, or to be multiplied once), and how gdalwarp,
+        # which does not read the deck, is given a crs key's system
+        par = deckio_par(par_path)
+        raise CliError(crs_units.stop_message(
+            trouble, case_crs.source, crs=case_crs, key=par.get("crs") not in (None, True, ""),
+            declared=deckio.declared_feet(par)))
+    # Boann 14.1.0, the DEM unit contract: refuse a feet deck before the run. After the
+    # coordinate-system check, so a case whose .prj or crs is in feet gets the route for its
+    # own system (a local or ArcInfo one cannot take deckio's gdalwarp -s_srs route)
+    try:
+        z_units, xy_units = deckio.resolve_units(deckio_par(par_path))
+    except deckio.EngineError as e:
+        raise CliError(str(e))
+    # Boann 13.4.0 (#687): a level-pool reservoir with a breach (reservoirfile) is routed here and
+    # its outflow put on the grid as point inflows in a derived deck (reservoir.py). After the
+    # coordinate-system check and the declaration, so a .par case they stop writes nothing (a
+    # TOML case's deck went into its results folder above, before any check). The breakline unit
+    # checks run in the engine, after the derived deck is written beside the deck, so the routed
+    # table goes into the results folder only once the run has finished (Boann 14.1.0): a case
+    # they stop leaves an earlier run's table as it was
+    from . import reservoir
+    try:
+        par_in = par_path
+        par_path, res_summary = reservoir.prepare(par_in, log=None if quiet else out,
+                                                  table_now=False)
+    except reservoir.ReservoirError as e:
+        raise CliError(str(e))
+    if res_summary and res_summary["reservoir_tailwater"] == "grid":
+        # Boann 13.5.0 (#695): the grid's level drowns the breach (tailwater "grid"). Each pass
+        # runs the deck (points only), reads the level at the tailwater point and routes the
+        # pool again against it; the table of the last routing is the one written
+        peaks = [res_summary["reservoir_peak_m3s"]]
+        tw_prev = None
+        for k in range(res_summary["reservoir_passes_max"] - 1):
+            from . import outputs as _o
+            _o.ACTIVE = ("csv",)
+            try:
+                mod.run_par(par_path, backend=backend, log=None)
+            finally:
+                _o.ACTIVE = None
+            pts = result_root(par_path) + "_points.csv"
+            try:
+                tw = reservoir.read_tailwater(pts)
+                tw = tw_prev = reservoir.relax(tw_prev, tw)
+                par_path, res_summary = reservoir.prepare(par_in, log=None if quiet else out,
+                                                          tw_series=tw, table_now=False)
+            except (OSError, ValueError, reservoir.ReservoirError) as e:
+                raise CliError("reservoir tailwater pass {}: {} ({})".format(k + 2, e, pts))
+            peaks.append(res_summary["reservoir_peak_m3s"])
+            if abs(peaks[-1] - peaks[-2]) <= res_summary["reservoir_tol"] * max(peaks[-2], 1e-9):
+                break
+        res_summary["reservoir_pass_peaks_m3s"] = peaks
+        res_summary["reservoir_passes"] = len(peaks)
+        if not quiet:
+            out("reservoir: tailwater from the grid, peak by pass " +
+                ", ".join("{:.1f}".format(q) for q in peaks) + " m3/s")
+    res_table = res_summary.pop("reservoir_table", None) if res_summary else None
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     from . import backends
     was = os.environ.get(backends.PROFILE_ENV)
@@ -244,8 +320,15 @@ def run(par_path, solver=None, backend=None, limiter=None, progress=False, quiet
             else:
                 os.environ[backends.PROFILE_ENV] = was
     stats = dict(stats or {})
+    if res_summary:
+        reservoir.write_table(res_summary["reservoir_csv"], res_table)
+        stats.update(res_summary)
+        stats["outputs_written"] = list(stats.get("outputs_written") or ()) + \
+            [res_summary["reservoir_csv"]]
     stats["boann_version"] = BOANN_VERSION
     stats["solver"] = key
+    stats["z_units"] = z_units
+    stats["xy_units"] = xy_units
     if stats_json:
         with open(stats_json, "w", encoding="utf-8") as f:
             json.dump(stats, f, indent=2, default=str)
@@ -283,7 +366,7 @@ def _parser():
     r.add_argument("par", help="the .par deck (paths in it are relative to its folder) or a .toml "
                                "case (tomldeck.py)")
     r.add_argument("--solver", "-s", default=None,
-                   help="acc (default, or the TOML's [solver] name), fv, fv2, dg2, subfv or nit; "
+                   help="acc (default, or the TOML's [solver] name), accq (ACC on the quadtree), fv, fv2, fvq (quadtree), dg2, subfv or nit; "
                         "the Runner's words "
                         "(gpu, gpu-fv, gpu-fv2, gpu-dg2, gpu-subfv, gpu-subli) work too; "
                         "subli is a deprecated alias of nit")
@@ -320,9 +403,32 @@ def _parser():
                    choices=("auto", "metal", "cpu", "opencl"))
     e.add_argument("--out", metavar="DIR", help="where the members and maps go "
                    "(default: ensemble/ beside the case)")
+    e.add_argument("--sample", type=int, default=0, metavar="N",
+                   help="add N members drawn by Latin hypercube from the --dist entries")
+    e.add_argument("--dist", action="append", metavar="KEY=KIND:VALUES",
+                   help="a drawn key: tri:min,mode,max | uniform:min,max | lognormal:median,"
+                        "sigma | choice:a,b | fixed:v (keys as --vary, plus res_width, "
+                        "res_hours, res_kd ... for a reservoirfile case)")
+    e.add_argument("--seed", type=int, default=1, help="seed of the --sample draw (default 1)")
     e.add_argument("--depths", metavar="D1,D2,...",
                    help="depths for the probability maps in m (default 0.001,0.3,0.6)")
     e.add_argument("--quiet", "-q", action="store_true", help="print nothing but errors")
+    sub.add_parser("prep", help="before a run: crest burn, culvert guesses and checks "
+                   "(boann prep -h)", add_help=False)
+    sub.add_parser("losses", help="rainfall-loss grids (curve number, Green-Ampt) from land "
+                   "cover and soils (boann losses -h)", add_help=False)
+    sub.add_parser("downscale", help="lay a coarse flood surface over a fine DEM: fine depth "
+                   "map (boann downscale -h)", add_help=False)
+    i = sub.add_parser("init", help="write a commented starting .toml case with the "
+                       "recommended settings (presets: everyday, final, screen)")
+    i.add_argument("toml", nargs="?", default="case.toml", help="the case to write "
+                   "(default case.toml)")
+    i.add_argument("--preset", "-p", default="everyday", choices=("everyday", "final", "screen"),
+                   help="everyday: ACC on 4 m cells (default); final: FV1 on 4 m cells, for a "
+                        "result you sign; screen: ACC on 10 m cells")
+    i.add_argument("--force", action="store_true", help="overwrite an existing file")
+    mq = sub.add_parser("mesh", help="build a case's quadtree and write its block map, no run")
+    mq.add_argument("par", help="a .par deck or a .toml case (its qt_* words / [mesh] table)")
     sub.add_parser("check", help="which device a run would use here")
     sub.add_parser("solvers", help="list the solvers")
     sub.add_parser("version", help="Boann's version and each solver's")
@@ -353,6 +459,22 @@ def main(argv=None):
     rest = argv[1:]
     if rest and rest[0] not in COMMANDS and rest[0] not in ("-h", "--help", "--version"):
         return _legacy(argv)
+    if rest and rest[0] == "prep":                  # 10.10.0: its own parser (grid/prep.py)
+        # looked up by name, not imported: this engine folder also runs alone (a copy of
+        # hydro/ without the grid package), and then prep is simply not there
+        try:
+            prep = importlib.import_module(__name__.rsplit(".", 2)[0] + ".grid.prep")
+        except ImportError as e:
+            print("ERROR: boann prep needs the whole Boann package (its grid folder): {}"
+                  .format(e), file=sys.stderr)
+            return 1
+        return prep.main(rest[1:])
+    if rest and rest[0] == "losses":                # 11.2.0: its own parser (losses_prep.py)
+        from . import losses_prep
+        return losses_prep.main(rest[1:])
+    if rest and rest[0] == "downscale":             # 13.5.0: its own parser (downscale.py)
+        from . import downscale
+        return downscale.main(rest[1:])
     args = _parser().parse_args(rest)
     if args.cmd in (None, "version"):
         print("boann " + BOANN_VERSION)
@@ -381,6 +503,17 @@ def main(argv=None):
             print("OpenCL device {}: {} ({}, {}, {:.1f} GB, {} compute units{})".format(
                 i, d[2], d[0], d[3], d[5] / 2.0 ** 30, d[6], ", GPU" if d[4] else ""))
         return 0 if ok else 1
+    if args.cmd == "init":                          # 10.13.0
+        from . import case_template
+        try:
+            case_template.write(args.toml, args.preset, force=args.force)
+        except (OSError, ValueError) as e:
+            print("ERROR: {}".format(e), file=sys.stderr)
+            return 1
+        print("wrote {} ({}); point [domain] dem and [sources] at your files, then "
+              "`boann run {}`".format(args.toml, case_template.PRESETS[args.preset][2],
+                                      args.toml))
+        return 0
     if args.cmd == "convert":
         from . import tomldeck
         par = args.out or os.path.splitext(args.toml)[0] + ".par"
@@ -395,6 +528,20 @@ def main(argv=None):
         return 0
     from .deckio import EngineError, Cancelled
     from .backends import BackendError
+    if args.cmd == "mesh":
+        from . import qtbuild, qtmesh
+        par = args.par
+        try:
+            if str(par).lower().endswith(".toml"):
+                from . import tomldeck
+                par, _n, _b, notes = tomldeck.par_for_run(par)
+                for n in notes:
+                    print("note: " + n)
+            qtbuild.mesh_command(par)
+        except (EngineError, qtmesh.MeshError, OSError, ValueError) as e:   # TomlError too
+            print("ERROR: {}".format(e), file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "ensemble":
         from . import ensemble
         try:
@@ -403,7 +550,8 @@ def main(argv=None):
                 depths = [float(x) for x in re.split(r"[,;\s]+", args.depths.strip()) if x]
             ensemble.run(args.par, vary=args.vary or (), members_csv=args.members,
                          solver=args.solver, backend=args.backend, out_dir=args.out,
-                         depths=depths, quiet=args.quiet)
+                         depths=depths, quiet=args.quiet, dists=args.dist or (),
+                         sample=args.sample, seed=args.seed)
         except (ensemble.EnsembleError, CliError, EngineError, BackendError, OSError,
                 ValueError) as e:
             print("ERROR: {}".format(e), file=sys.stderr)

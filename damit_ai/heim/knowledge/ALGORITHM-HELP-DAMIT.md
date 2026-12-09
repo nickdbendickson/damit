@@ -384,7 +384,14 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `S_DEFAULT_WIDTH_FT` | Structures: span when there is no span field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
-| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert) | string | - | optional; advanced |
+| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
+| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
+| `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
+| `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_ADD` | Crossing points on trails / private roads: add crossings | boolean | False | advanced |
+| `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
+| `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
 | `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
 | `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
@@ -425,6 +432,7 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `GRID_CHECK_CELL` | Finer grid: check run cell (m; 0 = off, 5 = a 5 m check) | number | 0 | advanced |
 | `DAM_POINT_CHECK` | Check the dam point on the DEM (move = use the embankment found when the point is clearly off it) | enum | 1 | optional; advanced; options: 0=Off (use the dam point as given, as before 3.20.11); 1=Warn only (check it; never move it) - the default; 2=Move clear cases (use the embankment found; otherwise warn) |
 | `MANNING` | Manning's n (where there is no n raster) | number | 0.05 | - |
+| `NEAR_DAM_N` | Manning's n x this just below the dam, back to normal by a mile (HEC TD-39 suggests 2; 1 = off) | number | 1 | advanced |
 | `MANNING_RASTER` | Manning's n raster (values of n) | raster | - | optional |
 | `NLCD_RASTER` | or an NLCD land-cover raster (class codes; n from the table) | raster | - | optional |
 | `NLCD_N` | NLCD: your own n for some classes, JSON like {"82": 0.05} | string | - | optional; advanced |
@@ -467,7 +475,15 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
 | `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
-| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new) |
+| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
+| `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
+| `STORM_RAIN` | Storm on the model grid: CSV of hour, mm/h (or a .rain file; Boann engines only) | file | - | optional; advanced |
+| `STORM_LOSSES` | Storm losses (the ground soaks up part of the rain) | enum | 0 | advanced; options: 0=None (all of it runs off); 1=SCS curve number; 2=Green-Ampt (soil texture) |
+| `STORM_TEXTURE` | Green-Ampt soil texture (Rawls et al. 1983) | enum | 3 | advanced; options: 0=sand; 1=loamy sand; 2=sandy loam; 3=loam; 4=silt loam; 5=sandy clay loam; 6=clay loam; 7=silty clay loam; 8=sandy clay; 9=silty clay; 10=clay |
+| `STORM_CN` | Storm losses: curve number (SCS) | number | 75 | advanced |
+| `STORM_RUNON` | Storm losses (Green-Ampt): ponded water soaks in too | boolean | False | advanced |
+| `STORM_RETURN` | Storm losses: share of the soaked-in water that comes back (return flow, 0 = none) | number | 0 | advanced |
+| `STORM_RETURN_HOURS` | Storm losses: return flow time constant (hours) | number | 12 | advanced |
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
@@ -538,7 +554,14 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `S_DEFAULT_WIDTH_FT` | Structures: span when there is no span field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
-| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert) | string | - | optional; advanced |
+| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
+| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
+| `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
+| `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_ADD` | Crossing points on trails / private roads: add crossings | boolean | False | advanced |
+| `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
+| `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
 | `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
 | `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
@@ -579,6 +602,7 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `GRID_CHECK_CELL` | Finer grid: check run cell (m; 0 = off, 5 = a 5 m check) | number | 0 | advanced |
 | `DAM_POINT_CHECK` | Check the dam point on the DEM (move = use the embankment found when the point is clearly off it) | enum | 1 | optional; advanced; options: 0=Off (use the dam point as given, as before 3.20.11); 1=Warn only (check it; never move it) - the default; 2=Move clear cases (use the embankment found; otherwise warn) |
 | `MANNING` | Manning's n (where there is no n raster) | number | 0.05 | - |
+| `NEAR_DAM_N` | Manning's n x this just below the dam, back to normal by a mile (HEC TD-39 suggests 2; 1 = off) | number | 1 | advanced |
 | `MANNING_RASTER` | Manning's n raster (values of n) | raster | - | optional |
 | `NLCD_RASTER` | or an NLCD land-cover raster (class codes; n from the table) | raster | - | optional |
 | `NLCD_N` | NLCD: your own n for some classes, JSON like {"82": 0.05} | string | - | optional; advanced |
@@ -621,7 +645,15 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
 | `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
-| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new) |
+| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
+| `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
+| `STORM_RAIN` | Storm on the model grid: CSV of hour, mm/h (or a .rain file; Boann engines only) | file | - | optional; advanced |
+| `STORM_LOSSES` | Storm losses (the ground soaks up part of the rain) | enum | 0 | advanced; options: 0=None (all of it runs off); 1=SCS curve number; 2=Green-Ampt (soil texture) |
+| `STORM_TEXTURE` | Green-Ampt soil texture (Rawls et al. 1983) | enum | 3 | advanced; options: 0=sand; 1=loamy sand; 2=sandy loam; 3=loam; 4=silt loam; 5=sandy clay loam; 6=clay loam; 7=silty clay loam; 8=sandy clay; 9=silty clay; 10=clay |
+| `STORM_CN` | Storm losses: curve number (SCS) | number | 75 | advanced |
+| `STORM_RUNON` | Storm losses (Green-Ampt): ponded water soaks in too | boolean | False | advanced |
+| `STORM_RETURN` | Storm losses: share of the soaked-in water that comes back (return flow, 0 = none) | number | 0 | advanced |
+| `STORM_RETURN_HOURS` | Storm losses: return flow time constant (hours) | number | 12 | advanced |
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
@@ -711,6 +743,8 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `PIPE_FRACTION` | Pipe phase: share of the formation time as a pipe | number | 0.5 | advanced |
 | `PIPE_DIA_FT` | Pipe phase: starting pipe diameter (ft; starting value 0.5 is the engineer's, a screening value you choose) | number | 0.5 | advanced |
 | `VTG_ERODIBLE` | Von Thun & Gillette: erodible embankment (else resistant) | boolean | True | advanced |
+| `VTG_COHESIVE` | Von Thun & Gillette: cohesive soils | boolean | False | advanced |
+| `BREACH_WEIR_C` | Breach weir coefficient (3.148.0) | enum | 0 | advanced; options: 0=Fread broad-crested 3.1 (sides 2.45) - the standing default; 1=HEC TD-39: 2.6 widening phase / 3.2 still cutting down, by the breach phase at the peak; 2=2.6 (TD-39 broad-crested, large storage); 3=3.2 (TD-39 sharp-crested, small storage or clay) |
 | `XZ_DAM_TYPE` | Xu & Zhang: dam type | enum | 0 | advanced; options: 0=homogeneous / zoned fill; 1=core wall; 2=concrete faced |
 | `XZ_ERODIBILITY` | Xu & Zhang: embankment erodibility | enum | 1 | advanced; options: 0=high; 1=medium; 2=low |
 | `PARTIAL_DEPTH` | Partial breach: breach depth as a share of the dam height (0.1-1; empty = full depth) | number | - | optional; advanced |
@@ -751,7 +785,14 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `S_DEFAULT_WIDTH_FT` | Structures: span when there is no span field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
-| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert) | string | - | optional; advanced |
+| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
+| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
+| `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
+| `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_ADD` | Crossing points on trails / private roads: add crossings | boolean | False | advanced |
+| `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
+| `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
 | `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
 | `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
@@ -792,6 +833,7 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `GRID_CHECK_CELL` | Finer grid: check run cell (m; 0 = off, 5 = a 5 m check) | number | 0 | advanced |
 | `DAM_POINT_CHECK` | Check the dam point on the DEM (move = use the embankment found when the point is clearly off it) | enum | 1 | optional; advanced; options: 0=Off (use the dam point as given, as before 3.20.11); 1=Warn only (check it; never move it) - the default; 2=Move clear cases (use the embankment found; otherwise warn) |
 | `MANNING` | Manning's n (where there is no n raster) | number | 0.05 | - |
+| `NEAR_DAM_N` | Manning's n x this just below the dam, back to normal by a mile (HEC TD-39 suggests 2; 1 = off) | number | 1 | advanced |
 | `MANNING_RASTER` | Manning's n raster (values of n) | raster | - | optional |
 | `NLCD_RASTER` | or an NLCD land-cover raster (class codes; n from the table) | raster | - | optional |
 | `NLCD_N` | NLCD: your own n for some classes, JSON like {"82": 0.05} | string | - | optional; advanced |
@@ -834,7 +876,15 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
 | `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
-| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new) |
+| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
+| `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
+| `STORM_RAIN` | Storm on the model grid: CSV of hour, mm/h (or a .rain file; Boann engines only) | file | - | optional; advanced |
+| `STORM_LOSSES` | Storm losses (the ground soaks up part of the rain) | enum | 0 | advanced; options: 0=None (all of it runs off); 1=SCS curve number; 2=Green-Ampt (soil texture) |
+| `STORM_TEXTURE` | Green-Ampt soil texture (Rawls et al. 1983) | enum | 3 | advanced; options: 0=sand; 1=loamy sand; 2=sandy loam; 3=loam; 4=silt loam; 5=sandy clay loam; 6=clay loam; 7=silty clay loam; 8=sandy clay; 9=silty clay; 10=clay |
+| `STORM_CN` | Storm losses: curve number (SCS) | number | 75 | advanced |
+| `STORM_RUNON` | Storm losses (Green-Ampt): ponded water soaks in too | boolean | False | advanced |
+| `STORM_RETURN` | Storm losses: share of the soaked-in water that comes back (return flow, 0 = none) | number | 0 | advanced |
+| `STORM_RETURN_HOURS` | Storm losses: return flow time constant (hours) | number | 12 | advanced |
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
@@ -909,6 +959,8 @@ Computes the ND 5.1.1 breach hydrograph without running a flood model, for check
 | `PIPE_FRACTION` | Pipe phase: share of the formation time as a pipe | number | 0.5 | advanced |
 | `PIPE_DIA_FT` | Pipe phase: starting pipe diameter (ft; starting value 0.5 is the engineer's, a screening value you choose) | number | 0.5 | advanced |
 | `VTG_ERODIBLE` | Von Thun & Gillette: erodible embankment (else resistant) | boolean | True | advanced |
+| `VTG_COHESIVE` | Von Thun & Gillette: cohesive soils | boolean | False | advanced |
+| `BREACH_WEIR_C` | Breach weir coefficient (3.148.0) | enum | 0 | advanced; options: 0=Fread broad-crested 3.1 (sides 2.45) - the standing default; 1=HEC TD-39: 2.6 widening phase / 3.2 still cutting down, by the breach phase at the peak; 2=2.6 (TD-39 broad-crested, large storage); 3=3.2 (TD-39 sharp-crested, small storage or clay) |
 | `XZ_DAM_TYPE` | Xu & Zhang: dam type | enum | 0 | advanced; options: 0=homogeneous / zoned fill; 1=core wall; 2=concrete faced |
 | `XZ_ERODIBILITY` | Xu & Zhang: embankment erodibility | enum | 1 | advanced; options: 0=high; 1=medium; 2=low |
 | `PARTIAL_DEPTH` | Partial breach: breach depth as a share of the dam height (0.1-1; empty = full depth) | number | - | optional; advanced |
@@ -1054,6 +1106,8 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `PIPE_FRACTION` | Pipe phase: share of the formation time as a pipe | number | 0.5 | advanced |
 | `PIPE_DIA_FT` | Pipe phase: starting pipe diameter (ft; starting value 0.5 is the engineer's, a screening value you choose) | number | 0.5 | advanced |
 | `VTG_ERODIBLE` | Von Thun & Gillette: erodible embankment (else resistant) | boolean | True | advanced |
+| `VTG_COHESIVE` | Von Thun & Gillette: cohesive soils | boolean | False | advanced |
+| `BREACH_WEIR_C` | Breach weir coefficient (3.148.0) | enum | 0 | advanced; options: 0=Fread broad-crested 3.1 (sides 2.45) - the standing default; 1=HEC TD-39: 2.6 widening phase / 3.2 still cutting down, by the breach phase at the peak; 2=2.6 (TD-39 broad-crested, large storage); 3=3.2 (TD-39 sharp-crested, small storage or clay) |
 | `XZ_DAM_TYPE` | Xu & Zhang: dam type | enum | 0 | advanced; options: 0=homogeneous / zoned fill; 1=core wall; 2=concrete faced |
 | `XZ_ERODIBILITY` | Xu & Zhang: embankment erodibility | enum | 1 | advanced; options: 0=high; 1=medium; 2=low |
 | `PARTIAL_DEPTH` | Partial breach: breach depth as a share of the dam height (0.1-1; empty = full depth) | number | - | optional; advanced |
@@ -1094,7 +1148,14 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `S_DEFAULT_WIDTH_FT` | Structures: span when there is no span field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
-| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert) | string | - | optional; advanced |
+| `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
+| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
+| `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
+| `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
+| `CULVERT_XING_MINOR_ADD` | Crossing points on trails / private roads: add crossings | boolean | False | advanced |
+| `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
+| `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
 | `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
 | `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
@@ -1135,6 +1196,7 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `GRID_CHECK_CELL` | Finer grid: check run cell (m; 0 = off, 5 = a 5 m check) | number | 0 | advanced |
 | `DAM_POINT_CHECK` | Check the dam point on the DEM (move = use the embankment found when the point is clearly off it) | enum | 1 | optional; advanced; options: 0=Off (use the dam point as given, as before 3.20.11); 1=Warn only (check it; never move it) - the default; 2=Move clear cases (use the embankment found; otherwise warn) |
 | `MANNING` | Manning's n (where there is no n raster) | number | 0.05 | - |
+| `NEAR_DAM_N` | Manning's n x this just below the dam, back to normal by a mile (HEC TD-39 suggests 2; 1 = off) | number | 1 | advanced |
 | `MANNING_RASTER` | Manning's n raster (values of n) | raster | - | optional |
 | `NLCD_RASTER` | or an NLCD land-cover raster (class codes; n from the table) | raster | - | optional |
 | `NLCD_N` | NLCD: your own n for some classes, JSON like {"82": 0.05} | string | - | optional; advanced |
@@ -1177,7 +1239,15 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
 | `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
-| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new) |
+| `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
+| `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
+| `STORM_RAIN` | Storm on the model grid: CSV of hour, mm/h (or a .rain file; Boann engines only) | file | - | optional; advanced |
+| `STORM_LOSSES` | Storm losses (the ground soaks up part of the rain) | enum | 0 | advanced; options: 0=None (all of it runs off); 1=SCS curve number; 2=Green-Ampt (soil texture) |
+| `STORM_TEXTURE` | Green-Ampt soil texture (Rawls et al. 1983) | enum | 3 | advanced; options: 0=sand; 1=loamy sand; 2=sandy loam; 3=loam; 4=silt loam; 5=sandy clay loam; 6=clay loam; 7=silty clay loam; 8=sandy clay; 9=silty clay; 10=clay |
+| `STORM_CN` | Storm losses: curve number (SCS) | number | 75 | advanced |
+| `STORM_RUNON` | Storm losses (Green-Ampt): ponded water soaks in too | boolean | False | advanced |
+| `STORM_RETURN` | Storm losses: share of the soaked-in water that comes back (return flow, 0 = none) | number | 0 | advanced |
+| `STORM_RETURN_HOURS` | Storm losses: return flow time constant (hours) | number | 12 | advanced |
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |

@@ -22,13 +22,14 @@ import numpy as np
 
 from . import deckio as bl
 from . import backends as be
+from . import breakline as brk
 from . import subfv_backend as sb
 from . import subgrid as sg
 from . import fvdeck as mfe
 from . import engine_fv as mff
 
 NAME = "Boann, sub-grid finite volume (coarse HLLC with LiDAR sub-cells, on the GPU via Metal)"
-VERSION = "0.2.0"
+VERSION = "0.3.0"   # 0.3.0 (Boann 14.0.0): FREE edge face against a ghost on the falling ground, floor capped by the bed fall (results move at FREE edges)
 G = bl.G
 NODATA = bl.NODATA
 DRY_M = bl.DRY_M
@@ -174,6 +175,9 @@ def run_par(par_path, progress=None, cancel=None, log=None, backend="auto"):
     mfe.refuse_rain(deck, "sub-grid FV")
     mfe.refuse_breach(deck, "sub-grid FV")
     mfe.refuse_culverts(deck, "sub-grid FV")
+    mfe.refuse_bridges(deck, "sub-grid FV")
+    mfe.refuse_breaklines(deck, "sub-grid FV")
+    mfe.refuse_structures(deck, "sub-grid FV")
     mfe.refuse_levels(deck, "sub-grid FV")
     try:
         bk = be.make_backend(backend, spec=sb.SUBFV_SPEC, log=say)
@@ -299,6 +303,12 @@ def _run(d, bk, progress, cancel, say):
              "fine_cells": nyf * nxf, "steps": steps, "batches": batches, "sim_time_s": t,
              "wall_s": round(wall, 2), "injected_m3": vin, "outflow_m3": vout,
              "final_volume_m3": vol, "mass_error_m3": vol - (vol0 + vin - vout), "clipped_m3": clip}
+    # a breakline deck runs here only when its lines give no crest face (refuse_breaklines):
+    # breakline.load's warnings still go into the run record, as on the other engines
+    bw = list(getattr(d, "breakline_warnings", None) or [])
+    if bw:
+        stats["breaklines"] = brk.summary(getattr(d, "crest", None) or {}, d.z, d.nx, d.dx)
+        stats["breaklines"]["warnings"] = bw              # outputs.manifest_warnings: run.json
     # where the time went (backends.Profile); timing only, no result depends on it
     stats["profile"] = bk.profile() if hasattr(bk, "profile") else None
     say("Boann, sub-grid FV ({}, {}): r={}, {} coarse cells ({}x fewer), {} steps, {:.2f} h in "

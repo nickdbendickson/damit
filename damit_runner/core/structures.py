@@ -107,9 +107,13 @@ MODEL_BOANN_LINKS = "boann"    # 3.133.0: Boann's ACC engine with culvert links
 
 def structure_edits(structures, cell, models):
     """Notches to cut for `models` ("lisflood", "anuga" or MODEL_BOANN_LINKS). ANUGA and
-    Boann with culvert links leave culverts uncut (they model them as culverts)."""
+    Boann with culvert links leave culverts uncut (they model them as culverts). 3.138.0: a
+    culvert with no_cut set (culvert_cut off) is never cut: an engine that can only cut leaves
+    it out."""
     out = []
     for s in structures:
+        if s.kind == KIND_CULVERT and getattr(s, "no_cut", False):
+            continue                    # 3.138.0: a culvert guess the engineer keeps uncut
         if s.kind in (KIND_BRIDGE, KIND_NOTCH) or models == "lisflood":
             out.append(s.notch(cell))
     return out
@@ -121,11 +125,18 @@ BOANN_LINKS_ENV = "NDBREACH_BOANN_CULVERT_LINKS"
 
 def boann_links_setting(default=True, environ=None):
     """Whether Boann ACC runs model culverts as links (True) or open cuts (False):
-    NDBREACH_BOANN_CULVERT_LINKS (0/1) when set, else `default`."""
+    NDBREACH_BOANN_CULVERT_LINKS (0/1, or 3.153.0 'all') when set, else `default`."""
     v = (os.environ if environ is None else environ).get(BOANN_LINKS_ENV)
     if v is None or not str(v).strip():
         return bool(default)
     return str(v).strip().lower() not in ("0", "no", "false", "off")
+
+
+def boann_links_fv_setting(environ=None):
+    """3.153.0: whether Boann FV1 and FV1 on the quadtree get culvert links too (opt-in:
+    NDBREACH_BOANN_CULVERT_LINKS=all); off, their culverts are cut into the DEM as before."""
+    v = (os.environ if environ is None else environ).get(BOANN_LINKS_ENV)
+    return v is not None and str(v).strip().lower() == "all"
 
 
 def _link_invert(s, end, given, dem):
@@ -157,6 +168,7 @@ def boann_culverts(structures, dem):
     culvert that would stop the run is cut instead. Ends closer than two model cells are
     moved apart symmetrically along the culvert to three cells (or min_cells, if more)."""
     from .metalflood import bc9, culvert as cvmod
+    from .metalterrain import crossings as X
     culverts = [s for s in structures or [] if s.kind == KIND_CULVERT]
     if not culverts:
         return [], [], []
@@ -195,7 +207,7 @@ def boann_culverts(structures, dem):
             continue
         rise = float(s.height_m) if s.shape != "pipe" else float(s.width_m)
         span = float(s.width_m)
-        spec = {"name": "".join(ch if ch.isalnum() or ch in "-_.:" else "_" for ch in nm),
+        spec = {"name": X.safe_name(nm),
                 "up": [float(a[0]), float(a[1])], "dn": [float(b[0]), float(b[1])],
                 "shape": "pipe" if s.shape == "pipe" else "box",
                 "span": span, "rise": rise, "inv_up": inv_up, "inv_dn": inv_dn,
@@ -218,21 +230,10 @@ def boann_culverts(structures, dem):
 
 def write_boann_culvert_file(path, specs, x0=0.0, y0=0.0):
     """The deck's culvert file (hydro/culvert.py read_culverts): one line per spec, the ends
-    shifted by (-x0, -y0) into the deck's local coordinates."""
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("# culvert links written by the ND Dam Breach Runner: name x_up y_up x_dn y_dn"
-                " key=value\n")
-        for sp in specs:
-            kv = ["shape={}".format(sp["shape"]), "span={:.4f}".format(sp["span"]),
-                  "rise={:.4f}".format(sp["rise"]), "inv_up={:.4f}".format(sp["inv_up"]),
-                  "inv_dn={:.4f}".format(sp["inv_dn"]), "barrels={}".format(sp["barrels"]),
-                  "n={:.4f}".format(sp["n"])]
-            if sp.get("length"):
-                kv.append("length={:.3f}".format(sp["length"]))
-            f.write("{} {:.3f} {:.3f} {:.3f} {:.3f} {}\n".format(
-                sp["name"], sp["up"][0] - x0, sp["up"][1] - y0, sp["dn"][0] - x0,
-                sp["dn"][1] - y0, " ".join(kv)))
-    return path
+    shifted by (-x0, -y0) into the deck's local coordinates. Boann 10.10.0: written by Boann's
+    own writer (grid/crossings.py), the one a standalone case uses."""
+    from .metalterrain import crossings as X
+    return X.write_culvert_file(path, specs, x0, y0, writer="the ND Dam Breach Runner")
 
 
 # --- S7 (3.22.x): crossings still blocked after the cuts ------------------------------

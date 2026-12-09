@@ -24,7 +24,15 @@ Deck words read: DEMfile, fpfric, manningfile, startfile, bcifile, bdyfile, rain
 sim_time, initial_tstep, cfl, massint, saveint, inittm_depth, dirroot, resroot, subgrid,
 facerule slope|subedge, nitcrests 0|1, nitcrestheight <m>, nitsinuosity 0|1 (default 0, see
 SINUOSITY_DEFAULT), nitcoarse, nittheta <T> (10.5.0, default 0 = off), nitslopegate <lo> <hi>
-(10.5.0, default off).
+(10.5.0, default off), nitconvtable <L> (13.1.0, default 0 = off: L-level conveyance ladder per
+face instead of summing the r sub-edges, worth it at r >= 8), nitconvpad <m> (13.1.0, default 10:
+how far above a face's highest sill its ladder reaches before it extrapolates),
+nitfloor 0|1 (13.2.0, default 0: the slope rule's depth floor for thin rain sheets),
+nitsubn 0|1 (14.2.0, default 0: each sub-edge conveys at its own fine Manning n, the face's
+representative roughness; turns the ladders on), nitdownscale bilinear|costgrow|nearest|off
+(14.2.0, default off; bare = bilinear: also write the peak surface laid over the fine terrain as
+<resroot>.ds.max / .ds.mxe, downscale.py) and nitdsgrow <cells> (14.2.0, default 1: how far
+costgrow reaches past the wet cells).
 Refused: breachfile (the tables are built from the bed at the start; spec "Breach file").
 Ignored with a note: upwind (spec decision 5: no flux weighting in NIT), sourcecfl (NIT always
 counts the step's inflow as available water), theta, advection.
@@ -48,16 +56,23 @@ from . import nit_tables as ntab
 from . import nit_ref as nref
 from . import nit_terrain as nterr
 from . import nit_backend as nb
+from . import downscale as dsc
 from . import backends as be
 from . import bc9
 from . import culvert as cv
+from . import losses
+from . import bridge as br
+from . import structure as stc
+from . import breakline as bl_mod
 from . import restart
 from . import tracker
 
 NAME = "Boann NIT, sub-grid local inertial (coarse local inertial with LiDAR sub-cells)"
-VERSION = "1.1.0"   # 1.1.0 (Boann 10.7.0): culverts (culvertfile)
+VERSION = "3.5.0"   # 3.5.0 (Boann 14.3.0): face structures (weirs, roads, gates on coarse faces; pumps; structure.py); 3.4.0 (Boann 14.2.0): opt-in per-sub-edge roughness (nitsubn) and fine-terrain downscaled peak outputs (nitdownscale); 3.3.0 (Boann 13.3.0): run-on infiltration, frozen ground, snowmelt, soil recovery, return flow (losses.py; off by default); 3.2.0 (Boann 13.2.0): nitfloor; 3.1.0 (Boann 13.1.0): opt-in conveyance ladders (nitconvtable); 3.0.0 (Boann 13.0.0): friction on the new discharge, clamp after the rain; 2.1.0 (Boann 11.2.0): rainfall losses (losses.py; off by default) and the .mass rain column as a running total; 2.0.0 (Boann 11.0.0): bridge cap on the upstream energy level; 1.2.0 (Boann 10.11.0): bridges (bridgefile); 1.1.0 (Boann 10.7.0): culverts
 DEFAULT_R = 4
 MAX_R = 16
+DEFAULT_CONV_LEVELS = 32   # "nitconvtable" with no number
+MAX_CONV_LEVELS = 256
 BATCH_STEPS = 256
 # Channel sinuosity friction (n x sinuosity^1.5) is OFF unless the deck says "nitsinuosity 1".
 # Spec gap, chose off because on Lake Delhi 2010 (30 m deck, r = 4, n 0.06, the SGC-retirement
@@ -94,6 +109,10 @@ class Deck:
         def path(key):
             v = par.get(key)
             return os.path.join(wd, str(v)) if v and v is not True else None
+        if path("breaklinefile"):
+            raise EngineError("Boann NIT does not run breaklines (breaklinefile) yet: its coarse "
+                              "faces carry sub-grid conveyance tables, not a single crest. Use ACC "
+                              "or FV1 for breaklines.")
         if path("breachfile"):
             raise EngineError("Boann NIT cannot run an in-terrain breach (breachfile): its volume "
                               "tables are built from the bed at the start. Use ACC or FV1 for an "
@@ -152,10 +171,49 @@ class Deck:
             self.slope_gate = (lo, hi)
         elif sg is True:
             raise EngineError("nitslopegate needs two bed slopes, LO HI (or 0 for off)")
+        # 13.2.0: nitfloor 1 holds the slope rule's drop so a face is at least as deep as the
+        # upstream cell's mean depth (thin rain sheets move); off by default
+        self.depth_floor = _flag(par, "nitfloor", False)
+        if self.depth_floor and self.rule != "slope":
+            notes.append("'nitfloor' is ignored: it holds the slope rule's drop and the face rule "
+                         "is {}.".format(self.rule))
+            self.depth_floor = False
         if self.slope_gate is not None and self.rule != "slope":
             notes.append("'nitslopegate' is ignored: it weights the slope rule's drop and the "
                          "face rule is {}.".format(self.rule))
             self.slope_gate = None
+        # 13.1.0 conveyance ladders (after Segais's conveyance tables): 0 = off, the sub-edge sums
+        self.conv_levels = int(float(par.get("nitconvtable", 0) or 0)) \
+            if par.get("nitconvtable") is not True else DEFAULT_CONV_LEVELS
+        if self.conv_levels != 0 and not 2 <= self.conv_levels <= MAX_CONV_LEVELS:
+            raise EngineError("nitconvtable must be 0 (off) or 2 to {} levels (got {})"
+                              .format(MAX_CONV_LEVELS, self.conv_levels))
+        self.conv_pad = float(par.get("nitconvpad", 10.0))
+        if not self.conv_pad > 0:
+            raise EngineError("nitconvpad must be positive (got {})".format(self.conv_pad))
+        # 14.2.0 representative roughness: each sub-edge conveys at its own fine n (nit_tables
+        # roughness_weights, after van Ormondt et al. 2025); it lives in the ladders
+        self.sub_n = _flag(par, "nitsubn", False)
+        if self.sub_n and not self.conv_levels:
+            self.conv_levels = DEFAULT_CONV_LEVELS
+            notes.append("'nitsubn' turns the conveyance ladders on ({} levels): the per-sub-edge "
+                         "roughness is carried in them.".format(DEFAULT_CONV_LEVELS))
+        # 14.2.0 fine-terrain downscaling of the peak surface (downscale.py, Bryant et al. 2024):
+        # extra outputs <resroot>.ds.max / .ds.mxe; the .max is unchanged
+        ds = par.get("nitdownscale")
+        if ds is True:
+            ds = "bilinear"
+        ds = None if ds is None else str(ds).strip().lower()
+        if ds in ("0", "off", "no", "false", "none"):
+            ds = None
+        if ds is not None and ds not in dsc.METHODS:
+            raise EngineError("nitdownscale must be one of {} or off (got {!r})".format(
+                ", ".join(dsc.METHODS), ds))
+        self.downscale = ds
+        self.ds_grow = float(par.get("nitdsgrow", dsc.DEFAULT_GROW))
+        if not self.ds_grow >= 0:
+            raise EngineError("nitdsgrow must be 0 or more coarse cells (got {})".format(
+                self.ds_grow))
         for k, why in (("upwind", "NIT has no flux weighting (spec decision 5)"),
                        ("sourcecfl", "NIT always counts the step's inflow as available water"),
                        ("advection", "NIT has no advection term"),
@@ -214,11 +272,37 @@ class Deck:
         gf = path("gaugefile")
         if gf:
             self.gauges = dio._load("gauge file", dio.read_gauges, gf)
+        # rainfall losses (losses.py, Boann 11.2.0) on the fine grid; the coarse cell takes the
+        # mean of its fine cells' factors
+        lo = self.losses = losses.from_par(par, wd, z.shape, self.valid)
+        if lo is not None:
+            rain = None if self.rain_index is None else self.series[self.rain_index]
+            if lo.melt is not None:
+                # the kernels add rain + potential melt; each cell's factor says what it gets
+                g = lo.grid_series(rain)
+                if self.rain_index is None:
+                    self.rain_index = len(self.series)
+                    self.series.append(g)
+                else:
+                    self.series[self.rain_index] = g
+            elif rain is not None:
+                lo.grid_series(rain)
+            elif not lo.runon:
+                notes.append("'losses' does nothing without a rainfall file or snowmelt: the "
+                             "losses take only the rain (losses.py); this deck runs without them.")
+                self.losses = lo = None
+            if lo is not None and lo.runon:
+                lo.set_runon_cells(self.h0 if self.h0 is not None else np.zeros(z.shape))
+            if lo is not None and lo.returns and self.rain_index is None:
+                raise EngineError("return flow (return_frac) needs a rainfall file or snowmelt: "
+                                  "the grid then runs every cell, so the water that comes back "
+                                  "moves on")
         # culverts (culvert.py): placed on the coarse grid by Model
         self.culvert_path = path("culvertfile")
-        if path("bridgefile"):
-            raise EngineError("the .par file has a bridgefile, which Boann's NIT engine does not "
-                              "run yet. Use the ACC engine for bridges.")
+        # bridges (bridge.py): rules on the coarse faces under a bridge deck, placed by Model
+        self.bridge_path = path("bridgefile")
+        # weirs, roads, gates and pumps (structure.py): placed on the coarse grid by Model
+        self.structure_path = path("structurefile")
 
 
 class Model:
@@ -248,12 +332,21 @@ class Model:
             cx, cy, rec = nterr.barrier_crests(dem, r, d.crest_height)
             rec["scan_s"] = round(time.perf_counter() - t0, 3)
             self.records["auto_crests"] = rec
-        t = self.t = ntab.Tables(dem, r, d.dxf, edge_dem=edge, crest_x=cx, crest_y=cy)
+        t = self.t = ntab.Tables(dem, r, d.dxf, edge_dem=edge, crest_x=cx, crest_y=cy,
+                                 conv_levels=d.conv_levels, conv_pad=d.conv_pad)
         npad = np.zeros((nyp, nxp))
         npad[:nyf, :nxf] = np.where(d.valid, d.n, 0.0)
         cnt = vpad.reshape(nyc, r, nxc, r).sum(axis=(1, 3))
         nsum = npad.reshape(nyc, r, nxc, r).sum(axis=(1, 3))
         ncell = np.where(cnt > 0, nsum / np.maximum(cnt, 1), 0.05)
+        if d.sub_n and r > 1:
+            nsx, nsy = ntab.subedge_n(npad, r, vpad)
+            wx, wy = ntab.roughness_weights(nsx, nsy, ncell)
+            t.weight_ladders(wx, wy)
+            self.records["sub_n"] = {"faces_weighted": int((np.abs(wx - 1).max(-1) > 1e-12).sum()
+                                                          + (np.abs(wy - 1).max(-1) > 1e-12).sum()),
+                                     "weight_min": float(min(wx.min(), wy.min())),
+                                     "weight_max": float(max(wx.max(), wy.max()))}
         if r > 1 and d.sinuosity:
             t0 = time.perf_counter()
             sres = nterr.cell_sinuosity(dem, d.dxf, r)
@@ -320,7 +413,8 @@ class Model:
                               eser=np.where(ekind == nref.HVAR, eser, -1),
                               rain=None if d.rain_index is None else d.series[d.rain_index],
                               face_rule=d.rule, cfl=d.cfl, dt_max=d.dt_max, eta0=eta0,
-                              theta_min=d.theta_min, slope_gate=d.slope_gate)
+                              theta_min=d.theta_min, slope_gate=d.slope_gate,
+                              depth_floor=d.depth_floor)
         self.ref.V = V0.copy()
         self.ref.eta = eta0.copy()
         self.ref.V0 = self.ref.volume()
@@ -341,17 +435,78 @@ class Model:
                 raise EngineError(str(e))
             except OSError as e:
                 raise EngineError("cannot read the culvert file: {}".format(e))
+        # weirs, roads, gates (coarse faces, crests read on the deck's own DEM) and pumps (on
+        # the culvert link, after the culverts)
+        self.structures = None
+        if d.structure_path:
+            cgrid = bc9.Grid(nxc, nyc, dxc, d.xll, ytop - nyc * dxc, ok)
+            fgrid = bc9.Grid(d.nxf, d.nyf, d.dxf, d.xll, d.yll, d.valid)
+            try:
+                self.structures = stc.load(d.structure_path, cgrid, t.zbed, d.par,
+                                           os.path.dirname(d.par_path),
+                                           fine_grid=(fgrid, d.z))
+                pumps, pnotes = stc.pump_links_coarse(self.structures, cgrid, t.zbed)
+                d.notes.extend(pnotes)
+                if pumps:
+                    _ps = cv.Settings.from_par(d.par)
+                    cells, kinds, _ci, pblock = cv.kernel_pack(
+                        self.culverts + pumps, cgrid, _ps, len(points))
+                    self.culverts = self.culverts + pumps
+                    cpts, cblock = (cells, kinds, _ci), pblock
+                stc.crossings(self.structures, [lk.c.name for lk in self.culverts])
+            except (stc.StructureError, bl_mod.BreaklineError, cv.CulvertError) as e:
+                raise EngineError(str(e))
+            except OSError as e:
+                raise EngineError("cannot read the structure file: {}".format(e))
         n_cp = len(cpts[0])
+        # bridges: rules on the coarse faces the deck line crosses (road crest and opening read
+        # on the deck's own DEM); their block goes after the culverts' in ser_v
+        self.bridges, self.bridge_settings = [], None
+        bblock, bbits = np.zeros(0), []
+        if d.bridge_path:
+            cgrid = bc9.Grid(nxc, nyc, dxc, d.xll, ytop - nyc * dxc, ok)
+            fgrid = bc9.Grid(d.nxf, d.nyf, d.dxf, d.xll, d.yll, d.valid)
+            try:
+                self.bridge_settings, self.bridges = br.load(d.bridge_path, cgrid, t.zbed, d.par,
+                                                             fine=(fgrid, d.z))
+            except br.BridgeError as e:
+                raise EngineError(str(e))
+            except OSError as e:
+                raise EngineError("cannot read the bridge file: {}".format(e))
+            if self.bridges:
+                bblock, bbits = br.kernel_pack(self.bridges, self.bridge_settings)
+        # weir / road / gate faces: their block after the bridges' in ser_v; a gate's opening is
+        # one more series (a height, never scaled as the point inflows are)
+        sblock, sbits = np.zeros(0), []
+        if self.structures is not None and self.structures.faces:
+            d.series = list(d.series)
+
+            def series_index(op):
+                ts, vs = ((list(op.ts), list(op.vs)) if hasattr(op, "ts")
+                          else ([0.0], [float(op)]))
+                d.series.append((ts, vs))
+                return len(d.series) - 1
+            sblock, sbits = stc.crest_pack({}, self.structures, nxc, series_index)
+            sbits = [(c, 32 if bit == bl_mod.OK_CX else 64) for c, bit in sbits]
         # kernel buffers
         n_values = sum(len(s[0]) for s in d.series)
         real = self.real = nb.real_dtype(bk)
+        self.loss = d.losses is not None and d.rain_index is not None
         a = self.a = bk.allocate(nb.layout(nyc, nxc, r, len(points) + n_cp, len(d.series),
-                                           n_values + cblock.size, real=real))
+                                           n_values + cblock.size + bblock.size + sblock.size,
+                                           real=real,
+                                           loss=self.loss, nlev=d.conv_levels))
         a["s"][:] = t.s.reshape(-1)
-        a["sx"][:] = t.sx.reshape(-1)
-        a["sy"][:] = t.sy.reshape(-1)
+        if d.conv_levels:          # each face: its r sills, then its ladder (kernels_nit.metal)
+            a["sx"][:] = np.concatenate([t.sx, t.cx], axis=-1).reshape(-1)
+            a["sy"][:] = np.concatenate([t.sy, t.cy], axis=-1).reshape(-1)
+        else:
+            a["sx"][:] = t.sx.reshape(-1)
+            a["sy"][:] = t.sy.reshape(-1)
         a["zb"][:] = np.stack([t.zbed, t.zmean], axis=-1).reshape(-1)
-        a["nf"][:] = np.where(ok, ncell, 0.0).reshape(-1)
+        a["nf"][:nyc * nxc] = np.where(ok, ncell, 0.0).reshape(-1)
+        if self.loss:
+            a["nf"][nyc * nxc:] = 1.0
         a["V"][:] = V0.reshape(-1)
         a["eta"][:] = eta0.reshape(-1)
         a["ok"][:] = ok.reshape(-1).astype(np.uint8)
@@ -391,9 +546,26 @@ class Model:
                 a["pval"][s0 + 4] = a["pval"][s0 + 5] = big
                 self.c_state.append(s0)
             p.n_culv, p.cblk = len(self.culverts), n_values
+        if bblock.size:
+            b0 = n_values + cblock.size
+            a["ser_v"][b0:b0 + bblock.size] = bblock
+            okb = a["ok"]
+            for c, bit in bbits:                       # on the cell west / north of the face
+                okb[c] |= np.uint8(bit)
+            p.n_bface, p.bbase = bblock.size // br.BLOCK, b0
+        if sblock.size:
+            s0 = n_values + cblock.size + bblock.size
+            a["ser_v"][s0:s0 + sblock.size] = sblock
+            okb = a["ok"]
+            for c, bit in sbits:                       # on the cell west / north of the face
+                okb[c] |= np.uint8(bit)
+            p.n_sface = len(self.structures.faces)
+            p.sbase = s0
         p.nx, p.ny, p.r, p.m = nxc, nyc, r, r * r
+        p.nlev, p.sw = d.conv_levels, nb.face_words(r, d.conv_levels)
         p.n_p, p.n_series = len(points) + n_cp, len(d.series)
         p.rain1 = 0 if d.rain_index is None else d.rain_index + 1
+        p.loss = 1 if self.loss else 0
         p.rule = nref.RULE_CODE[d.rule]
         p.gate = 1 if d.slope_gate is not None else 0
         p.theta = 1 if d.theta_min > 0.0 else 0
@@ -409,6 +581,7 @@ class Model:
         cst[C["THMIN"]] = d.theta_min
         if d.slope_gate is not None:
             cst[C["GLO"]], cst[C["GHI"]] = d.slope_gate
+        cst[C["FLOOR"]] = 1.0 if d.depth_floor else 0.0
         cst[C["MINDT"]] = 1e30
         # the start state: speeds for the first step, maxima and arrival at t = 0
         self._start_track()
@@ -444,8 +617,7 @@ class Model:
                                     ref.ok[:-1, :] & ref.ok[1:, :])):
             if okp.size == 0:
                 continue
-            _ef, dd, top = inner(ref.eta)
-            _A, hf, _K = ref._hk(dd)
+            (_A, hf, _K), top = inner(ref.eta)
             aL = np.sum(sl < top[..., None], axis=-1) * t.asub
             aR = np.sum(sr < top[..., None], axis=-1) * t.asub
             ar = np.maximum(np.minimum(aL, aR), t.asub)
@@ -476,13 +648,58 @@ class Model:
         z = self.dem[:self.d.nyf, :self.d.nxf]
         return np.where(self.d.valid, np.maximum(up - z, 0.0), 0.0)
 
+    def set_rain_factor(self, f_fine):
+        """The coarse cells' shares of the rain (losses.py) from the fine cells' factors: the mean
+        over each block's valid fine cells. Returns the coarse factors."""
+        fc = losses.block_mean(f_fine, self.d.valid, self.r, (self.nyc, self.nxc))
+        n = self.nyc * self.nxc
+        self.a["nf"][n:2 * n] = fc.reshape(-1)
+        return fc
+
+    def take_water(self, depth_f):
+        """Take depth_f (m per fine cell, at most its water) off the grid: each coarse cell's
+        volume drops by its fine cells' sum and its level follows from the table. Returns what
+        each fine cell gave (the coarse cell's float32 volume change, shared in proportion)."""
+        r, nyc, nxc = self.r, self.nyc, self.nxc
+        af = self.d.dxf * self.d.dxf
+        want_c = losses.block_sum(np.asarray(depth_f, np.float64) * af, r, (nyc, nxc))
+        V = self.a["V"]
+        old = np.array(V, np.float64).reshape(nyc, nxc)
+        new = np.where(self.ok, np.maximum(old - want_c, 0.0), old).astype(V.dtype)
+        self.a["V"][:] = new.reshape(-1)
+        self.a["eta"][:] = self.t.invert(new.astype(np.float64)).reshape(-1).astype(
+            self.a["eta"].dtype)
+        took_c = old - new.astype(np.float64)
+        ratio = np.where(want_c > 0.0, took_c / np.where(want_c > 0.0, want_c, 1.0), 0.0)
+        up = np.repeat(np.repeat(ratio, r, axis=0), r, axis=1)[:self.d.nyf, :self.d.nxf]
+        return np.asarray(depth_f, np.float64) * up
+
+    def add_water(self, depth_f):
+        """Put depth_f (m per fine cell) on the grid (return flow): each coarse cell's volume
+        grows by its fine cells' sum and its level follows from the table. Returns what each
+        fine cell gave (the coarse cell's float32 volume change, shared in proportion)."""
+        r, nyc, nxc = self.r, self.nyc, self.nxc
+        af = self.d.dxf * self.d.dxf
+        dep = np.where(self.d.valid, np.maximum(np.asarray(depth_f, np.float64), 0.0), 0.0)
+        want_c = losses.block_sum(dep * af, r, (nyc, nxc))
+        V = self.a["V"]
+        old = np.array(V, np.float64).reshape(nyc, nxc)
+        new = np.where(self.ok, old + want_c, old).astype(V.dtype)
+        self.a["V"][:] = new.reshape(-1)
+        self.a["eta"][:] = self.t.invert(new.astype(np.float64)).reshape(-1).astype(
+            self.a["eta"].dtype)
+        got_c = new.astype(np.float64) - old
+        ratio = np.where(want_c > 0.0, got_c / np.where(want_c > 0.0, want_c, 1.0), 0.0)
+        up = np.repeat(np.repeat(ratio, r, axis=0), r, axis=1)[:self.d.nyf, :self.d.nxf]
+        return dep * up
+
     def batch(self, t, t_end, nsteps):
         a = self.a
         cst = a["cst"]
         C = nb.C
         cst[C["T"]] = t
         cst[C["TEND"]] = t_end
-        for k in ("VIN", "VOUT", "VRAIN", "VCLIP", "STEPS"):
+        for k in ("VIN", "VOUT", "VRAIN", "VCLIP", "STEPS", "RAIND"):
             cst[C[k]] = 0.0
         cst[C["MINDT"]] = 1e30
         self.b.run_batch(self.p, nsteps)
@@ -492,7 +709,8 @@ class Model:
         cst = a["cst"]
         g = lambda k: float(cst[C[k]])        # noqa: E731
         return {"t": g("T"), "steps": int(round(g("STEPS"))), "vin": g("VIN"), "vout": g("VOUT"),
-                "vrain": g("VRAIN"), "clip": g("VCLIP"), "min_dt": g("MINDT"),
+                "vrain": g("VRAIN"), "raind": g("RAIND"), "clip": g("VCLIP"),
+                "min_dt": g("MINDT"),
                 "last_dt": g("LASTDT"), "qin": g("QIN"), "hmax": g("HMAX"), "vmax": g("VMAX")}
 
 
@@ -577,16 +795,47 @@ def _run(d, bk, progress, cancel, say):
         dis_f.write(gauge_row(0.0))
     vol0 = m.volume()
     tot = {"vin": 0.0, "vout": 0.0, "vrain": 0.0, "clip": 0.0}
+    lo = d.losses
+    loss_plan = {"t_next": 0.0, "fc": None, "ncoarse": float(m.ok.sum()), "wc": None}
+    if lo is not None:
+        tot.update(rain_gross=0.0, loss=0.0, melt=0.0, runon=0.0, ret=0.0)
+        say("losses: {} (factors every {:g} s{}{}{})".format(
+            lo.method, lo.lossint, "; run-on" if lo.runon else "",
+            "; frozen " + lo.frozen if lo.frozen else "", "; snowmelt" if lo.melt is not None
+            else "") + ("; return flow" if lo.returns else ""))
+
+    def loss_end():
+        """The loss interval just ended: run-on soaks in, the dry soil recovers."""
+        if not lo.t1 > lo.t0:
+            return
+        if lo.runon:
+            cap = lo.runon_capacity(m.fine_depth(m.eta()))
+            if cap is not None:
+                took = lo.book_runon(m.take_water(cap)) * dxf * dxf
+                tot["runon"] += took
+                tot["loss"] += took
+        back = lo.release()
+        if back is not None:
+            tot["ret"] += lo.book_return(m.add_water(back)) * dxf * dxf
+        lo.end_interval(m.fine_depth(m.eta()) if lo.wants_depth() else None)
     st = {"steps": 0, "min_dt": None, "last_dt": d.dt_max, "batches": 0, "hmax": 0.0,
           "vmax": 0.0}
     last = {"t": 0.0, "vin": 0.0, "vout": 0.0, "vrain": 0.0, "err": 0.0}
     culvert_rows = []
+    struct_rows = []
+    struct_on = m.structures is not None and bool(m.structures.rows)
 
     def write_mass(tt):
         if m.culverts:
             culvert_rows.append([tt] + [v for c in m.culvert_state() for v in c[:3]])
+        if struct_on:
+            aa = m.a
+            struct_rows.append([tt, stc.face_flows(
+                m.structures, np.asarray(aa["qx"], np.float64).reshape(nyc, nxc + 1),
+                np.asarray(aa["qy"], np.float64).reshape(nyc + 1, nxc), dxc),
+                [c[0] for c in m.culvert_state()] if m.culverts else []])
         vol = m.volume()
-        err = vol - (vol0 + tot["vin"] - tot["vout"])
+        err = vol - (vol0 + tot["vin"] - tot["vout"] - tot.get("runon", 0.0) + tot.get("ret", 0.0))
         span = max(tt - last["t"], 1e-9)
         qin = ((tot["vin"] - tot["vrain"]) - (last["vin"] - last["vrain"])) / span
         qout = (tot["vout"] - last["vout"]) / span
@@ -596,7 +845,7 @@ def _run(d, bk, progress, cancel, say):
                      "{:<10.4f} {:<13.4f} {:<14.6f} {:<12.4f} {:<12.4f}\n".format(
                          tt, st["last_dt"], st["min_dt"] if st["min_dt"] else st["last_dt"],
                          st["steps"], area, vol, qin, 0.0, qout, 0.0, err - last["err"],
-                         (tot["vrain"] - last["vrain"]) / span))
+                         tot["vrain"]))      # rain so far, a running total as ACC and FV write it
         mass_f.flush()
         last.update(t=tt, vin=tot["vin"], vout=tot["vout"], vrain=tot["vrain"], err=err)
 
@@ -633,6 +882,11 @@ def _run(d, bk, progress, cancel, say):
             "snap_k", "next_snap", "next_mass", "mean_dt", "vol0"))
         tot.update(rs["tot"])
         st.update(rs["st"])
+        if lo is not None and rs.get("losses"):
+            # the interval's factors as they were, so the resumed run is the uninterrupted one
+            lo.restore(rs["losses"]["state"])
+            loss_plan["t_next"] = rs["losses"]["t_next"]
+            loss_plan["fc"] = m.set_rain_factor(lo.factor)
         last.update(rs["last"])
         mass_f.seek(0)
         mass_f.truncate()
@@ -652,7 +906,9 @@ def _run(d, bk, progress, cancel, say):
             dis_f.flush()
             logs["discharge"] = open(root + ".discharge", encoding="utf-8").read()
         ck.save(tt, a, {"snap_k": snap_k, "next_snap": next_snap, "next_mass": next_mass,
-                        "mean_dt": mean_dt, "vol0": vol0, "tot": tot, "st": st, "last": last},
+                        "mean_dt": mean_dt, "vol0": vol0, "tot": tot, "st": st, "last": last,
+                        "losses": {"state": lo.state(), "t_next": loss_plan["t_next"]}
+                        if lo is not None else None},
                 logs=logs, tracker=trk)
 
     try:
@@ -668,6 +924,15 @@ def _run(d, bk, progress, cancel, say):
             # series knots): spec "Time step". The .mass / .discharge rows are written at the
             # first step end at or after each massint, so they do not shorten a step.
             t_event = min(sim, next_snap if next_snap is not None else sim)
+            if lo is not None:
+                if t >= loss_plan["t_next"] - 1e-9 * max(1.0, t):
+                    loss_end()
+                    # a new loss interval: each cell's share of its rain
+                    t_next = min(lo.next_time(t), sim)
+                    f = lo.plan(t, t_next)
+                    fc = m.set_rain_factor(f) if m.loss else None
+                    loss_plan.update(t_next=t_next, fc=fc)
+                t_event = min(t_event, loss_plan["t_next"])
             # aim short (80 % of the way at the larger of the last and the mean step) and top
             # up, so the row lands on the first step end past massint
             want = int(0.8 * (min(t_event, next_mass) - t) / max(mean_dt, st["last_dt"], 1e-6))
@@ -677,6 +942,18 @@ def _run(d, bk, progress, cancel, say):
             if out["steps"]:
                 for k in ("vin", "vout", "vrain", "clip"):
                     tot[k] += out[k]
+                if lo is not None and m.loss:
+                    # the kernels added raind (m) x each coarse cell's factor x its area; the
+                    # water on the ground is the same with each coarse cell's mean of w
+                    _g, _n, mel = lo.commit(out["raind"])
+                    if lo.melt is None:
+                        gross = out["raind"] * dxc * dxc * loss_plan["ncoarse"]
+                    else:
+                        wc = losses.block_mean(lo.w, d.valid, r, (nyc, nxc))
+                        gross = out["raind"] * dxc * dxc * float(wc[m.ok].sum())
+                    tot["rain_gross"] += gross
+                    tot["loss"] += gross - out["vrain"]
+                    tot["melt"] += mel * dxf * dxf
                 st["steps"] += out["steps"]
                 st["min_dt"] = out["min_dt"] if st["min_dt"] is None else min(st["min_dt"],
                                                                               out["min_dt"])
@@ -705,6 +982,8 @@ def _run(d, bk, progress, cancel, say):
             if progress and now - last_prog > 2.0:
                 progress(t, sim)
                 last_prog = now
+        if lo is not None:
+            loss_end()
         if last["t"] < t - 1e-6:
             write_mass(t)
             if dis_f:
@@ -749,6 +1028,21 @@ def _run(d, bk, progress, cancel, say):
     dio._write_asc(root + ".maxtm", np.where(d.valid & wetf & (tm_f >= 0.0), tm_f / 3600.0, NODATA),
                    xll, yll, dxf, fmt="%.4f")
     dio._write_asc(root + ".mxe", np.where(d.valid & wetf, up(eta_max), NODATA), xll, yll, dxf)
+    ds_info = None
+    if d.downscale:
+        # 14.2.0: the peak surface laid over the fine terrain (downscale.py); the coarse model's
+        # own wet pixels (wetf) seed the connectivity filter
+        ytop = yll + nyf * dxf
+        dsd, dsw, ds_info = dsc.downscale(
+            np.where(wet_c, eta_max, np.nan), np.where(d.valid, zf, np.nan), xll_c=xll,
+            ytop_c=ytop, dxc=t_.dx, xll_f=xll, ytop_f=ytop, dxf=dxf, method=d.downscale,
+            grow_cells=d.ds_grow, native_wet=d.valid & wetf, h_dry=H_DRY, valid=d.valid)
+        dio._write_asc(root + ".ds.max", np.where(d.valid, dsd, NODATA), xll, yll, dxf)
+        dio._write_asc(root + ".ds.mxe", np.where(d.valid & np.isfinite(dsw), dsw, NODATA),
+                       xll, yll, dxf)
+        say("NIT downscale ({}): {:.1f} wet ha on the fine terrain against {:.1f} ha in .max "
+            "({:.1f} s).".format(d.downscale, ds_info["wet_area_m2"] / 1e4,
+                                 ds_info["native_wet_area_m2"] / 1e4, ds_info["seconds"]))
     hmax_c = mx[..., nb.M_H]
     if d.coarse_out:
         dio._write_asc(root + ".coarse.max", np.where(ok, hmax_c, NODATA), xll,
@@ -761,20 +1055,46 @@ def _run(d, bk, progress, cancel, say):
     stats = {"engine": NAME, "version": VERSION, "backend": bk.kind, "device": bk.device,
              "precision": "float64" if m.real == np.float64 else "float32",
              "scheme": "nit", "subgrid_r": r, "face_rule": d.rule, "theta_min": d.theta_min,
-             "slope_gate": list(d.slope_gate) if d.slope_gate else None, "coarse_cells": nyc * nxc,
+             "slope_gate": list(d.slope_gate) if d.slope_gate else None,
+             "conv_levels": d.conv_levels, "depth_floor": bool(d.depth_floor), "coarse_cells": nyc * nxc,
              "fine_cells": nyf * nxf, "steps": st["steps"], "batches": st["batches"],
              "sim_time_s": t, "wall_s": round(wall, 2), "injected_m3": tot["vin"],
              "outflow_m3": tot["vout"], "rain_m3": tot["vrain"], "clipped_m3": tot["clip"],
              "final_volume_m3": vol, "start_volume_m3": vol0,
-             "mass_error_m3": vol - (vol0 + tot["vin"] - tot["vout"]),
+             "mass_error_m3": vol - (vol0 + tot["vin"] - tot["vout"] - tot.get("runon", 0.0) + tot.get("ret", 0.0)),
              "min_dt_s": st["min_dt"], "last_dt_s": st["last_dt"],
              "max_depth_coarse_m": float(hmax_c.max()) if hmax_c.size else 0.0,
              "max_velocity_mps": float(mx[..., nb.M_VMAX].max()) if hmax_c.size else 0.0,
              "auto_crests": m.records.get("auto_crests", "off"),
-             "sinuosity": m.records.get("sinuosity", "off"), "notes": d.notes}
+             "sinuosity": m.records.get("sinuosity", "off"),
+             "sub_n": m.records.get("sub_n", "off"), "downscale": ds_info or "off",
+             "notes": d.notes}
+    if lo is not None:
+        dio._write_asc(root + ".infil", np.where(d.valid, lo.lost, NODATA), xll, yll, dxf,
+                       fmt="%.4f")
+        stats["rain_gross_m3"] = tot["rain_gross"]
+        stats["loss_m3"] = tot["loss"]
+        if lo.runon:
+            stats["runon_m3"] = tot["runon"]
+        if lo.returns:
+            stats["return_m3"] = tot["ret"]
+            stats["soil_store_m3"] = float(lo.store[d.valid].sum()) * dxf * dxf
+        if lo.melt is not None:
+            stats["melt_m3"] = tot["melt"]
+            if lo.has_swe():
+                dio._write_asc(root + ".swe", np.where(d.valid, lo.swe, NODATA), xll, yll, dxf,
+                               fmt="%.4f")
+        stats["losses"] = lo.summary()
     if m.culverts:
         cv.write_series(root, m.culverts, culvert_rows)
         stats["culverts"] = cv.summary(m.culverts, m.culvert_state(), say)
+    if m.bridges:
+        stats["bridges"] = br.summary(m.bridges, m.bridge_settings, say)
+    if struct_on:
+        stc.write_series(root, m.structures, struct_rows, [lk.c.name for lk in m.culverts])
+        peaks = [max([abs(r[1][k]) for r in struct_rows] or [0.0])
+                 for k in range(len(m.structures.rows))]
+        stats["structures"] = stc.summary(m.structures, peaks, say)
     stats["profile"] = bk.profile() if hasattr(bk, "profile") else None
     if trk is not None:
         stats.update(trk.finish(root))

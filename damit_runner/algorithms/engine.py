@@ -29,6 +29,7 @@ from ..core import (workflow, breach as brmod, flood as floodmod, impacts as imp
 from ..core.lisflood import Cancelled, ModelError, check_lisflood
 from ..core.lisflood import MAIN_SOLVERS as lfmod_order, SOLVER_LABELS as lfmod_labels  # 3.16.0
 from ..core import lisflood as lfmod_wall        # audit P2: the wall-clock limit defaults
+from ..core.storm_grid import TEXTURES as STORM_TEXTURES     # 3.147.0 (DamIT Runner 0.27.0)
 from ..core import sgc as sgc_defaults                # 3.26.0: sub-grid channel defaults
 from ..compat import structure_flags as sflags
 from ..core.anuga_model import check_anuga
@@ -52,9 +53,25 @@ SET_CREST_DEM = "NDBREACH_CREST_BURN_DEM"         # 3.15.0: the 1 m DEM (VRT) th
 METHODS = [(m, brmod.METHOD_LABELS[m]) for m in brmod.METHODS]
 
 
+# 3.148.0: the breach weir coefficient choices (BreachOverrides.weir_c, display text)
+BREACH_WEIR_C_CHOICES = (
+    (None, "Fread broad-crested 3.1 (sides 2.45) - the standing default"),
+    (brmod.WEIR_C_TD39, "HEC TD-39: 2.6 widening phase / 3.2 still cutting down, by the "
+                        "breach phase at the peak"),
+    (2.6, "2.6 (TD-39 broad-crested, large storage)"),
+    (3.2, "3.2 (TD-39 sharp-crested, small storage or clay)"))
+
+
 def _xz_overrides(alg, parameters, context):
-    """3.21.0: the Xu & Zhang (2009) dam type and erodibility, when the algorithm has them."""
+    """3.21.0: the Xu & Zhang (2009) dam type and erodibility, when the algorithm has them.
+    3.148.0: also the Von Thun & Gillette cohesive switch and the breach weir coefficient."""
     out = {}
+    if alg.parameterDefinition("VTG_COHESIVE") is not None:
+        out["vtg_cohesive"] = alg.parameterAsBool(parameters, "VTG_COHESIVE", context)
+    if alg.parameterDefinition("BREACH_WEIR_C") is not None:
+        i = alg.parameterAsEnum(parameters, "BREACH_WEIR_C", context)
+        if 0 < i < len(BREACH_WEIR_C_CHOICES):
+            out["weir_c"] = BREACH_WEIR_C_CHOICES[i][0]
     if alg.parameterDefinition("XZ_DAM_TYPE") is not None:
         i = alg.parameterAsEnum(parameters, "XZ_DAM_TYPE", context)
         out["xz_dam_type"] = brmod.XZ_DAM_TYPES[i] if 0 <= i < len(brmod.XZ_DAM_TYPES) \
@@ -77,10 +94,10 @@ TIERS = [(workflow.TIER_LISFLOOD, "LISFLOOD-FP only"),
 # 3.22.0: the run tools' flood engine choice (LISFLOOD-FP stays index 0 and the default)
 # DamIT: the order differs from DamSafety's (index 2 has been "gpu-sgc" since DamIT Runner 0.8.0);
 # DamSafety's other Boann solvers and "Recommended (auto)" are APPENDED (0.10.0) so saved models
-# and scripts keep their indices. Labels match DamSafety 3.44.0+ (Mac GPU or any CPU; research
+# and scripts keep their indices. 0.27.0: the quadtree solvers appended (indices 9, 10). Labels match DamSafety 3.44.0+ (Mac GPU or any CPU; research
 # solvers marked Advanced).
 FLOOD_ENGINES = ("lisflood", "gpu", "gpu-sgc", "gpu-fv", "gpu-fv2", "gpu-dg2", "gpu-subfv",
-                 "auto", "gpu-subli")
+                 "auto", "gpu-subli", "gpu-fvq", "gpu-accq")
 FLOOD_ENGINES_TEXT = [
     "LISFLOOD-FP (the standard engine)",
     "Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU)",
@@ -92,7 +109,11 @@ FLOOD_ENGINES_TEXT = [
     "Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2)",
     "Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels)",
     "Recommended (auto): picks for this computer",
-    "Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new)"]
+    # 3.79.0, appended (indices 0-7 unchanged)
+    "Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new)",
+    # 3.144.0, appended (indices 0-8 unchanged): Boann on a block quadtree
+    "Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new)",
+    "Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new)"]
 DEFAULT_MAX_EXTENT_MI = 20.0     # the run tools' and Setup's default largest domain side
 ZUNITS = [("auto", "Detect from the raster"), ("feet", "Feet"),
           ("us_feet", "US survey feet"), ("meters", "Meters"),
@@ -462,7 +483,7 @@ def _other_dams_near(points, i, p, to_work, crs, radius_m=3000.0):
 
 def dam_point_check_param(index):
     """The DAM_POINT_CHECK enum index (or a mode / bool from a settings row) as a mode."""
-    from .core import dam_point_check as _dpc
+    from ..core import dam_point_check as _dpc
     try:
         i = int(index)
         if 0 <= i < len(DAM_POINT_CHECK_MODES):
@@ -511,6 +532,7 @@ def _set_help(param, text):
         param.setHelp(text)
     except Exception:                                            # noqa - older QGIS / test double
         pass
+
 
 class _Feedback:
     """Adapts QgsProcessingFeedback to the workflow callbacks."""
@@ -670,6 +692,15 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                       minimum=0.05, advanced=True)
             self._bool("VTG_ERODIBLE", "Von Thun & Gillette: erodible embankment (else "
                        "resistant)", True, advanced=True)
+            self._bool("VTG_COHESIVE", "Von Thun & Gillette: cohesive soils", False,
+                       advanced=True,
+                       help="Breach side slopes 0.5H:1V for cohesive embankments, else 1H:1V "
+                            "(HEC TD-39).")                                 # 3.148.0
+            p = QgsProcessingParameterEnum(
+                "BREACH_WEIR_C", "Breach weir coefficient (3.148.0)",
+                [t for _k, t in BREACH_WEIR_C_CHOICES], defaultValue=0)
+            set_advanced(p)
+            self.addParameter(p)
             for pid, desc, opts in (
                     ("XZ_DAM_TYPE", "Xu & Zhang: dam type",
                      [brmod.XZ_DAM_TYPE_TEXT[k] for k in brmod.XZ_DAM_TYPES]),
@@ -800,7 +831,39 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                   "to the LiDAR; farther off = the LiDAR inverts are used and the run report says so.")
         self._text("CULVERT_INVENTORY", "Culvert guesses: inventory GeoPackages that size them, "
                    "separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; "
-                   "NBI item 43B = 19 is a culvert)", advanced=True)
+                   "NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type "
+                   "crossings but carry no size)", advanced=True)
+        self._bool("CULVERT_PACK_CROSSINGS", "Culvert guesses: use the pack's SARP / USGS "
+                   "stream crossings", True, advanced=True,
+                   help="3.138.0: the pack's ABI_small_barriers_surveyed, "
+                   "ABI_road_crossings_unsurveyed and USGS_stream_crossings points. A point near "
+                   "a road-crossing guess tags it with its type; a point on the flow path with no "
+                   "road there becomes a crossing of its own; a crossing typed bridge, ford or "
+                   "no crossing is not cut as a culvert (unless an inventory culvert sized it) "
+                   "and a bridge is left open by the crest burn. They never give a size.")
+        self._bool("CULVERT_XING_TAG", "Crossing points: tag road-crossing guesses", True,
+                   advanced=True, help="A SARP / USGS point within the match distance tags a "
+                   "road-crossing guess with its source and type. Off: no point tags a guess, so "
+                   "no type drops a bridge or a ford.")
+        self._bool("CULVERT_XING_ADD", "Crossing points: add crossings where no road line "
+                   "crosses", True, advanced=True, help="A SARP / USGS point on the flow path (or "
+                   "a CHANNEL_LINES line) with no road-crossing guess near it becomes a guess of "
+                   "its own.")
+        self._bool("CULVERT_XING_MINOR_TAG", "Crossing points on trails / private roads: tag "
+                   "guesses", True, advanced=True, help="USGS points on TIGER classes S1500 and "
+                   "S1710-S1830 (4WD trails, walkways, private roads, bike paths ...).")
+        self._bool("CULVERT_XING_MINOR_ADD", "Crossing points on trails / private roads: add "
+                   "crossings", False, advanced=True, help="USGS points on TIGER classes S1500 "
+                   "and S1710-S1830 become crossings of their own where no road line crosses.")
+        self._bool("CULVERT_XING_MODEL", "Crossing points: model added crossings as culverts", True,
+                   advanced=True, help="Off: the crossings the points add are listed in "
+                   "culvert_candidates.csv only, not modelled.")
+        self._bool("CULVERT_CUT", "Culvert guesses: allow cutting them into the DEM", True,
+                   advanced=True,
+                   help="Off: guessed and inventory-matched culverts are never cut through the "
+                   "embankment. Boann's ACC engine still models them as culvert links and ANUGA "
+                   "as culverts; LISFLOOD-FP and Boann without culvert links leave them out. "
+                   "Culverts in the STRUCTURES layer are not affected.")
         self._num("CULVERT_MATCH_M", "Culvert guesses: take the size of an inventory culvert "
                   "within (m; also drops a guess this close to a STRUCTURES line; starting value "
                   "75 is the engineer's, a screening value you choose)", 75.0, minimum=1.0,
@@ -918,8 +981,10 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         if hasattr(p, "setHelp"):
             p.setHelp(HECRAS_CREST_TIP)
         self.addParameter(set_advanced(p))
-        self._num("CELL", "Model cell size (m; 10 m = 32.8 ft default; on flat plains use 10 m, or 5 m finer/slower; avoid coarser than 10 m)",
-                  10.0, minimum=0.5)
+        # DamIT: 10 m stays the starting cell (workflow.DEFAULT_CELL_M; LISFLOOD-FP is the default)
+        self._num("CELL", "Model cell size (m; 10 m = 32.8 ft default; on flat plains use 10 m, or "
+                  "5 m finer/slower; avoid coarser than 10 m)",
+                  workflow.DEFAULT_CELL_M, minimum=0.5)
         # 3.15.0: crest-burn terrain prep and the automatic finer grid (both on by default)
         self._bool("CREST_BURN", "Crest burn: keep road and rail embankments (on by default)",
                    True, advanced=True, help=(
@@ -947,6 +1012,9 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         self.addParameter(set_advanced(p))
         self._num("MANNING", "Manning's n (where there is no n raster)", 0.05, minimum=0.005,
                   maximum=1.0)
+        self._num("NEAR_DAM_N", "Manning's n x this just below the dam, back to normal by a "
+                  "mile (HEC TD-39 suggests 2; 1 = off)", 1.0, minimum=1.0, maximum=3.0,
+                  advanced=True)                                             # 3.148.0
         self.addParameter(QgsProcessingParameterRasterLayer(
             "MANNING_RASTER", "Manning's n raster (values of n)", optional=True))
         self.addParameter(QgsProcessingParameterRasterLayer(
@@ -1053,7 +1121,7 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                    help="The reservoir starts full behind the dam on the model grid, and a "
                    "trapezoid notch is lowered into the bed while the run goes, instead of "
                    "injecting a breach hydrograph. Sunny-day only, on Boann ACC, FV1, FV2 or "
-                   "DG2, and only for a routed weir opening. Off by default: the hydrograph is "
+                   "DG2 (or FV1 / ACC on the quadtree), and only for a routed weir opening. Off by default: the hydrograph is "
                    "injected as before and every result is unchanged.")
         self._bool("STOP_RULE", "Class-stop rule: accept a shallow edge with no receptor beyond",
                    False, advanced=True,
@@ -1139,8 +1207,39 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                   "Where it runs Boann and the model cell is 3 m or finer, it runs Boann's "
                   "sub-grid local inertial (r = 4: solver cells 4 times the model cell that keep "
                   "the fine ground; within about 0.1 ft of the fine run at a fraction of the time). "
-                  "'Advanced' solvers are for research and special cases.")
+                  "'Advanced' solvers are for research and special cases. Recommended: "
+                  "Boann, fast on 4 m cells for everyday runs; the Final run (EAP) switch below "
+                  "for a result you sign.")
         self.addParameter(p)
+        # 3.136.0: the "Final run (EAP)" preset (workflow.apply_final_run). Appended and off by
+        # default, so a saved model or a script keeps the engine and cell it names.
+        self._bool("FINAL_RUN", "Final run (EAP): Boann FV1 on 4 m cells", False, help=(
+                       "Overrides the flood engine; a finer model cell is kept. "
+                       "For a result you sign (EAP, a contested class): runs Boann's HLLC "
+                       "finite-volume solver (FV1), the engine every outside check of Boann "
+                       "measured, on 4 m cells or the model cell when that is finer. Slower "
+                       "than Boann, fast; its velocities feed the depth x velocity hazard."))
+        # 3.147.0: a storm on the model grid with Boann's losses (core/storm_grid.py). Appended,
+        # advanced and empty by default, so a saved model or a script runs as before.
+        self._file("STORM_RAIN", "Storm on the model grid: CSV of hour, mm/h (or a .rain file; "
+                   "Boann engines only)", advanced=True)
+        for name, desc, opts in (
+                ("STORM_LOSSES", "Storm losses (the ground soaks up part of the rain)",
+                 ["None (all of it runs off)", "SCS curve number", "Green-Ampt (soil texture)"]),
+                ("STORM_TEXTURE", "Green-Ampt soil texture (Rawls et al. 1983)",
+                 list(STORM_TEXTURES))):
+            p = QgsProcessingParameterEnum(name, desc, options=opts, defaultValue=0 if
+                                           name == "STORM_LOSSES" else 3)
+            set_advanced(p)
+            self.addParameter(p)
+        self._num("STORM_CN", "Storm losses: curve number (SCS)", 75.0, minimum=1.0,
+                  maximum=100.0, advanced=True)
+        self._bool("STORM_RUNON", "Storm losses (Green-Ampt): ponded water soaks in too", False,
+                   advanced=True)
+        self._num("STORM_RETURN", "Storm losses: share of the soaked-in water that comes back "
+                  "(return flow, 0 = none)", 0.0, minimum=0.0, maximum=1.0, advanced=True)
+        self._num("STORM_RETURN_HOURS", "Storm losses: return flow time constant (hours)", 12.0,
+                  minimum=0.01, advanced=True)
         # 3.39.0: the solver's Courant number and theta, exposed (were .par / env only). Empty =
         # each engine's stable default. Both reach LISFLOOD-FP and Boann through the .par; every
         # Boann solver caps the Courant number at its own stability ceiling, and a run that loses
@@ -1359,6 +1458,28 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             resume=self.parameterAsBool(parameters, "RESUME", context),
             impact_look_ahead_mi=g("LOOKAHEAD_MI") if self.parameterDefinition("LOOKAHEAD_MI") is not None else 5.0)
         st.planning_cell_m = max(30.0, st.cell_size_m)
+        if self.parameterDefinition("FINAL_RUN") is not None and \
+                self.parameterAsBool(parameters, "FINAL_RUN", context):
+            workflow.apply_final_run(st)                   # 3.136.0
+            if feedback is not None:
+                feedback.pushInfo("Final run (EAP): Boann FV1 on {:g} m cells".format(
+                    st.cell_size_m))
+        if self.parameterDefinition("STORM_RAIN") is not None:          # 3.147.0
+            st.storm_rain = self._fileparam(parameters, "STORM_RAIN", context)
+            k = self.parameterAsEnum(parameters, "STORM_LOSSES", context)
+            if st.storm_rain and k:
+                st.storm_losses = {
+                    "method": ("none", "scs", "greenampt")[k],
+                    "cn": self.parameterAsDouble(parameters, "STORM_CN", context),
+                    "texture": STORM_TEXTURES[self.parameterAsEnum(parameters, "STORM_TEXTURE",
+                                                                   context)],
+                    "runon": self.parameterAsBool(parameters, "STORM_RUNON", context)}
+                if self.parameterDefinition("STORM_RETURN") is not None:
+                    b = self.parameterAsDouble(parameters, "STORM_RETURN", context)
+                    if b > 0.0:
+                        st.storm_losses["return_frac"] = b
+                        st.storm_losses["return_hours"] = self.parameterAsDouble(
+                            parameters, "STORM_RETURN_HOURS", context)
         st.allow_unpatched = str(_setting(SET_ALLOW_UNPATCHED, False)).lower() in (
             "true", "1", "yes", "on")
         # 3.39.0: user Courant / theta from the run tool (None = each engine's stable default).
@@ -1370,6 +1491,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         if self.parameterDefinition("SUBGRID_R") is not None:
             _sr = self._opt(parameters, "SUBGRID_R", context)
             st.user_subgrid_r = int(_sr) if _sr is not None else None
+        if self.parameterDefinition("NEAR_DAM_N") is not None:              # 3.148.0
+            st.near_dam_n_factor = float(g("NEAR_DAM_N") or 1.0)
         if self.parameterDefinition("PIPE_FRACTION") is not None:
             st.overrides = brmod.BreachOverrides(
                 self._opt(parameters, "BREACH_WIDTH", context),
@@ -1772,29 +1895,31 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         burn_guesses = bool(self.parameterDefinition("CULVERT_BURN_GUESSES") is None or
                             self.parameterAsBool(parameters, "CULVERT_BURN_GUESSES", context))
         inventory = []
+
+        def _mk(srs_id, _work=work):
+            ct = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:{}".format(srs_id)),
+                                        _work, context.transformContext())
+
+            def _f(x, y):
+                q = ct.transform(QgsPointXY(x, y))
+                return q.x(), q.y()
+            return _f
+
+        def _bb(srs_id, _work=work):
+            from qgis.core import QgsRectangle
+            # the search square around the dam, in the layer's CRS (filter before parsing)
+            ct = QgsCoordinateTransform(_work, QgsCoordinateReferenceSystem(
+                "EPSG:{}".format(srs_id)), context.transformContext())
+            r = QgsRectangle(center_xy[0] - radius, center_xy[1] - radius,
+                             center_xy[0] + radius, center_xy[1] + radius)
+            q = ct.transformBoundingBox(r)
+            return (q.xMinimum(), q.yMinimum(), q.xMaximum(), q.yMaximum())
+
         for path in str(parameters.get("CULVERT_INVENTORY") or "").split(";;"):
             path = path.strip().split("|", 1)[0]
             if not path:
                 continue
             from ..core.culvert_guess import read_inventory_gpkg
-
-            def _mk(srs_id, _work=work):
-                ct = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:{}".format(srs_id)),
-                                            _work, context.transformContext())
-
-                def _f(x, y):
-                    q = ct.transform(QgsPointXY(x, y))
-                    return q.x(), q.y()
-                return _f
-            def _bb(srs_id, _work=work):
-                from qgis.core import QgsRectangle
-                # the search square around the dam, in the layer's CRS (filter before parsing)
-                ct = QgsCoordinateTransform(_work, QgsCoordinateReferenceSystem(
-                    "EPSG:{}".format(srs_id)), context.transformContext())
-                r = QgsRectangle(center_xy[0] - radius, center_xy[1] - radius,
-                                 center_xy[0] + radius, center_xy[1] + radius)
-                q = ct.transformBoundingBox(r)
-                return (q.xMinimum(), q.yMinimum(), q.xMaximum(), q.yMaximum())
             try:
                 recs = read_inventory_gpkg(path, _mk, _bb)
             except Exception as e:                               # noqa
@@ -1803,9 +1928,33 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             recs = [r for r in recs if math.hypot(r["x"] - center_xy[0],
                                                   r["y"] - center_xy[1]) <= radius]
             inventory.extend(recs)
-            notes.append("Culvert inventory {}: {} record(s) within the search ({} culverts)".format(
-                os.path.basename(path), len(recs), sum(r["kind"] == "culvert" for r in recs)))
+            notes.append("Culvert inventory {}: {} record(s) within the search ({} culverts{})".format(
+                os.path.basename(path), len(recs), sum(r["kind"] == "culvert" for r in recs),
+                ", {} crossing points".format(sum(r["kind"] == "crossing" for r in recs))
+                if any(r["kind"] == "crossing" for r in recs) else ""))
+        # 3.138.0: the offline pack's SARP / USGS crossing points (culvert_guess.crossing_record)
+        use_pack = bool(self.parameterDefinition("CULVERT_PACK_CROSSINGS") is None or
+                        self.parameterAsBool(parameters, "CULVERT_PACK_CROSSINGS", context))
+        named = [p.strip().split("|", 1)[0] for p in
+                 str(parameters.get("CULVERT_INVENTORY") or "").split(";;") if p.strip()]
+        pack_x = []
+        if use_pack:
+            from ..core.culvert_guess import pack_crossing_files
+            pack_x = [p for p in pack_crossing_files() if p not in named]
+        for path in pack_x:
+            from ..core.culvert_guess import read_inventory_gpkg
+            try:
+                recs = read_inventory_gpkg(path, _mk, _bb)
+            except Exception as e:                               # noqa
+                notes.append("Crossing points {} not read: {}".format(path, e))
+                continue
+            recs = [r for r in recs if math.hypot(r["x"] - center_xy[0],
+                                                  r["y"] - center_xy[1]) <= radius]
+            inventory.extend(recs)
+            notes.append("Crossing points {} (offline pack): {} within the search".format(
+                os.path.basename(path), len(recs)))
         self._record("Culvert inventory", parameters.get("CULVERT_INVENTORY") or "")
+        self._record("Culvert crossing points (pack)", ";;".join(pack_x))
         # structures
         src = self.parameterAsSource(parameters, "STRUCTURES", context)
         structs = []
@@ -1884,6 +2033,7 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             if csrc is not None:
                 a, b = tf(csrc)
                 chans = [x[0] for x in qio.lines(csrc, a, b, center_xy, radius)]
+            st.culvert_channel_lines = chans
             if chans:
                 from ..core.culvert_guess import guess_crossings
                 rows = guess_crossings(
@@ -1912,6 +2062,14 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         st.culvert_match_m = match_m
         st.culvert_burn_matched = burn_matched
         st.culvert_burn_guesses = burn_guesses
+        for key, attr in (("CULVERT_XING_TAG", "culvert_xing_tag"),       # 3.138.0
+                          ("CULVERT_XING_ADD", "culvert_xing_add"),
+                          ("CULVERT_XING_MINOR_TAG", "culvert_xing_minor_tag"),
+                          ("CULVERT_XING_MINOR_ADD", "culvert_xing_minor_add"),
+                          ("CULVERT_XING_MODEL", "culvert_xing_model"),
+                          ("CULVERT_CUT", "culvert_cut")):
+            if self.parameterDefinition(key) is not None and parameters.get(key) is not None:
+                setattr(st, attr, self.parameterAsBool(parameters, key, context))
         try:
             st.invert_tol_m = float(self.parameterAsDouble(parameters, "S_INVERT_TOL_FT", context)) * FT
         except Exception:                                        # noqa
