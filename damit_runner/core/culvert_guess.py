@@ -613,7 +613,7 @@ def pack_crossing_files(environ=None):
     import os
     env = os.environ if environ is None else environ
     try:
-        from ..damsuite import suitedata as SD
+        from ..compat import suitedata as SD  # DamIT: no damsuite; pack helpers absent -> []
     except Exception:                                     # noqa: BLE001 - outside a plugin
         return []
     packs = []
@@ -628,7 +628,7 @@ def pack_crossing_files(environ=None):
         loc = os.path.abspath(os.path.expanduser(loc))
         if os.path.exists(loc):
             try:
-                from ..damsuite import gpkgpack as GP
+                from ..compat import suitegpkg as GP  # DamIT: no damsuite
                 loc = GP.pack_folder_of(loc) or loc
             except Exception:                             # noqa: BLE001
                 pass
