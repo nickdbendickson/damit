@@ -1,12 +1,19 @@
 {
  "about": "Recorded differences between DamIT's ported files and their DamSafety originals. Written by scripts/check_engine_parity.py --update; do not edit the hashes by hand.",
  "not_ported": [
+  "DamSafety_Runner/core/aadt_join.py",
+  "DamSafety_Runner/core/adequacy.py",
+  "DamSafety_Runner/core/anuga_slowcheck.py",
+  "DamSafety_Runner/core/dashboard_html.py",
   "DamSafety_Runner/core/dwr_lines.py",
   "DamSafety_Runner/core/dwr_slope.py",
+  "DamSafety_Runner/core/hecras_windows.py",
+  "DamSafety_Runner/core/hydrology.py",
   "DamSafety_Runner/core/nd_counties.py",
   "DamSafety_Runner/core/nd_data.py",
   "DamSafety_Runner/core/nd_hazard.py",
-  "DamSafety_Runner/core/nddot_text.py"
+  "DamSafety_Runner/core/nddot_text.py",
+  "DamSafety_Runner/core/results_info.py"
  ],
  "pairs": {
   "damit_finder/__init__.py": {
@@ -122,14 +129,6 @@
    "diff": "9aade2cd88b304d8f8fece955152de024b8d9bb1b161946d69fe6604e6342752",
    "from": "DamSafety_Runner/core/__init__.py"
   },
-  "damit_runner/core/aadt_join.py": {
-   "diff": "3bb21e29a79b7db5c01c76f1df97c61c548c9ee6ea2640e2d05227b530c6ba9f",
-   "from": "DamSafety_Runner/core/aadt_join.py"
-  },
-  "damit_runner/core/adequacy.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/adequacy.py"
-  },
   "damit_runner/core/animation.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/animation.py"
@@ -153,10 +152,6 @@
   "damit_runner/core/anuga_model.py": {
    "diff": "566f402a1ea454484015aeb6835cef65968f9dba3dd7ff2c57e4cbf91801f486",
    "from": "DamSafety_Runner/core/anuga_model.py"
-  },
-  "damit_runner/core/anuga_slowcheck.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/anuga_slowcheck.py"
   },
   "damit_runner/core/anuga_worker.py": {
    "diff": "",
@@ -242,10 +237,6 @@
   "damit_runner/core/damjson.py": {
    "diff": "88488e2d4b960dcb20d95262f48badfcd3341b0d67a14616a8d3dcf08c80b9fd",
    "from": "DamSafety_Runner/core/damjson.py"
-  },
-  "damit_runner/core/dashboard_html.py": {
-   "diff": "647face7b1733bc8b8681997723707d2b2c6e8eecee1afa7fdb7f7abc797ec58",
-   "from": "DamSafety_Runner/core/dashboard_html.py"
   },
   "damit_runner/core/dem_refill.py": {
    "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
@@ -341,14 +332,6 @@
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_terrain_crs.py"
   },
-  "damit_runner/core/hecras_windows.py": {
-   "diff": "3b2f997c641330c63d5cc8dced1a712cce48c93e49889d48d2c3bfa8ee866cb3",
-   "from": "DamSafety_Runner/core/hecras_windows.py"
-  },
-  "damit_runner/core/hydrology.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/hydrology.py"
-  },
   "damit_runner/core/impacts.py": {
    "diff": "7d46888a1c43495690563cddc2e9447823122dcf7c8a19b0ec665f5de7a003cd",
    "from": "DamSafety_Runner/core/impacts.py"
@@ -418,10 +401,6 @@
   "damit_runner/core/reservoir_carve.py": {
    "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
    "from": "DamSafety_Runner/core/reservoir_carve.py"
-  },
-  "damit_runner/core/results_info.py": {
-   "diff": "acd2dfceba670fbefb1866a1e7a62f25b62dcd26c99cdcd1bf26dfcdfae44e37",
-   "from": "DamSafety_Runner/core/results_info.py"
   },
   "damit_runner/core/review_record.py": {
    "diff": "",

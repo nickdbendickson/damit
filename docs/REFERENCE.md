@@ -197,6 +197,15 @@ The eight tools from `batch` down are the DamSafety Runner's own (`algorithms/en
 0.4.1. Until then they failed to import and were silently absent. They take DamSafety's parameters and write
 DamSafety's dam-folder layout; `damit_run:rundam` stays the tool the Screener hand-off and DamIT Crest call.
 
+**Two engine trees (intentional).** Keep both; do not collapse them in one pass:
+
+| Tree | Role |
+|---|---|
+| `damit_runner/flood/` | Live path for `damit_run:rundam`, Screener `engine2d`, and provider LISFLOOD settings. Smaller, DamIT-shaped. |
+| `damit_runner/core/` | Ported DamSafety Runner science used by `batch` / `sensitivity` / `cascade` / HEC export and the parity gate. |
+
+Shared basenames (for example `lisflood.py`, `breach.py`) may diverge in size; `scripts/check_engine_parity.py` tracks `core/` (and `flood/breach.py`) against DamSafety. Modules that DamSafety wires only through unported `algorithms_*.py` files were removed from DamIT when they had zero callers here; the rest stay under `not_ported` / optional `_opt("algorithms_*")` imports until those algorithm modules are ported.
+
 **Batch workers (0.6.0).** One dam gains little from more LISFLOOD-FP threads, so a long batch is shortened by running
 dams side by side. Workers need `qgis_process` (set `NDBREACH_QGIS_PROCESS` to its full path if it is not found), layers
 that are files, and DamIT Runner enabled for `qgis_process` in the profile. When they cannot be used the log says why

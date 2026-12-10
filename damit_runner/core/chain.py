@@ -1,8 +1,9 @@
 """Runner 3.10.67: the batch chain - a list of dams, each through the whole suite in turn.
 
 For each dam: Screening (that dam only) -> Runner -> HEC-RAS 2D build -> HEC-RAS run ->
-Hazard import (ndhazard:hecrasplan) -> Hazard classify (ND + TM11) and its saved Hazard state;
-then the next dam. A dam that fails never stops the list (unless 'keep going' is off).
+Hazard import (optional DamSafety `ndhazard:hecrasplan` when installed) -> DamIT Hazard
+classify (`damit:classify`) and its saved state when available; then the next dam. A dam that
+fails never stops the list (unless 'keep going' is off).
 
 This module has no QGIS: the stages are run by an `ops` object (algorithms_chain.QgisOps in
 QGIS, a fake in the tests) and everything else - settings, overrides, the plan of stages,
@@ -10,9 +11,9 @@ resume, the summary files - is here.
 
 Settings: ONE suite settings file (damsuite.settings format, plugin|tool|key|value rows).
   * the chain's own choices are the rows ("damit_run", "chainbatch", KEY), KEYS below;
-  * each stage's tool takes its rows: ("ndscreen", "window", ...) for Screening,
+  * each stage's tool takes its rows: ("damit_screen", "window", ...) for Screening,
     ("damit_run", "batch", ...), ("damit_run", "hecrasexport", ...), ("ndhazard", "hecrasplan",
-    ...), ("ndhazard", "classify", ...). They are passed to the tools as EXPLICIT parameters
+    ...), ("damit", "classify", ...). They are passed to the tools as EXPLICIT parameters
     (a tool's own default for a key the file does not set), so the run does not depend on
     which settings file a plugin window chose in this QGIS session.
   * an overrides CSV changes values for single dams: a dam_id column, then one column per
@@ -44,11 +45,11 @@ STAGE_LABELS = {"screening": "Screening", "runner": "Runner", "hec_build": "HEC-
                 "classify": "Hazard classify"}
 ALGS = {"screening": "damit_screen:runchain", "runner": "damit_run:batch",
         "hec_build": "damit_run:hecrasexport", "hazard_import": "ndhazard:hecrasplan",
-        "classify": "ndhazard:classify", "save_state": "ndhazard:savedamstate"}
+        "classify": "damit:classify", "save_state": "ndhazard:savedamstate"}
 # the settings rows each stage's tool takes
-STAGE_TOOLS = {"screening": ("ndscreen", "window"), "runner": ("damit_run", "batch"),
+STAGE_TOOLS = {"screening": ("damit_screen", "window"), "runner": ("damit_run", "batch"),
                "hec_build": ("damit_run", "hecrasexport"),
-               "hazard_import": ("ndhazard", "hecrasplan"), "classify": ("ndhazard", "classify")}
+               "hazard_import": ("ndhazard", "hecrasplan"), "classify": ("damit", "classify")}
 # an output a done stage must still have on disk to be kept on a resume
 REQUIRED_OUTPUT = {"screening": "work", "runner": "depth", "hec_build": "package",
                    "hec_run": "plan_hdf", "hazard_import": "depth", "classify": "summary"}
@@ -969,5 +970,7 @@ def preflight(dam_ids, values, env, overrides=None, override_problems=(), missin
 
 
 def _plugin_of(alg):
-    return {"nddam": "DamSafety Screening", "damit_run": "DamSafety Runner",
-            "ndhazard": "DamSafety Hazard"}.get(alg.split(":")[0], alg.split(":")[0])
+    return {"damit_screen": "DamIT Screener", "nddam": "DamSafety Screening",
+            "damit_run": "DamIT Runner", "ndbreach": "DamSafety Runner",
+            "damit": "DamIT Hazard", "ndhazard": "DamSafety Hazard"
+            }.get(alg.split(":")[0], alg.split(":")[0])

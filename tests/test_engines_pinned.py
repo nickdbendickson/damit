@@ -110,9 +110,6 @@ class LaunchersAreCovered(unittest.TestCase):
         "damit_pmp/launch.py":
             "probes the ANUGA interpreter for installed modules (introspection that "
             "complements engines.ENGINES; the pin is enforced in check_anuga)",
-        "damit_runner/core/hecras_windows.py":
-            "Windows process-tree management for the HEC-RAS controller (taskkill etc.); "
-            "the version question is ENGINES['hec_ras'] with probe 'none'",
         "damit_runner/core/engines.py":
             "the pin infrastructure itself (this module); subprocess only for the opt-in "
             "live probes that call probe_and_require",
