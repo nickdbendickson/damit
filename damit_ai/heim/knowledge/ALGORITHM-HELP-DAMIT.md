@@ -501,8 +501,8 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `WORKER_TIMEOUT_MIN` | Workers: stop a dam's worker after this many minutes (0 = no limit) | number | 0 | advanced |
 | `ONLY_IDS` | Only these dam IDs (comma separated; empty = every dam; the workers use it) | string | - | optional; advanced |
 | `SUMMARY_FILE` | Write the summary to this CSV instead of Batch_Breach_Runs.csv (the workers use it) | string | - | optional; advanced |
-| `CLASSIFY` | Classify afterwards with the ND hazard plugin's batch tool and merge the result | boolean | False | - |
-| `CLASS_ALG` | Classification batch algorithm ID (empty = ndhazard:batch) | string | - | optional; advanced |
+| `CLASSIFY` | Classify afterwards with a hazard batch tool and merge the result (DamSafety Hazard batch when installed; DamIT has no batch classify yet) | boolean | False | - |
+| `CLASS_ALG` | Classification batch algorithm ID (empty = ndhazard:batch when installed) | string | - | optional; advanced |
 | `CLASS_MAP` | Classification parameters, JSON (see the README) | string | - | optional; advanced |
 
 Outputs: `SUMMARY`, `COUNTS`, `MODE`
@@ -1268,8 +1268,8 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `SENS_CELL` | Cell-size convergence check (half the cell size) | boolean | True | - |
 | `SENS_MAX_CELLS` | Cell-size check: most cells in the finer run (the budget; when half the cell size needs more, the next coarser factor that fits is run and the report says so; starting value 4,000,000 is the engineer's) | number | 4000000 | advanced |
 | `SENS_MAX` | Most cases (0 = all) | number | 0 | advanced |
-| `CLASSIFY` | Classify every case with the ND hazard classification plugin | boolean | False | advanced |
-| `CLASS_ALG` | Classification algorithm ID (empty = ndhazard:classify) | string | - | optional; advanced |
+| `CLASSIFY` | Classify every case with DamIT Hazard (damit:classify) | boolean | False | advanced |
+| `CLASS_ALG` | Classification algorithm ID (empty = damit:classify) | string | - | optional; advanced |
 | `CLASS_MAP` | Classification parameters, JSON (see the README) | string | - | optional; advanced |
 
 Outputs: `DEPTH`, `VELOCITY`, `ARRIVAL`, `WSE`, `REPORT`, `REPORT_HTML`, `EAP_MAP`, `FOLDER`, `SUMMARY`, `SENS_REPORT`
