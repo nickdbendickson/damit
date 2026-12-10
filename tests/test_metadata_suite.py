@@ -130,6 +130,15 @@ class Metadata(unittest.TestCase):
                 ids[pid] = folder
         self.assertFalse(set(ids) & {"damit", "damit_screen", "damit_run", "nddam", "ndbreach"})
 
+    def test_longname_tracks_metadata_version(self):
+        """F22: provider longName must read version= from metadata.txt (no hard-coded stale tag)."""
+        for folder in ("damit_data", "damit_hazardlite", "damit_pmp", "damit_screener", "damit_runner"):
+            with open(os.path.join(ROOT, folder, "provider.py"), encoding="utf-8") as fh:
+                src = fh.read()
+            self.assertIn("def plugin_version", src, folder)
+            self.assertIn("metadata.txt", src, folder)
+            self.assertIn("plugin_version()", src, folder)
+
     def test_qt6_safe_imports(self):
         for folder in PLUGINS:
             for p in py_files(folder):

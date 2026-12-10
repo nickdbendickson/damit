@@ -1,12 +1,19 @@
 {
  "about": "Recorded differences between DamIT's ported files and their DamSafety originals. Written by scripts/check_engine_parity.py --update; do not edit the hashes by hand.",
  "not_ported": [
+  "DamSafety_Runner/core/aadt_join.py",
+  "DamSafety_Runner/core/adequacy.py",
+  "DamSafety_Runner/core/anuga_slowcheck.py",
+  "DamSafety_Runner/core/dashboard_html.py",
   "DamSafety_Runner/core/dwr_lines.py",
   "DamSafety_Runner/core/dwr_slope.py",
+  "DamSafety_Runner/core/hecras_windows.py",
+  "DamSafety_Runner/core/hydrology.py",
   "DamSafety_Runner/core/nd_counties.py",
   "DamSafety_Runner/core/nd_data.py",
   "DamSafety_Runner/core/nd_hazard.py",
-  "DamSafety_Runner/core/nddot_text.py"
+  "DamSafety_Runner/core/nddot_text.py",
+  "DamSafety_Runner/core/results_info.py"
  ],
  "pairs": {
   "damit_finder/__init__.py": {
@@ -111,8 +118,9 @@
    "from": "DamSafety_Finder/tests/test_qgis.py"
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "03e0ab0b3b461f4a93f631168c5455ecdd896aa6e521aad582599393ad96b533",
-   "from": "DamSafety_Runner/algorithms.py"
+   "diff": "7f1fc806b83dfb51ec7fe2d51862216a21d7ca702994103452733e09918fafd8",
+   "from": "DamSafety_Runner/algorithms.py",
+   "note": "F19: CLASS_ALG empty default is damit:classify"
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -121,14 +129,6 @@
   "damit_runner/core/__init__.py": {
    "diff": "9aade2cd88b304d8f8fece955152de024b8d9bb1b161946d69fe6604e6342752",
    "from": "DamSafety_Runner/core/__init__.py"
-  },
-  "damit_runner/core/aadt_join.py": {
-   "diff": "3bb21e29a79b7db5c01c76f1df97c61c548c9ee6ea2640e2d05227b530c6ba9f",
-   "from": "DamSafety_Runner/core/aadt_join.py"
-  },
-  "damit_runner/core/adequacy.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/adequacy.py"
   },
   "damit_runner/core/animation.py": {
    "diff": "",
@@ -153,10 +153,6 @@
   "damit_runner/core/anuga_model.py": {
    "diff": "566f402a1ea454484015aeb6835cef65968f9dba3dd7ff2c57e4cbf91801f486",
    "from": "DamSafety_Runner/core/anuga_model.py"
-  },
-  "damit_runner/core/anuga_slowcheck.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/anuga_slowcheck.py"
   },
   "damit_runner/core/anuga_worker.py": {
    "diff": "",
@@ -204,8 +200,9 @@
    "from": "DamSafety_Runner/core/cascade.py"
   },
   "damit_runner/core/chain.py": {
-   "diff": "4bcc7c98d9ff1f654348dc63064f8d832690f14ae6b9458724545020fcf3d3e6",
-   "from": "DamSafety_Runner/core/chain.py"
+   "diff": "082177ea6d0e3264400002ea3d94bff75460592829c0a6d420d7ad0e3fc0d730",
+   "from": "DamSafety_Runner/core/chain.py",
+   "note": "F19: classify stage retargeted to damit:classify / damit_screen settings"
   },
   "damit_runner/core/ckpt_sign.py": {
    "diff": "1a7825762893179ee92eb1e130d3bade9ccf9e3024ab9cead7b6c83d53e2155a",
@@ -243,10 +240,6 @@
    "diff": "88488e2d4b960dcb20d95262f48badfcd3341b0d67a14616a8d3dcf08c80b9fd",
    "from": "DamSafety_Runner/core/damjson.py"
   },
-  "damit_runner/core/dashboard_html.py": {
-   "diff": "647face7b1733bc8b8681997723707d2b2c6e8eecee1afa7fdb7f7abc797ec58",
-   "from": "DamSafety_Runner/core/dashboard_html.py"
-  },
   "damit_runner/core/dem_refill.py": {
    "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
    "from": "DamSafety_Runner/core/dem_refill.py"
@@ -265,8 +258,9 @@
    "from": "DamSafety_Runner/core/estimate.py"
   },
   "damit_runner/core/flood.py": {
-   "diff": "d5dc0727b966f52413a2e62a927c5028584a2d8b0fe5b9113a08327647f49bf3",
-   "from": "DamSafety_Runner/core/flood.py"
+   "diff": "cb2b3a3e86de0c34b9fa5a8cea50430aaf20c1b4eacfee3a41e7d343eecef94b",
+   "from": "DamSafety_Runner/core/flood.py",
+   "note": "F21: drop adequacy.py cross-refs after orphan cleanup"
   },
   "damit_runner/core/gdal_io.py": {
    "diff": "91e13bd862697b6643a4ae8861da0c2e5e2e91716ac25901a188af807535dcae",
@@ -290,8 +284,9 @@
    "from": "DamSafety_Runner/core/grid_default.py"
   },
   "damit_runner/core/handoff.py": {
-   "diff": "c54413562123911bc9f32e7db05227de49883960dfd87778a00afeecb62429dc",
-   "from": "DamSafety_Runner/core/handoff.py"
+   "diff": "5ce49f145d4d08dc1ad6457d1f7e868b267068e69aa76f2efd05b1df77294a70",
+   "from": "DamSafety_Runner/core/handoff.py",
+   "note": "F19: DamIT classify defaults (damit:classify first; ndhazard fallback)"
   },
   "damit_runner/core/hecras.py": {
    "diff": "d0727c4d6f8c79f0469f5983a96f9cff81dbf083e69a8b6afd89e9dbfe2b0ca2",
@@ -340,14 +335,6 @@
   "damit_runner/core/hecras_terrain_crs.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_terrain_crs.py"
-  },
-  "damit_runner/core/hecras_windows.py": {
-   "diff": "3b2f997c641330c63d5cc8dced1a712cce48c93e49889d48d2c3bfa8ee866cb3",
-   "from": "DamSafety_Runner/core/hecras_windows.py"
-  },
-  "damit_runner/core/hydrology.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/hydrology.py"
   },
   "damit_runner/core/impacts.py": {
    "diff": "7d46888a1c43495690563cddc2e9447823122dcf7c8a19b0ec665f5de7a003cd",
@@ -418,10 +405,6 @@
   "damit_runner/core/reservoir_carve.py": {
    "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
    "from": "DamSafety_Runner/core/reservoir_carve.py"
-  },
-  "damit_runner/core/results_info.py": {
-   "diff": "acd2dfceba670fbefb1866a1e7a62f25b62dcd26c99cdcd1bf26dfcdfae44e37",
-   "from": "DamSafety_Runner/core/results_info.py"
   },
   "damit_runner/core/review_record.py": {
    "diff": "",

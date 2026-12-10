@@ -5,6 +5,20 @@ from qgis.PyQt.QtGui import QIcon
 
 from .algorithms.rundam import ALGORITHMS as _RUNDAM_ALGS
 
+
+def plugin_version():
+    """version= from metadata.txt, so the text shown in QGIS cannot drift from the release."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "metadata.txt"),
+                  encoding="utf-8") as fh:
+            for ln in fh:
+                if ln.startswith("version="):
+                    return ln.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return "?"
+
+
 # The ported DamSafety tools (batch, sensitivity, cascade, hydrograph, estimate, check, finishanuga, delineate).
 # 0.4.1: a failed import is no longer silent. Until 0.4.0 a missing compat module (structure_flags, suite_config)
 # made this import fail, the except below emptied the list, and none of those tools was ever registered.
@@ -70,7 +84,7 @@ class DamitRunProvider(QgsProcessingProvider):
         return "DamIT Runner"
 
     def longName(self):  # noqa: N802
-        return "DamIT Runner 0.28.0"
+        return "DamIT Runner {}".format(plugin_version())
 
     def icon(self):
         return QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))

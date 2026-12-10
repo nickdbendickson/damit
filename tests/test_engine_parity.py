@@ -135,10 +135,12 @@ class Record(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, mine)), mine)
 
     def test_the_hydraulic_core_is_covered(self):
-        for f in ("breach.py", "lisflood.py", "flood.py", "refine.py", "hydrology.py", "workflow.py",
+        for f in ("breach.py", "lisflood.py", "flood.py", "refine.py", "workflow.py",
                   "builtin_lisflood.py", "anuga_model.py"):
             self.assertIn("damit_runner/core/" + f, self.rec["pairs"])
         self.assertIn("damit_runner/flood/breach.py", self.rec["pairs"])
+        # hydrology.py (and other algorithms_*-only modules) live under not_ported until wired
+        self.assertIn("DamSafety_Runner/core/hydrology.py", self.rec["not_ported"])
 
     def test_no_ported_file_is_missing_from_the_record(self):
         # a .py under a mapped folder whose DamSafety original was recorded stays recorded; DamIT's own files

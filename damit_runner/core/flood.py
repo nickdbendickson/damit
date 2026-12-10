@@ -32,7 +32,7 @@ TRIGGER_WSE = "wse"            # when the pool first reaches trigger_value (ft)
 TRIGGERS = (TRIGGER_PEAK, TRIGGER_TIME, TRIGGER_WSE)
 METHOD_NO_BREACH = "no breach (routed flood outflow)"     # Hydrograph.method of a no-breach flood
 # Broad-crested weir discharge coefficient C for the embankment crest, US units, in the
-# overtopping weir Q = C * L * H**1.5 (flood.route_flood static_q; adequacy.py). 2.6 is the low,
+# overtopping weir Q = C * L * H**1.5 (flood.route_flood static_q; spillway adequacy tooling). 2.6 is the low,
 # broad / flat embankment-crest value (Chow, V.T. (1959). Open-Channel Hydraulics. McGraw-Hill;
 # it is also HEC-RAS's default weir coefficient for a broad-crested / embankment overflow, cf.
 # hecras_model.STRUCT_WEIR_COEF = 2.6). State a site value where a rating supports one.
@@ -197,7 +197,7 @@ def _step(qin, qout, t, v, dt):
 
 
 def route_static(qin, qout, v0, t_in, t_max, dt):
-    """No-breach routing loop (route_flood step 1, also used by adequacy.route_no_breach):
+    """No-breach routing loop (route_flood step 1):
     midpoint _step every dt from volume v0 until t_max, stopping once past t_in when the
     outflow is ~0 or < 0.2 % of its peak. qin(t), qout(t, v). Returns (t, v, q) arrays and the
     last time reached."""

@@ -10,8 +10,8 @@ PLUGINS = {"damit_catalog": ("DamIT Catalog", "no", None, "0.2.0"),
            "damit_runner": ("DamIT Runner", "yes", "DamIT Catalog", "0.28.0")}
 # DamIT Runner 0.3.0 carries the full ported flood engine, so these plugins MAY spawn processes directly
 # (LISFLOOD-FP, the ANUGA worker, HEC-RAS and Wine, ffmpeg, pandoc, conda, caffeinate). Two teeth stay:
-# never through a shell, and never the North Dakota breach/screening suite's processing ids. The HEC-RAS ->
-# Hazard hand-off targets ndhazard:* and is allowed.
+# never through a shell, and never the North Dakota breach/screening suite's processing ids. Optional
+# DamSafety Hazard tools (ndhazard:hecrasplan / savedamstate) remain allowed for HEC import / state.
 SHELL_LAUNCH = re.compile(r"shell\s*=\s*True|\bos\.system\b|\bos\.popen\b")
 FOREIGN_PROVIDER = re.compile(r"\b(ndbreach|nddam):")
 

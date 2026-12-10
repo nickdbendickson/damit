@@ -1,9 +1,10 @@
-"""Hand the breach rasters to the ND hazard classification plugin.
+"""Hand the breach rasters to DamIT Hazard (damit:classify).
 
-That plugin ("ND Dam Hazard", Processing provider `ndhazard`) has its own
-parameters that this tool cannot see in advance, so the hand-off reads the
-algorithm's parameter list at run time and fills each one from the dam folder
-by name:
+DamIT Hazard is the default. When DamSafety Hazard (`ndhazard`) is installed
+instead (or preferred via CLASS_ALG), the same hand-off fills its parameters.
+Those plugins have their own parameters that this tool cannot see in advance,
+so the hand-off reads the algorithm's parameter list at run time and fills each
+one from the dam folder by name:
 
 * a folder parameter gets the dam folder (single dam) or the dams folder (batch);
 * v3.1.1: when the algorithm takes the dam folder, its OPTIONAL raster
@@ -23,8 +24,9 @@ by name:
   (ND00123), else nothing (an optional one is left empty, a required one is reported);
 * destination parameters get files in the dam folder's `_classification` folder.
 
-v3.2.0: before calling an `ndhazard:` algorithm the installed ND Dam Hazard version is checked
-(damsuite.versions.require); below the hard minimum (2.9.1) the hand-off stops with the text.
+v3.2.0: before calling an `ndhazard:` algorithm the installed DamSafety Hazard version is
+checked (damsuite.versions.require); below the hard minimum (2.9.1) the hand-off stops with
+the text. `damit:` algorithms are not version-gated here.
 
 Anything it cannot fill is named in the error so the mapping can be given
 explicitly as JSON: {"PARAM_NAME": "value with {depth} {velocity} {arrival} {wse}
@@ -38,7 +40,9 @@ import os
 import re
 import sys
 
-DEFAULT_IDS = {"classify": ("ndhazard:classify", "ndhazard:classifydam", "ndhazard:rundam"),
+# DamIT first; DamSafety Hazard remains a fallback when the ND plugin is installed.
+DEFAULT_IDS = {"classify": ("damit:classify", "ndhazard:classify", "ndhazard:classifydam",
+                            "ndhazard:rundam"),
                "batch": ("ndhazard:batch", "ndhazard:batchclassify", "ndhazard:batch_classify")}
 
 RASTER_KEYS = (("depth", ("depth",)), ("velocity", ("veloc",)), ("arrival", ("arriv",)),
@@ -83,11 +87,11 @@ def nid_for(folder, dam_id):
 
 
 def check_version(algorithm_id="", versions=None):
-    """v3.2.0: before calling ND Dam Hazard, check its version against this plugin's needs
+    """v3.2.0: before calling DamSafety Hazard, check its version against this plugin's needs
     (damsuite.versions.require("damit_run", "ndhazard")): below the hard minimum ->
-    HandoffError with the text. Another provider's algorithm (a custom ID) is not checked.
+    HandoffError with the text. DamIT Hazard (`damit:`) and other custom IDs are not checked.
     `versions` ({key: version}) replaces the QGIS lookup (tests)."""
-    if algorithm_id and not str(algorithm_id).lower().startswith("ndhazard:"):
+    if not algorithm_id or not str(algorithm_id).lower().startswith("ndhazard:"):
         return
     from ..compat import versions as dv
     try:
@@ -109,12 +113,13 @@ def find_algorithm(kind, algorithm_id="", registry=None):
         a = reg.algorithmById(i)
         if a is not None:
             return a
-    if not algorithm_id:      # any ndhazard algorithm whose id or name mentions it
-        for a in reg.algorithms():
-            aid = a.id().lower()
-            if aid.startswith("ndhazard:") and (kind in aid or (
-                    kind == "classify" and "class" in aid)):
-                return a
+    if not algorithm_id:      # any damit / ndhazard algorithm whose id or name mentions it
+        for prefix in ("damit:", "ndhazard:"):
+            for a in reg.algorithms():
+                aid = a.id().lower()
+                if aid.startswith(prefix) and (kind in aid or (
+                        kind == "classify" and "class" in aid)):
+                    return a
     return None
 
 
@@ -314,8 +319,8 @@ def make_classifier(algorithm_id="", mapping=None, feedback=None, registry=None,
     """classify(folder) -> hazard class string, for sensitivity runs."""
     alg = find_algorithm("classify", algorithm_id, registry)
     if alg is None:
-        raise HandoffError("The classification algorithm was not found. Install the ND "
-                           "hazard plugin or give its algorithm ID.")
+        raise HandoffError("The classification algorithm was not found. Install DamIT Hazard "
+                           "(damit:classify) or give its algorithm ID.")
     check_version(alg.id(), versions)
 
     def classify(folder):
