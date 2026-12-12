@@ -18,7 +18,8 @@
  "pairs": {
   "damit_finder/__init__.py": {
    "diff": "5aaedcabcfc2ef6b3ce74d7f8c76c580f76f0b5c1a6c9ee6197e27a2cd6b0d17",
-   "from": "DamSafety_Finder/__init__.py"
+   "from": "DamSafety_Finder/__init__.py",
+   "note": "DamIT Finder loads its plugin directly and does not import DamSafety Core."
   },
   "damit_finder/brand.py": {
    "diff": "ff59b12daffe2dbcd76e3fbbe0f6f316bace9348a7afa8ab05e673db63c2c672",
@@ -87,7 +88,8 @@
   },
   "damit_finder/core/warp_opts.py": {
    "diff": "e3df2e8e9be3f48837e91275b78d082dea6aa75f5e05a9b0a4b95726919d9807",
-   "from": "DamSafety_Finder/core/warp_opts.py"
+   "from": "DamSafety_Finder/core/warp_opts.py",
+   "note": "Docstring only: the warp rule is copied for DamIT Finder."
   },
   "damit_finder/core/water.py": {
    "diff": "",
@@ -95,11 +97,13 @@
   },
   "damit_finder/finder.py": {
    "diff": "bbbb16183f371bacc87401dc37d2e5a8ed93e235bbbddc4dba9f2fc48e1f3cc4",
-   "from": "DamSafety_Finder/finder.py"
+   "from": "DamSafety_Finder/finder.py",
+   "note": "XML is read with the stdlib parser; DamIT does not import DamSafety Core's safe_xml."
   },
   "damit_finder/plugin.py": {
    "diff": "74061eb6c9abb0f89fa8887458f9de0d13188f867f0d0ff5fda8049a55b6d3fb",
-   "from": "DamSafety_Finder/plugin.py"
+   "from": "DamSafety_Finder/plugin.py",
+   "note": "Algorithms are registered directly; DamIT does not use DamSafety Core's guided-help hook."
   },
   "damit_finder/tests/__init__.py": {
    "diff": "",
@@ -120,15 +124,17 @@
   "damit_runner/algorithms/engine.py": {
    "diff": "7f1fc806b83dfb51ec7fe2d51862216a21d7ca702994103452733e09918fafd8",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "F19: CLASS_ALG empty default is damit:classify"
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety's default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
-   "from": "DamSafety_Core/damsuite/nodata_sample.py"
+   "from": "DamSafety_Core/damsuite/nodata_sample.py",
+   "note": "DamIT's true-hole rule: on a grid coarser than 20 m only an enclosed NoData hole takes a neighbour depth."
   },
   "damit_runner/core/__init__.py": {
    "diff": "9aade2cd88b304d8f8fece955152de024b8d9bb1b161946d69fe6604e6342752",
-   "from": "DamSafety_Runner/core/__init__.py"
+   "from": "DamSafety_Runner/core/__init__.py",
+   "note": "Boann is the vendored copy at damit_runner/boann, not DamSafety Core's folder."
   },
   "damit_runner/core/animation.py": {
    "diff": "",
@@ -152,7 +158,8 @@
   },
   "damit_runner/core/anuga_model.py": {
    "diff": "566f402a1ea454484015aeb6835cef65968f9dba3dd7ff2c57e4cbf91801f486",
-   "from": "DamSafety_Runner/core/anuga_model.py"
+   "from": "DamSafety_Runner/core/anuga_model.py",
+   "note": "keep-awake comes from compat, and the ANUGA interpreter is checked against the engine version pin."
   },
   "damit_runner/core/anuga_worker.py": {
    "diff": "",
@@ -165,11 +172,13 @@
   },
   "damit_runner/core/basemap.py": {
    "diff": "064612b15cb3ef8cba97f1ae3480f1d63bbd78f174b822778f6ddb8f5b7d69d2",
-   "from": "DamSafety_Runner/core/basemap.py"
+   "from": "DamSafety_Runner/core/basemap.py",
+   "note": "Network access goes through compat.netproxy, not damsuite."
   },
   "damit_runner/core/batch_workers.py": {
    "diff": "ac9d1e4f0ab058578e877a7a5c554461061d98ea72eafd6e164aade3b753bb24",
-   "from": "DamSafety_Runner/core/batch_workers.py"
+   "from": "DamSafety_Runner/core/batch_workers.py",
+   "note": "Workers run damit_run:batch; DamIT has no ndbreach_cli."
   },
   "damit_runner/core/benchmark.py": {
    "diff": "",
@@ -185,7 +194,8 @@
   },
   "damit_runner/core/breach.py": {
    "diff": "8db132fc5a8c5e752ae6f2526a63e7997531542b69433bce051399f8c3959657",
-   "from": "DamSafety_Runner/core/breach.py"
+   "from": "DamSafety_Runner/core/breach.py",
+   "note": "DamIT wording: no North Dakota standards citation, and the storage labels do not say DWR."
   },
   "damit_runner/core/bridge_snap.py": {
    "diff": "",
@@ -193,7 +203,8 @@
   },
   "damit_runner/core/builtin_lisflood.py": {
    "diff": "965de37ac60489548317173417914fa56790fe16f0c6520a8277cf70c5f60b48",
-   "from": "DamSafety_Runner/core/builtin_lisflood.py"
+   "from": "DamSafety_Runner/core/builtin_lisflood.py",
+   "note": "The built-in engine names itself DamIT Runner."
   },
   "damit_runner/core/cascade.py": {
    "diff": "",
@@ -206,7 +217,8 @@
   },
   "damit_runner/core/ckpt_sign.py": {
    "diff": "1a7825762893179ee92eb1e130d3bade9ccf9e3024ab9cead7b6c83d53e2155a",
-   "from": "DamSafety_Runner/core/ckpt_sign.py"
+   "from": "DamSafety_Runner/core/ckpt_sign.py",
+   "note": "The checkpoint key lives under DamIT, not DamSafety."
   },
   "damit_runner/core/conditioning.py": {
    "diff": "",
@@ -218,31 +230,38 @@
   },
   "damit_runner/core/crestburn.py": {
    "diff": "b3aac0b4119a0013dadb745b717e9a664d1b101a29807c2ebbb30b4a0f4e37dd",
-   "from": "DamSafety_Runner/core/crestburn.py"
+   "from": "DamSafety_Runner/core/crestburn.py",
+   "note": "Services, suite data and the terrain cache are imported from compat."
   },
   "damit_runner/core/culvert_guess.py": {
    "diff": "747ffa53ff7fe399aac6e7b024f1f04b6dbc3a36b49d22ddd3c47d5da967b6d0",
-   "from": "DamSafety_Runner/core/culvert_guess.py"
+   "from": "DamSafety_Runner/core/culvert_guess.py",
+   "note": "compat imports, culvert_text instead of the ND DOT text module, and inventory points are NID rather than DWR."
   },
   "damit_runner/core/culvert_precheck.py": {
    "diff": "d1e4fd82ad2e40fe15572081e03680d89921cc6aba4adf4df253db50817105f4",
-   "from": "DamSafety_Runner/core/culvert_precheck.py"
+   "from": "DamSafety_Runner/core/culvert_precheck.py",
+   "note": "XML and GDAL go through compat, not damsuite."
   },
   "damit_runner/core/culvert_prep.py": {
    "diff": "78dce0da20638c8068f3a3800421f18fe0c9e08e9e59955fe71b7f0d2a1cbdbe",
-   "from": "DamSafety_Runner/core/culvert_prep.py"
+   "from": "DamSafety_Runner/core/culvert_prep.py",
+   "note": "GDAL opens go through compat.gdalsafe."
   },
   "damit_runner/core/dam_point_check.py": {
    "diff": "dd904087f96f81c1716dd631cddb7aaccdc4e4a1c8440d66b0ff04983a7e774d",
-   "from": "DamSafety_Runner/core/dam_point_check.py"
+   "from": "DamSafety_Runner/core/dam_point_check.py",
+   "note": "DAM_POINT_CHECK stays warn (DamSafety's default is move); the NID point replaces the DWR point, and dwr_lines is not ported."
   },
   "damit_runner/core/damjson.py": {
    "diff": "88488e2d4b960dcb20d95262f48badfcd3341b0d67a14616a8d3dcf08c80b9fd",
-   "from": "DamSafety_Runner/core/damjson.py"
+   "from": "DamSafety_Runner/core/damjson.py",
+   "note": "Tool id damit_run, DamIT Runner label, and the preview classifier is damit_hazard."
   },
   "damit_runner/core/dem_refill.py": {
    "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
-   "from": "DamSafety_Runner/core/dem_refill.py"
+   "from": "DamSafety_Runner/core/dem_refill.py",
+   "note": "Downloads and GeoTIFF opens use compat; the tile and warp handles are closed."
   },
   "damit_runner/core/dem_zunit.py": {
    "diff": "",
@@ -281,7 +300,8 @@
   },
   "damit_runner/core/grid_default.py": {
    "diff": "2106070ceab7146435bdc3c855e28aece049e5fca7a25629ce463e30f0a25fac",
-   "from": "DamSafety_Runner/core/grid_default.py"
+   "from": "DamSafety_Runner/core/grid_default.py",
+   "note": "The flat-plain advisory names DamIT and an example dam, not the North Dakota hazard tool or DWR-2801."
   },
   "damit_runner/core/handoff.py": {
    "diff": "5ce49f145d4d08dc1ad6457d1f7e868b267068e69aa76f2efd05b1df77294a70",
@@ -290,7 +310,8 @@
   },
   "damit_runner/core/hecras.py": {
    "diff": "d0727c4d6f8c79f0469f5983a96f9cff81dbf083e69a8b6afd89e9dbfe2b0ca2",
-   "from": "DamSafety_Runner/core/hecras.py"
+   "from": "DamSafety_Runner/core/hecras.py",
+   "note": "DamIT keeps fill_missing as the breach default (overwrite is opt-in) and the feet-as-metres depth check uses a 1 ft floor."
   },
   "damit_runner/core/hecras_bands.py": {
    "diff": "",
@@ -306,7 +327,8 @@
   },
   "damit_runner/core/hecras_engine.py": {
    "diff": "40ec8f7ccf33a8d3958c72c9b6170eba0143ad7a7fd1d4ee950f61baaaa7eae8",
-   "from": "DamSafety_Runner/core/hecras_engine.py"
+   "from": "DamSafety_Runner/core/hecras_engine.py",
+   "note": "Log tags, the controller batch file and the Wine prefix folder are damit names."
   },
   "damit_runner/core/hecras_fine.py": {
    "diff": "",
@@ -314,7 +336,12 @@
   },
   "damit_runner/core/hecras_model.py": {
    "diff": "3787ad619e7b985cd9e35cfdcfdbc187423eac39277aa8e07ae0b00352abdb91",
-   "from": "DamSafety_Runner/core/hecras_model.py"
+   "from": "DamSafety_Runner/core/hecras_model.py",
+   "note": "Connection text says DamIT Runner, GDAL opens go through compat, and fill_missing keeps a finished breach opening."
+  },
+  "damit_runner/core/hecras_notch.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/hecras_notch.py"
   },
   "damit_runner/core/hecras_package.py": {
    "diff": "",
@@ -338,11 +365,13 @@
   },
   "damit_runner/core/impacts.py": {
    "diff": "7d46888a1c43495690563cddc2e9447823122dcf7c8a19b0ec665f5de7a003cd",
-   "from": "DamSafety_Runner/core/impacts.py"
+   "from": "DamSafety_Runner/core/impacts.py",
+   "note": "NoData sampling uses compat and DamIT's true-hole / WSE-minus-ground rule on coarse grids."
   },
   "damit_runner/core/lisflood.py": {
    "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
-   "from": "DamSafety_Runner/core/lisflood.py"
+   "from": "DamSafety_Runner/core/lisflood.py",
+   "note": "DamIT names, vendored Boann at damit_runner/boann, compat keep-awake, and the LISFLOOD-FP log is checked against the engine version pin."
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -367,11 +396,13 @@
   },
   "damit_runner/core/probabilistic.py": {
    "diff": "1a097aef10bea53007314c5ff0eb7b597a116e04fa53a81b4e359228f6bc8512",
-   "from": "DamSafety_Runner/core/probabilistic.py"
+   "from": "DamSafety_Runner/core/probabilistic.py",
+   "note": "Run-file format ids and the tool name are DamIT, not ndbreach."
   },
   "damit_runner/core/products.py": {
    "diff": "e30962c2e392c65e79345b52ccb2408c2eda1c81fcf3debc317f237b7ac27769",
-   "from": "DamSafety_Runner/core/products.py"
+   "from": "DamSafety_Runner/core/products.py",
+   "note": "Version strings come from compat.versions."
   },
   "damit_runner/core/proposed.py": {
    "diff": "",
@@ -392,11 +423,13 @@
   },
   "damit_runner/core/report_docx.py": {
    "diff": "93aa50645c424ce5f10a92026aad3de2716cdf0a2ff22aa7fe8b89afea3021d2",
-   "from": "DamSafety_Runner/core/report_docx.py"
+   "from": "DamSafety_Runner/core/report_docx.py",
+   "note": "XML through compat, and the dam-point sentence says Inventory point rather than DWR point."
   },
   "damit_runner/core/report_metrics.py": {
    "diff": "44e4b9e61c5defbafde3ef3411336429bb690b1a9d5f2c7e90a60edc5e5057a1",
-   "from": "DamSafety_Runner/core/report_metrics.py"
+   "from": "DamSafety_Runner/core/report_metrics.py",
+   "note": "Suite data, the pack check and dam data are imported from compat."
   },
   "damit_runner/core/reservoir_bed.py": {
    "diff": "",
@@ -404,7 +437,8 @@
   },
   "damit_runner/core/reservoir_carve.py": {
    "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
-   "from": "DamSafety_Runner/core/reservoir_carve.py"
+   "from": "DamSafety_Runner/core/reservoir_carve.py",
+   "note": "GeoTIFF opens go through compat.gdalsafe."
   },
   "damit_runner/core/review_record.py": {
    "diff": "",
@@ -412,7 +446,8 @@
   },
   "damit_runner/core/road_profile.py": {
    "diff": "7b873e13638da8b0a90f95352943e9fef6da0639f6e5e0dcbeab29fd9c12bbfe",
-   "from": "DamSafety_Runner/core/road_profile.py"
+   "from": "DamSafety_Runner/core/road_profile.py",
+   "note": "GeoTIFF opens go through compat.gdalsafe."
   },
   "damit_runner/core/run_health.py": {
    "diff": "",
@@ -420,7 +455,8 @@
   },
   "damit_runner/core/run_params.py": {
    "diff": "a6965d3eff8c916bdf29f2757b616e8ae09dd830a696a4fd8319ae1991f8844f",
-   "from": "DamSafety_Runner/core/run_params.py"
+   "from": "DamSafety_Runner/core/run_params.py",
+   "note": "The resume hint names damit_run:finishanuga."
   },
   "damit_runner/core/runlock.py": {
    "diff": "",
@@ -428,19 +464,23 @@
   },
   "damit_runner/core/selftest.py": {
    "diff": "0f17894bbd721a31e0aacb2690df58959669e15a6a5750208b2e3aa7fc5c8852",
-   "from": "DamSafety_Runner/core/selftest.py"
+   "from": "DamSafety_Runner/core/selftest.py",
+   "note": "DamIT names, compat GDAL, and land-cover Manning comes from data_conventions rather than nd_data."
   },
   "damit_runner/core/sensitivity.py": {
    "diff": "e138ed895aee636a032e1843bd9d26720662359bc7c36acccc2a8493bdb7ef22",
-   "from": "DamSafety_Runner/core/sensitivity.py"
+   "from": "DamSafety_Runner/core/sensitivity.py",
+   "note": "The preview class uses DamIT Hazard's catalog, not the North Dakota hazard chart."
   },
   "damit_runner/core/sgc.py": {
    "diff": "c2fddb46c5629f7fd0764032a770630c12817c87390e206cd9d090816840357f",
-   "from": "DamSafety_Runner/core/sgc.py"
+   "from": "DamSafety_Runner/core/sgc.py",
+   "note": "Bieger 2015 (conterminous US) stays the default channel curve; the North Dakota gauge curve is selectable."
   },
   "damit_runner/core/solve_gate.py": {
    "diff": "5687c1f38492c1a29ab4b120ca0b20a245acfeb57a20131075ea30efa320a88f",
-   "from": "DamSafety_Runner/core/solve_gate.py"
+   "from": "DamSafety_Runner/core/solve_gate.py",
+   "note": "In-process engines resolve into the vendored Boann copy at damit_runner/boann."
   },
   "damit_runner/core/stoprule.py": {
    "diff": "",
@@ -452,7 +492,8 @@
   },
   "damit_runner/core/structures.py": {
    "diff": "c8230c960199275188146e55850acdf7a1fd828c5ace1482469468f8798bccd7",
-   "from": "DamSafety_Runner/core/structures.py"
+   "from": "DamSafety_Runner/core/structures.py",
+   "note": "Vertical datum conversion is imported from compat, not damsuite."
   },
   "damit_runner/core/td39.py": {
    "diff": "",
@@ -468,7 +509,8 @@
   },
   "damit_runner/core/units.py": {
    "diff": "2e9d39beb135656b18f121981424401d80c90c6ffa21ee6896ee713275438d32",
-   "from": "DamSafety_Runner/core/units.py"
+   "from": "DamSafety_Runner/core/units.py",
+   "note": "The unit note does not cite North Dakota DWR practice."
   },
   "damit_runner/core/vdatum_run.py": {
    "diff": "669b9607a37127aec94e7f50764864853b7c2a85dcc50fbe94eab81274869524",
@@ -477,7 +519,8 @@
   },
   "damit_runner/core/verification.py": {
    "diff": "26e26aebe7017625aa7e2590c69f47e778e1c71406c39f0c1b8b1399723a3c2d",
-   "from": "DamSafety_Runner/core/verification.py"
+   "from": "DamSafety_Runner/core/verification.py",
+   "note": "Verification and validation headers name DamIT Runner."
   },
   "damit_runner/core/wallclock.py": {
    "diff": "",
@@ -488,16 +531,18 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "1fdf49f6c68e2026fb506cb0728158b5b1d172f264ac817d7a057b9b5a77af7c",
-   "from": "DamSafety_Runner/core/workflow.py"
+   "diff": "40caf508c2db0b2914b356c66cbae1e966f4d653a1c50bb2965b3dd5f92cea1c",
+   "from": "DamSafety_Runner/core/workflow.py",
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
-   "from": "DamSafety_Runner/core/breach.py"
+   "from": "DamSafety_Runner/core/breach.py",
+   "note": "douglas_peucker is imported from flood.geom, not flood.terrain."
   }
  },
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "9de2ca19671af9e0e1c75e63dd2f82b9829c2212"
+ "synced_to": "4a0310e4ce4de4ed5b369d3dca58b8db104f9707"
 }

@@ -165,6 +165,19 @@ BARREL_GIS_ENV = "NDBREACH_HECRAS_BARREL_GIS"
 BARREL_REACH_CELLS = 1.0
 DEPTH_BLOCKED_ENV = "NDBREACH_HECRAS_CULVERT_DEPTH_BLOCKED"
 BLOCKED_MAX_FRAC = 0.9
+# 3.155.0: each barrel GIS end in a full-size cell (HEC-RAS 2D guidance: connect culvert ends to
+# full cells with normal volumes, not small edge cells; Absaraka hec_3137_g14's step cycling sat in
+# the 50 ft band cells beside culvert connections). A cell is full at BARREL_FULL_FRAC of the
+# nominal cell area; an end in a smaller cell moves outward along its barrel to the lowest ground
+# within one cell past the first full cell, no farther than BARREL_ANCHOR_MAX_CELLS cells.
+BARREL_ANCHOR_ENV = "NDBREACH_HECRAS_BARREL_ANCHOR"
+BARREL_FULL_FRAC = 0.5
+BARREL_ANCHOR_MAX_CELLS = 3.0
+
+
+def barrel_anchor(environ=None):
+    """3.155.0: True (default) = barrel GIS ends sit in full-size cells."""
+    return _env_flag(BARREL_ANCHOR_ENV, True, environ)
 
 
 def barrel_gis(environ=None):
@@ -465,6 +478,9 @@ class Model:
         # [{'name', 'line', 'slope'}] (hecras_solver, outflow)
         self.outflow_lines = []
         self.d1d2_maxiter = 0        # 3.10.85: 'UNET D1D2 MaxIter' (hecras_solver)
+        # 3.159.0: None = Advanced Convergence off; else {'ws_max_tol', 'ws_rms_tol',
+        # 'stall_tol'} (hecras_solver adv_*; adv_conv_lines())
+        self.adv_conv = None
         # 3.10.85 (hecras_solver): 'UNET D2 Cores' (0 = all), the 2D initial-condition
         # ramp-up ('UNET D2 TotalICTime' hours, 0 = off; 'RampUpFraction') and the breach
         # progression curve ('linear' | 'sine')
@@ -848,12 +864,34 @@ def _g(v):
     return "{:g}".format(float(v))
 
 
+# 3.159.0: HEC-RAS 6.6+ Advanced Convergence (2D), plan keys read from the string table of
+# HEC-RAS 6.6's Ras.exe (in this order, between 'UNET D2 Max Iterations=' and 'UNET D2
+# Equation='): 'UNET D2 Advanced Convergence=', 'UNET D2 WS Max Tol=', 'UNET D2 WS RMS Tol=',
+# 'UNET D2 WS Stall Tol='. VERIFIED 2026-12-09 against a plan HEC-RAS saved with the box ticked
+# (Nick's PC, absaraka_hecras_1m/ND00199.p01, Program Version=6.10): HEC writes
+# 'UNET D2 Advanced Convergence=-1', 'UNET D2 WS Max Tol=0.15', 'UNET D2 WS RMS Tol=0.002',
+# 'UNET D2 WS Stall Tol=1' (no padding), right after Max Iterations, in both D2 blocks.
+ADV_CONV_ON = "-1"
+
+
+def adv_conv_lines(m):
+    """The four Advanced Convergence plan lines of one D2 block; [] when m.adv_conv is unset
+    (off: the plan is byte-identical to 3.158.0 and earlier)."""
+    a = getattr(m, "adv_conv", None)
+    if not a:
+        return []
+    return ["UNET D2 Advanced Convergence=" + ADV_CONV_ON,
+            "UNET D2 WS Max Tol={}".format(_g(a["ws_max_tol"])),
+            "UNET D2 WS RMS Tol={}".format(_g(a["ws_rms_tol"])),
+            "UNET D2 WS Stall Tol={}".format(_g(a["stall_tol"]))]
+
+
 def _d2_block(m, eq):
     tol = getattr(m, "tolerances", None) or TOLERANCES["default"]
     return ["UNET D2 Name=" + name16(AREA_NAME), "UNET D2 Theta= 1 ", "UNET D2 Theta Warmup= 1 ",
             "UNET D2 Z Tol= {} ".format(_g(tol["d2_ztol"])),
             "UNET D2 Volume Tol= {} ".format(_g(tol["d2_voltol"])),
-            "UNET D2 Max Iterations= {} ".format(int(tol["d2_maxiter"])),
+            "UNET D2 Max Iterations= {} ".format(int(tol["d2_maxiter"]))] + adv_conv_lines(m) + [
             "UNET D2 Equation= {} ".format(eq),
             "UNET D2 TotalICTime=" + (_g(m.ic_time_hr) if getattr(m, "ic_time_hr", 0) else ""),
             "UNET D2 RampUpFraction=" + _g(getattr(m, "ic_ramp_frac", 0.1)),
@@ -1356,6 +1394,74 @@ def _barrel_lines(A, B, stations, length, ground, step, cell):
             ends.append(tuple(round(float(v), 3) for v in pts[k]))
         out.append((ends[0], ends[1]))
     return out
+
+
+def anchor_barrel_ends(points, perimeter, conns, ground, cell, step, frac=BARREL_FULL_FRAC,
+                       max_cells=BARREL_ANCHOR_MAX_CELLS):
+    """3.155.0: move each barrel GIS end that lies in a cell smaller than `frac` x cell^2 (the
+    final computation points' Voronoi cells clipped to the perimeter) outward along its barrel
+    into a full-size cell: the lowest ground from the first full cell to one cell beyond it,
+    within `max_cells` cells of the old end and inside the perimeter. Changes the culverts'
+    'gis' in place. Returns {'ends', 'small', 'moved', 'left': [names], 'moves': [{name,
+    barrel, end, from, to, from_frac, to_frac}]}."""
+    from scipy.spatial import cKDTree
+    from . import boannmesh
+    pts = np.asarray(points, float).reshape(-1, 2)
+    per = np.asarray(perimeter, float)
+    area = boannmesh.cells(pts, per)["area"]
+    full_a = float(frac) * float(cell) ** 2
+    tree = cKDTree(pts)
+    stp = max(float(step), 0.05 * float(cell))
+    ss = np.arange(0.0, float(max_cells) * float(cell) + 0.5 * stp, stp)
+    rep = {"ends": 0, "small": 0, "moved": 0, "left": [], "moves": []}
+    for c in conns:
+        cv = c.get("culvert") or {}
+        if not cv.get("gis"):
+            continue
+        new = []
+        for b, (u, d) in enumerate(cv["gis"], 1):
+            ends = [np.asarray(u, float), np.asarray(d, float)]
+            out = []
+            for k, e in enumerate(ends):
+                rep["ends"] += 1
+                o = ends[1 - k]
+                L = float(np.hypot(*(e - o)))
+                i0 = int(tree.query(e)[1])
+                if area[i0] >= full_a or L <= 0:
+                    out.append(tuple(e))
+                    continue
+                rep["small"] += 1
+                dirn = (e - o) / L
+                ray = e[None, :] + ss[:, None] * dirn[None, :]
+                idx = tree.query(ray)[1]
+                ok = (area[idx] >= full_a) & hbl_inside(ray, per)
+                if not ok.any():
+                    rep["left"].append("{} barrel {}".format(c.get("name"), b))
+                    out.append(tuple(e))
+                    continue
+                s0 = ss[int(np.argmax(ok))]
+                win = ok & (ss >= s0) & (ss <= s0 + float(cell))
+                z = np.asarray(ground(ray[win]), float)
+                j = int(np.nanargmin(z)) if np.isfinite(z).any() else 0
+                p = ray[win][j]
+                new_i = int(tree.query(p)[1])
+                out.append(tuple(round(float(v), 3) for v in p))
+                rep["moved"] += 1
+                rep["moves"].append({"name": c.get("name"), "barrel": b,
+                                     "end": "headwater" if k == 0 else "tailwater",
+                                     "from": [round(float(v), 1) for v in e],
+                                     "to": [round(float(v), 1) for v in p],
+                                     "from_frac": round(float(area[i0]) / float(cell) ** 2, 3),
+                                     "to_frac": round(float(area[new_i]) / float(cell) ** 2, 3)})
+            new.append((out[0], out[1]))
+        cv["gis"] = new
+    return rep
+
+
+def hbl_inside(xy, per):
+    from . import hecras_breaklines as hbl
+    xy = np.asarray(xy, float).reshape(-1, 2)
+    return hbl.inside(xy[:, 0], xy[:, 1], per)
 
 
 def structure_connection(s, line, ground, perimeter, cell, step, units, name, avoid=(),
@@ -5061,6 +5167,60 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
             else:
                 raise HecRasModelError(hstr.PROBLEMS_HEAD + "; ".join(a_fail) + " (build with "
                                        "structure_align_check='warn' to write it anyway)")
+    # 3.155.0: barrel GIS ends in full-size cells, on the final points (before the cell check,
+    # which seats the inverts on the cells the ends now connect to)
+    sinfo["barrel_anchor"] = None
+    if (sinfo["exported"] and barrel_gis() and barrel_anchor()
+            and any((c.get("culvert") or {}).get("gis") for c in sinfo["exported"])):
+        try:
+            from . import hecras_breaklines as hbl_
+            _tr = hstr.read_raster(terrain_tif)
+            ba = anchor_barrel_ends(pts, perim, sinfo["exported"],
+                                    lambda xy: hbl_.bilinear(_tr, xy), cell, tcell)
+        except ImportError:                             # pragma: no cover - no scipy / osgeo
+            ba = None
+        sinfo["barrel_anchor"] = ba
+        if ba and ba["small"]:
+            notes.append("Barrel ends: {} of {} barrel GIS end(s) were in cells under {:.0%} of a "
+                         "full cell; {} moved outward along the barrel to the lowest ground in a "
+                         "full-size cell (HEC-RAS 2D guidance: connect culverts to full cells){}. "
+                         "{}=0 turns this off.".format(
+                             ba["small"], ba["ends"], BARREL_FULL_FRAC, ba["moved"],
+                             "; left in place (no full cell within {:g} cells): {}".format(
+                                 BARREL_ANCHOR_MAX_CELLS, ", ".join(ba["left"]))
+                             if ba["left"] else "", BARREL_ANCHOR_ENV))
+            log(notes[-1])
+    # 3.158.0: culvert notches: a known invert well below its end cell's bed gets a graded
+    # ditch cut into the terrain (core/hecras_notch.py) instead of the culvert being raised
+    sinfo["notches"] = None
+    if sinfo["exported"] and o.get("structure_cell_fit", True):
+        from . import hecras_notch as hnotch
+        if hnotch.notch_on():
+            ck0 = hstr.cells_check(pts, perim, sinfo["exported"], hstr.read_raster(terrain_tif))
+            nplan = hnotch.plan(sinfo["exported"], ck0, cell, units, guesses=hnotch.notch_guess())
+            if nplan:
+                hnotch.cut(terrain_tif, nplan, cell, tcell)
+                done = [n for n in nplan if n.get("cells")]
+                sinfo["notches"] = [{k: v for k, v in n.items() if k != "polygon"}
+                                    for n in nplan]
+                if done:
+                    hnotch.write_geojson(os.path.join(out, "GIS", hnotch.NOTCH_FILE), done,
+                                         crs=_epsg_text(srs))
+                notes.append("Culvert notches: {} barrel end(s) with a known invert {:g} {u} or "
+                             "more below their cell's bed; {} got a graded ditch cut into the "
+                             "terrain (bed at the invert, falling away from the barrel at its "
+                             "own slope, {:.0f} {u}3 removed in all; GIS/{}) instead of the "
+                             "culvert being raised: {}. {}=0 turns this off.".format(
+                                 len(nplan), round(units.from_ft(hnotch.NOTCH_MIN_FT), 2),
+                                 len(done), sum(n["volume"] for n in done), hnotch.NOTCH_FILE,
+                                 "; ".join("{} barrel {} {} (was {:.2f} {u} below, cut up to "
+                                           "{:.2f} {u}, {:.0f} {u} long)".format(
+                                               n["name"], n["barrel"],
+                                               "inlet" if n["end"] == "up" else "outlet",
+                                               n["below"], n["cut_max"], n["length"],
+                                               u=units.len_name) for n in done) or "none",
+                                 hnotch.NOTCH_ENV, u=units.len_name))
+                log(notes[-1])
     if sinfo["exported"] and o.get("structure_cell_fit", True):
         traster = hstr.read_raster(terrain_tif)
         sck = hstr.cells_check(pts, perim, sinfo["exported"], traster)
@@ -5104,7 +5264,10 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
     # breaklines move points after the Voronoi pre-check above), a hard gate, plus the
     # quality figures and GIS/mesh_cells.geojson; and the README's pre-check rows read it
     # (hec_3137_g14's README said "not run (no scipy)" because mesh_check was rebuilt above)
-    bmesh = _boannmesh_final(pts, perim, nominal_cell, ptol, srs, units, out, notes, log)
+    bmesh = _boannmesh_final(pts, perim, nominal_cell, ptol, srs, units, out, notes, log,
+                             ends=[(c.get("name"), e) for c in (sinfo.get("exported") or [])
+                                   for ud in ((c.get("culvert") or {}).get("gis") or [])
+                                   for e in ud], base_cell=cell)
     if bmesh is not None:
         mc = dict(mc or {}, voronoi_precheck=bmesh["check"],
                   nudged=(vfix or {}).get("nudged", 0), removed=(vfix or {}).get("removed", 0),
@@ -5218,6 +5381,9 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
     m.courant = ts
     m.outflow_lines = outflow_lines              # 3.10.85
     m.d1d2_maxiter = int(sv["d1d2_maxiter"])
+    m.adv_conv = ({"ws_max_tol": float(sv["adv_ws_max_tol"]),
+                   "ws_rms_tol": float(sv["adv_ws_rms_tol"]),
+                   "stall_tol": float(sv["adv_stall_tol"])} if sv["adv_conv"] else None)
     m.d2_cores, cores_how = hsol.cores(int(len(pts)), sv)       # 3.10.85
     m.ic_time_hr = float(sv["ic_time_hr"])
     # 3.116.0: the dam connection passes water at the starting pool when its weir (a
@@ -5617,14 +5783,15 @@ def weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, ce
     return r
 
 
-def _boannmesh_final(pts, perim, cell, ptol, srs, units, out, notes, log):
+def _boannmesh_final(pts, perim, cell, ptol, srs, units, out, notes, log, ends=None,
+                     base_cell=None):
     """3.150.0: core/boannmesh.gate on the final computation points (the hard gate HEC-RAS
     would otherwise stop on) + its quality figures; the flagged cells (or all, or none:
     NDBREACH_HECRAS_MESH_CELLS) in GIS/mesh_cells.geojson. None without scipy / osgeo."""
     from . import boannmesh as bmesh
     try:
         g = bmesh.gate(pts, perim, cell, clip=perimeter_clip(perim), perimeter_tol=ptol,
-                       sharp_fail=True)
+                       sharp_fail=True, culvert_ends=ends, base_cell=base_cell)
     except ImportError:                                 # pragma: no cover - no scipy / osgeo
         notes.append("boannmesh: final mesh check not run (no scipy or GDAL in this Python).")
         log(notes[-1])
@@ -5635,6 +5802,7 @@ def _boannmesh_final(pts, perim, cell, ptol, srs, units, out, notes, log):
             "Build with structure_breaklines=False, breaklines=False or mesh_seeds='grid', or "
             "a larger cell size.".format("; ".join(g["why"])))
     res = {"ok": True, "check": g["check"], "quality": g["quality"], "warn": g["warn"],
+           "culvert_ends": g.get("culvert_ends"),
            "cells_file": None}
     if g["warn"]:
         notes.append("WARNING: boannmesh: {} (HEC-RAS usually meshes these; check them in "
@@ -5668,7 +5836,10 @@ def _boannmesh_row(mc, L):
     q = b["quality"]
     return ("{c:,} cells; smallest {s} of a full cell ({sc} under 5 % of their neighbours); "
             "largest size jump across a face {r}x ({rj} over 4x); {pp} points within 2 % of a cell of the "
-            "perimeter; {fl:,} cells flagged{f}").format(
+            "perimeter; {ce}{fl:,} cells flagged{f}").format(
+        ce="{} of {} culvert ends in cells under half a full cell; ".format(
+            b["culvert_ends"]["small"], b["culvert_ends"]["ends"])
+        if (b.get("culvert_ends") or {}).get("ends") else "",
         c=q["cells"], s=q["smallest_cell_fraction"], sc=q["small_cells"],
         r=q["max_neighbour_ratio"], rj=q["size_jumps"], pp=q["points_on_perimeter"],
         fl=q["flagged_cells"],
@@ -5848,6 +6019,19 @@ def write_layout(path, m, srs, bc_slope_how="", P=None, skipped=()):
         layer("Structures from the run", ogr.wkbLineString, rows)
     ds = None
     return path
+
+
+def adv_conv_row(info):
+    """3.159.0: the README row of Advanced Convergence, only when it is on (a default package
+    keeps its README byte for byte)."""
+    sv = (info.get("solver") or {}).get("settings") or {}
+    if not sv.get("adv_conv"):
+        return None
+    return ("| Advanced Convergence (3.159.0) | on (HEC-RAS 6.6+) | WS max tolerance {:g}, RMS "
+            "{:g}, stalling {:g} %; plan key value {} (matches a plan HEC-RAS saved with the "
+            "box ticked). Stops a stalled 2D iteration early; compare a run with it off before "
+            "using it for a breach study |".format(
+                sv["adv_ws_max_tol"], sv["adv_ws_rms_tol"], sv["adv_stall_tol"], ADV_CONV_ON))
 
 
 def solver_row(info):
@@ -6068,6 +6252,7 @@ def write_readme(path, m, info, notes, dam, params):
             "; " + (info.get("solver") or {}).get("time_step_how")
             if (info.get("solver") or {}).get("time_step_how") else "")),
         solver_row(info),
+    ] + ([adv_conv_row(info)] if adv_conv_row(info) else []) + [
         outflow_row(info, L),
         "| Solver tolerances | {} | UNET ZTol {ztol:g}, ZSATol {zsatol:g}; 2D Z {d2_ztol:g}, "
         "volume {d2_voltol:g}, {d2_maxiter} iterations |".format(
