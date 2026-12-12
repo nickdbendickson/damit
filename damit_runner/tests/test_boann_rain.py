@@ -243,21 +243,22 @@ def boann_rain_mass_log_is_a_running_total_and_the_csv_reads_it_once():
 
 @test
 def boann_rain_other_engines_refuse_it():
-    """FV1 adds rain now; the FV2 / DG2 / sub-grid FV engines do not yet (Boann 9.0.0: the old
-    sub-grid local-inertial engine that also refused it is gone; NIT's rain is its own test): they stop with a message rather than run a deck without its rain."""
-    from damit_runner.core.metalflood import engine_fv, engine_subfv
+    """FV1, FV2 (Boann 14.10.0) and DG2 (Boann 14.8.0) add rain; the sub-grid FV engine does not yet
+    (Boann 9.0.0: the old sub-grid local-inertial engine that also refused it is gone; NIT's rain is its
+    own test): it stops with a message rather than run a deck without its rain."""
+    from damit_runner.core.metalflood import engine_subfv
     d = tempfile.mkdtemp()
     try:
         par = _deck(d, _slope(12, 16), free="E")
-        refusers = [lambda p, **k: engine_fv.run_par(p, order=2, **k),    # FV2
-                    lambda p, **k: engine_fv.run_par(p, order=3, **k),    # DG2
-                    engine_subfv.run_par]
-        for run in refusers:
+        refusers = [("sub-grid FV", engine_subfv.run_par)]
+        for name, run in refusers:
             try:
                 run(par, backend="cpu")
                 raise AssertionError("an engine ran a deck with rainfall")
             except mfe.EngineError as e:
                 assert "rainfall" in str(e), str(e)
+                assert "Boann's {} engine".format(name) in str(e), str(e)
+                assert "DG2" in str(e), str(e)
     finally:
         shutil.rmtree(d, True)
 
