@@ -144,6 +144,49 @@ def test_nd_preset_headless():
         assert "data:image/png;base64," in open(os.path.join(out, "damit_hazard_report.html"), encoding="utf-8").read()
 
 
+def _rail(d):
+    from qgis.core import QgsVectorLayer, QgsFeature, QgsGeometry
+    lyr = QgsVectorLayer("LineString?crs=EPSG:32614&field=RROWNER1:string&field=SUBDIV:string&field=NET:string",
+                         "rail", "memory")
+    feats = []
+    for y, owner, sub in ((5200030, "BNSF", "KO"), (5200031, "BNSF", "PROSPER")):
+        f = QgsFeature(lyr.fields())
+        f.setGeometry(QgsGeometry.fromWkt("LINESTRING(500000 {0},500100 {0})".format(y)))
+        f.setAttributes([owner, sub, "M"])
+        feats.append(f)
+    lyr.dataProvider().addFeatures(feats)
+    return lyr
+
+
+def test_rail_trains_default_lookup_and_explicit_override():
+    """0.9.0 (PierreD ruling 2026-11-10): BNSF KO takes 15 trains/day from the shipped lookup -> M9a High, as
+    DamSafety scored DWR-2801; an explicit RAIL_TRAINS_LOOKUP replaces the default."""
+    _app()
+    d = tempfile.mkdtemp(prefix="damit_rail_")
+    dep, vel = _rasters(d)
+    from damit_hazard.engine import catalog as C
+    pids = [None] + list(C.load()["presets"])
+    base = {"PRESET": pids.index("ND"), "RUN_SCENARIO": 3, "MODEL_DIM": 0, "DEPTH": dep, "VELOCITY": vel,
+            "METRES": True, "RAIL": _rail(d)}
+    out = os.path.join(d, "out")
+    res = _alg_run(dict(base, OUTPUT=out))
+    rep = json.load(open(os.path.join(out, "damit_hazard_report.json"), encoding="utf-8"))
+    m9 = sorted(h["class"] for h in rep["hits"] if h["method"] == "M9a")
+    assert m9 == [2, 3], rep["hits"]
+    assert res["CLASS"] == "High", res
+    codes = {f["code"] for f in rep["flags"]}
+    assert "trains_lookup_ruled" in codes and "trains_unknown" in codes and "trains_lookup" not in codes
+    mine = os.path.join(d, "mine.csv")
+    with open(mine, "w", encoding="utf-8") as fh:
+        fh.write("field,value,trains_per_day,source\nRROWNER1&SUBDIV,BNSF&KO,4,local count\n")
+    out2 = os.path.join(d, "out2")
+    res = _alg_run(dict(base, OUTPUT=out2, RAIL_TRAINS_LOOKUP=mine))
+    rep = json.load(open(os.path.join(out2, "damit_hazard_report.json"), encoding="utf-8"))
+    assert sorted(h["class"] for h in rep["hits"] if h["method"] == "M9a") == [2, 2]
+    assert res["CLASS"] == "Medium", res
+    assert "trains_lookup" in {f["code"] for f in rep["flags"]}
+
+
 def test_chart_source_label_and_runner_names():
     """SOURCE_LABEL names the source (DSS-WISE); a model run's 'Depth (Max).tif' is the Runner's."""
     _app()

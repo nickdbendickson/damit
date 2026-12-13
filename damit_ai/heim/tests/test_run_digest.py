@@ -370,6 +370,17 @@ class TestHazardDrivers(Base):
         self.assertNotIn("RAIL_TRAINS", ids(d))
         self.assertEqual(d["checks"]["hazard"]["rail_ko_trains_per_day"], 15.0)
 
+    def test_shipped_default_lookup_row_is_read_as_the_ko_row(self):
+        run, dam = FX.make_run(self.root, hazard=True)
+        lk = os.path.join(self.root, "rail_lookup.csv")
+        for trains, quiet in ((15, True), (8, False)):
+            with open(lk, "w", newline="") as f:
+                f.write("field,value,trains_per_day,source,ruling\nRROWNER1&SUBDIV,BNSF&KO,%g,x,2026-11-10\n" % trains)
+            d = RD.build_digest(run, dam_folder=dam)
+            self.assertEqual("RAIL_TRAINS" in ids(d), not quiet)
+            if quiet:
+                self.assertEqual(d["checks"]["hazard"]["rail_ko_trains_per_day"], 15.0)
+
     def test_bnsf_ko_lookup_that_is_not_15_is_flagged(self):
         d = self.digest({"hazard": True, "trains_ko": 8.0})
         f = [x for x in d["flags"] if x["id"] == "RAIL_TRAINS"][0]

@@ -68,9 +68,11 @@ the model can be asked directly, with nothing looked up (`heim-chat --bare`, or 
 - **Early passes may let water out of the model domain edge.** The Runner grows the domain while water leaves the
   border of the computation grid (the *model domain edge*; it is not the breach and not dam leakage), so edge outflow in
   pass 1-2 followed by a clean final pass is normal (WATCH); a leaking final pass is not.
-- **BNSF KO subdivision = 15 trains per day** (the DamSafety value) for the M9a / M9b rail checks, passed as
-  `RAIL_TRAINS_LOOKUP` (`field,value,trains_per_day,source` = `SUBDIV,KO,15,...`). Other lines without a value
-  stay flagged.
+- **BNSF KO subdivision = 15 trains per day** (the DamSafety value, PierreD's ruling 2026-11-10) for the M9a / M9b rail
+  checks. Since Hazard 0.9.0 it ships as the default lookup (`RROWNER1&SUBDIV` = `BNSF&KO`, reported as INFO
+  `trains_lookup_ruled`), used when no `RAIL_TRAINS_LOOKUP` is given. A `RAIL_TRAINS_LOOKUP` CSV
+  (`field,value,trains_per_day,source[,ruling]`) replaces it entirely, so keep the KO row in it. Other lines without
+  a value stay flagged (`trains_unknown`).
 - **Judgment zone = Medium in ND** (the TM-11 judgment zone counts as Medium in the ND preset).
 - **Receptors on NoData (Hazard 0.2.6, 0.4.3, 0.4.4, 0.4.5).** When the cell under a structure (or every cell of its footprint) is NoData
   and a neighbour is wet, neighbourhood sampling applies only on a grid coarser than 20 m (`NODATA_NEIGHBOURHOOD_MIN_CELL_M`).

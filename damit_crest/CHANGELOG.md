@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-13 (rail trains per day default)
+
+- **Rail trains per day.** DamIT Hazard 0.9.0 ships a default lookup (BNSF KO subdivision = 15 trains a day, PierreD's
+  ruling 2026-11-10), used when the dam has no `railTrainsLookup` and `DAMIT_RAIL_TRAINS_LOOKUP` is empty. A lookup you
+  give replaces it. The desk's rail log line and `docs/HANDOFF.md` say so; nothing else in the desk changes.
+
 ## 2026-12-07 (CRS and units review)
 
 - **NGVD29 to NAVD88 shift outside North Dakota (fix).** The desktop server's `/api/vertcon` asked pyproj to transform

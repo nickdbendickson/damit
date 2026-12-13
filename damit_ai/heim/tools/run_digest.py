@@ -1512,7 +1512,8 @@ def check_hazard(report_json, fl, rail_lookup=None, th=THRESHOLDS):
     ko = None
     if lk:
         for row in read_lookup_rows(lk):
-            if (row.get("field") or "").strip().upper() == "SUBDIV" and (row.get("value") or "").strip().upper() == "KO":
+            if (row.get("field") or "").strip().upper() in ("SUBDIV", "RROWNER1&SUBDIV") and \
+                    (row.get("value") or "").strip().upper() in ("KO", "BNSF&KO"):
                 ko = _num(row.get("trains_per_day"))
     if counts.get("trains_unknown"):
         fl.add("RAIL_TRAINS", WATCH, "hazard", "%d rail line(s) have no trains/day" % counts["trains_unknown"],

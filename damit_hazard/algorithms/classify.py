@@ -259,8 +259,8 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             "CHARTS_JSON", "Extra digitized TM-11 charts (JSON)", behavior=compat.FILE_FILE,
             extension="json", optional=True))
         self.addParameter(QgsProcessingParameterFile(
-            "RAIL_TRAINS_LOOKUP", "Rail trains per day lookup (CSV: field, value, trains_per_day, source; "
-            "no default; values used are flagged as needing a ruling)", behavior=compat.FILE_FILE,
+            "RAIL_TRAINS_LOOKUP", "Rail trains per day lookup (CSV: field, value, trains_per_day, source[, ruling]; "
+            "empty = the shipped default, BNSF KO 15/day; rows without a ruling are flagged)", behavior=compat.FILE_FILE,
             extension="csv", optional=True))
         self.addParameter(QgsProcessingParameterFeatureSource(
             "USA_STRUCTURES", "USA Structures building footprints (FEMA / ORNL; optional): each structure point is "
@@ -804,14 +804,13 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                     spec["terrain"] = os.path.join(base, spec["terrain"])
                 run_specs.append(spec)
             layers_info.append(_stat(extra, "extra runs"))
-        trains_rows = []
         trains_path = self.parameterAsFile(p, "RAIL_TRAINS_LOOKUP", context)
-        if trains_path:
-            try:
-                trains_rows = rail_lookup.load(trains_path)
-            except (OSError, ValueError) as e:
-                raise QgsProcessingException(str(e))
-            layers_info.append(_stat(trains_path, "rail trains lookup", "{} row(s)".format(len(trains_rows))))
+        try:
+            trains_rows, self._trains_where = rail_lookup.rows_for(trains_path or None)
+        except (OSError, ValueError) as e:
+            raise QgsProcessingException(str(e))
+        layers_info.append(_stat(trains_path or rail_lookup.DEFAULT_FILE, "rail trains lookup",
+                                 "{} row(s), {}".format(len(trains_rows), self._trains_where)))
         dom_src = self.parameterAsSource(p, "DOMAIN", context)
         self._domain_src = dom_src
         self._domain_on = dom_src is not None
@@ -833,10 +832,7 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 self._usa_check(usa_src, usa_tol, recs, QgsRasterLayer(paths["depth"], "depth").crs(),
                                 context, feedback, layers_info if i == 0 else None,
                                 sample=(paths, spec.get("metres", metres), cfg))
-                filled = rail_lookup.apply(recs, trains_rows)
-                if filled:
-                    feedback.pushWarning("{} rail receptor(s) took trains per day from RAIL_TRAINS_LOOKUP: {}".format(
-                        filled, rail_lookup.RULING_NOTE))
+                self._note_trains(feedback, recs, rail_lookup.apply(recs, trains_rows))
             geoms.update(g)
             for r in recs:
                 if r.get("depth_ft") is not None and (r["id"] not in best or
@@ -1008,11 +1004,17 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
             crs = QgsRasterLayer(item["paths"]["depth"], "depth").crs()
             self._usa_check(usa_src, usa_tol, recs, crs, context, feedback, layers_info if i == 0 else None,
                             sample=(item["paths"], item["spec"].get("metres", metres), cfg))
-            filled = rail_lookup.apply(recs, trains_rows)
-            if filled:
-                feedback.pushWarning("{} rail receptor(s) took trains per day from RAIL_TRAINS_LOOKUP: {}".format(
-                    filled, rail_lookup.RULING_NOTE))
+            self._note_trains(feedback, recs, rail_lookup.apply(recs, trains_rows))
         return sampled, False
+
+    def _note_trains(self, feedback, recs, filled):
+        if not filled:
+            return
+        unruled = sum(1 for r in recs if r.get("trains_needs_ruling"))
+        feedback.pushInfo("{} rail receptor(s) took trains per day from the rail trains lookup ({})".format(
+            filled, self._trains_where))
+        if unruled:
+            feedback.pushWarning("{} of them from rows without a ruling: {}".format(unruled, rail_lookup.RULING_NOTE))
 
     def _sample_runs(self, run_specs, sources, metres, terrain_path, terrain_units, cfg,
                      layers_info, context, feedback):
