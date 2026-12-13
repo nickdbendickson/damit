@@ -321,6 +321,14 @@
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_breaklines.py"
   },
+  "damit_runner/core/hecras_bridges.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/hecras_bridges.py"
+  },
+  "damit_runner/core/hecras_corners.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/hecras_corners.py"
+  },
   "damit_runner/core/hecras_crest.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_crest.py"
@@ -544,5 +552,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "17030697fd2fe382250deaed2f738e44a3483056"
+ "synced_to": "54d1a8e547e2ed84b4fd60b1ea2638661767f98d"
 }
