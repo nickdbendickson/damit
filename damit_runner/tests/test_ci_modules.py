@@ -19,6 +19,7 @@ SCIPY = (
     "test_dem_hole_fill",
     "test_reservoir_bed",
     "test_reservoir_us",
+    "test_hecras_a3_fixes",
 )
 
 
