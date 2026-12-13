@@ -1416,25 +1416,6 @@ def metalflood_point_source_volume_matches_hydrograph():
         shutil.rmtree(d, True)
 
 
-if __name__ == "__main__":
-    # Repo audit 2026-11-23: every test this module registers, in file order. The hand-kept list
-    # this replaced sat in the middle of the file, so the tests defined below it never ran here
-    # (the macOS Metal CI job runs this file), and it had left out
-    # metalflood_fv2_gpu_matches_cpu_build_and_repeats_exactly, the one GPU-vs-CPU check of FV2.
-    from damit_runner.tests._dwr_registry import MODEL_TESTS, TESTS
-    fails = 0
-    for fn in [f for f in TESTS + MODEL_TESTS if f.__module__ == __name__]:
-        try:
-            fn()
-            print("ok    ", fn.__name__)
-        except Skip as e:
-            print("skip  ", fn.__name__, "({})".format(e))
-        except Exception:
-            import traceback
-            fails += 1
-            print("FAIL  ", fn.__name__)
-            traceback.print_exc()
-    sys.exit(1 if fails else 0)
 from damit_runner.tests._dwr_registry import make_case  # noqa: E402
 
 DamSafetyTests = make_case(__name__)
