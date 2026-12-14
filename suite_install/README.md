@@ -14,6 +14,11 @@ and macOS (Apple Silicon or Intel, macOS 13+):
 | **DamIT Desk** (the `damit-desk` repository): the one desk, with a United States and a North Dakota profile, on the `ndqgis` env; it opens in the browser. It replaces DamIT Crest and the North Dakota Crest desk (PierreD, 2026-11-22) | `~/dam-suite/damit_desk` |
 | A launcher per QGIS profile, one per desk profile, `build-offline-pack.sh`, and the Absaraka Dam (DWR-2801) run folder | `~/dam-suite` |
 
+The DamSafety profile's Dams folder (results, Suite setup) is set to DamSafety's own default
+`~/DamSafety/Dams` (Windows `%USERPROFILE%\DamSafety\Dams`; with a sandbox, the sandbox's `DamSafety/Dams`; `DAMSUITE_DAMS_FOLDER` overrides it), not
+the Absaraka run folder. A Dams folder you already chose is kept; only an empty one, or the Absaraka
+folder that earlier installs set, is replaced.
+
 Everything installs for you only: **no sudo or admin, no pip, no system packages.** Your data
 folders, offline packs and other QGIS profiles are not touched.
 
