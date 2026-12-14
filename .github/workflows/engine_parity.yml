@@ -4,7 +4,10 @@ name: engine_parity
 # Boann (the flood engine + terrain conditioner) is not a port but a byte-identical vendored copy at damit_runner/boann,
 # pinned to DWR_Plugins' DamSafety_Core/boann by damit_runner/BOANN.lock (DamIT Runner 0.11.0); the boann-* jobs check it.
 # scripts/check_engine_parity.py compares every ported file with its original (damit_runner/PARITY.json holds the
-# accepted differences).
+# accepted differences). Ports outside the runner and Finder are single-file pairs in that script (Hazard's
+# evaluation cache and fast sampler, the vendored window widgets, Screener run lock and pack terrain, Core's
+# display units, shared defaults and unit widgets, and the unit tests that travel with them). Their paths are
+# in the filters below, so an edit to one of them runs this gate.
 #   pull request / push: against the DamSafety commit PARITY.json was recorded at, so an edit to a ported file
 #                        has to be acknowledged (re-record with --update);
 #   daily:               against DamSafety's main, so a DamSafety fix that was not ported shows up within a day.
@@ -16,10 +19,22 @@ on:
   push:
     branches: [main]
     paths: ["damit_runner/**", "damit_finder/**", "scripts/check_engine_parity.py", "tests/test_engine_parity.py",
-            "scripts/boann_sync.py", ".github/workflows/engine_parity.yml"]
+            "scripts/boann_sync.py", ".github/workflows/engine_parity.yml",
+            "damit_hazard/evalcache.py", "damit_hazard/sampling/fastsample.py",
+            "damit_hazard/ui/tokens.py", "damit_hazard/ui/ui_fit.py", "damit_hazard/ui/ui_widgets.py",
+            "damit_screener/core/runlock.py", "damit_screener/core/pack_terrain.py",
+            "damit_core/lib/display_units.py", "damit_core/lib/shared_defaults.py", "damit_core/lib/unit_widgets.py",
+            "damit_core/tests/qgis_unit_dialog_check.py", "damit_core/tests/qgis_unit_windows_check.py",
+            "damit_core/tests/test_display_units.py"]
   pull_request:
     paths: ["damit_runner/**", "damit_finder/**", "scripts/check_engine_parity.py", "tests/test_engine_parity.py",
-            "scripts/boann_sync.py", ".github/workflows/engine_parity.yml"]
+            "scripts/boann_sync.py", ".github/workflows/engine_parity.yml",
+            "damit_hazard/evalcache.py", "damit_hazard/sampling/fastsample.py",
+            "damit_hazard/ui/tokens.py", "damit_hazard/ui/ui_fit.py", "damit_hazard/ui/ui_widgets.py",
+            "damit_screener/core/runlock.py", "damit_screener/core/pack_terrain.py",
+            "damit_core/lib/display_units.py", "damit_core/lib/shared_defaults.py", "damit_core/lib/unit_widgets.py",
+            "damit_core/tests/qgis_unit_dialog_check.py", "damit_core/tests/qgis_unit_windows_check.py",
+            "damit_core/tests/test_display_units.py"]
   schedule:
     - cron: "17 11 * * *"
   workflow_dispatch:

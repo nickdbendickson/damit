@@ -20,6 +20,8 @@ identically on both sides leaves it untouched. After porting a DamSafety change,
 deliberate DamIT-only edit, re-record with --update and commit PARITY.json with the change.
 A pair may carry a "note" saying why its difference changed (e.g. a DamSafety commit ported ahead of
 synced_to); --note PATH=TEXT sets it, and --update keeps a pair's note while its difference is unchanged.
+Ports that are not kept as whole-file pairs are listed under "forks" (path, from, reason). --update
+leaves that list alone. A fork that is also a pair, or an entry with no reason, is drift.
 
     python3 scripts/check_engine_parity.py --dwr /path/to/DWR_Plugins            # exit 1 on drift
     python3 scripts/check_engine_parity.py --dwr /path/to/DWR_Plugins --update   # re-record
@@ -49,7 +51,9 @@ FOLDERS = (
     ("damit_runner/core", "DamSafety_Runner/core", False),
     ("damit_finder", "DamSafety_Finder", True),
 )
-# single files that moved or were renamed in the port
+# single files that moved or were renamed in the port, including ports that live outside
+# damit_runner/ and damit_finder/ (Hazard, Screener, Core). A same-named file that was rewritten
+# on purpose is not listed here; it is a "forks" entry in PARITY.json.
 FILES = (
     ("damit_runner/flood/breach.py", "DamSafety_Runner/core/breach.py"),
     ("damit_runner/algorithms/engine.py", "DamSafety_Runner/algorithms.py"),
@@ -57,6 +61,19 @@ FILES = (
     # Boann (core/metalflood, core/metalterrain) is not a port: since DamIT Runner 0.11.0 it is the
     # byte-identical copy at damit_runner/boann, pinned by damit_runner/BOANN.lock and checked by
     # scripts/boann_sync.py (engine_parity.yml's boann-lock job), not by this gate.
+    ("damit_hazard/evalcache.py", "DamSafety_Hazard/evalcache.py"),
+    ("damit_hazard/sampling/fastsample.py", "DamSafety_Hazard/fastsample.py"),
+    ("damit_hazard/ui/tokens.py", "DamSafety_Core/ui/tokens.py"),
+    ("damit_hazard/ui/ui_fit.py", "DamSafety_Core/ui/ui_fit.py"),
+    ("damit_hazard/ui/ui_widgets.py", "DamSafety_Core/ui/ui_widgets.py"),
+    ("damit_screener/core/pack_terrain.py", "DamSafety_Screening/core/pack_terrain.py"),
+    ("damit_screener/core/runlock.py", "DamSafety_Runner/core/runlock.py"),
+    ("damit_core/lib/display_units.py", "DamSafety_Core/damsuite/display_units.py"),
+    ("damit_core/lib/shared_defaults.py", "DamSafety_Core/damsuite/shared_defaults.py"),
+    ("damit_core/lib/unit_widgets.py", "DamSafety_Core/ui/unit_widgets.py"),
+    ("damit_core/tests/qgis_unit_dialog_check.py", "DamSafety_Core/tests/qgis_unit_dialog_check.py"),
+    ("damit_core/tests/qgis_unit_windows_check.py", "DamSafety_Core/tests/qgis_unit_windows_check.py"),
+    ("damit_core/tests/test_display_units.py", "DamSafety_Core/tests/test_display_units.py"),
 )
 # DamSafety folders whose NEW modules must be looked at: a module there that DamIT has neither
 # ported nor listed under "not_ported" in PARITY.json is drift (a ported file may import it).
@@ -168,7 +185,35 @@ def check(dwr, record, root=ROOT):
             counts["drift"] += 1
             problems.append("{}: a DamSafety module DamIT has not ported. Port it, or list it under 'not_ported' "
                             "in PARITY.json if DamIT does not need it.".format(mod))
+    for item in fork_problems(record, set(now) | set(rec), root):
+        counts["drift"] += 1
+        problems.append(item)
     return problems, counts
+
+
+def fork_problems(record, paired, root=ROOT):
+    """Problems in the forks list: a port that is not kept as a whole-file pair, with a reason."""
+    forks = record.get("forks") or []
+    if not isinstance(forks, list):
+        return ["forks: must be a list of {path, from, reason}"]
+    out, seen = [], set()
+    for fork in forks:
+        if not isinstance(fork, dict):
+            out.append("forks: an entry is not an object")
+            continue
+        path, origin = fork.get("path") or "", fork.get("from") or ""
+        reason = (fork.get("reason") or "").strip()
+        if not path or not origin or not reason:
+            out.append("forks: an entry needs path, from and a reason ({})".format(path or fork))
+            continue
+        if path in seen:
+            out.append("{}: listed twice under forks".format(path))
+        seen.add(path)
+        if path in paired:
+            out.append("{}: listed under forks and also recorded as a pair".format(path))
+        if not os.path.isfile(os.path.join(root, path)):
+            out.append("{}: listed under forks but the file is gone".format(path))
+    return out
 
 
 def update(dwr, root=ROOT, path=RECORD, keep_not_ported=None, notes=None):
@@ -179,12 +224,15 @@ def update(dwr, root=ROOT, path=RECORD, keep_not_ported=None, notes=None):
     except (OSError, ValueError):
         old = {}
     not_ported = sorted(set(unported(dwr, root)) if keep_not_ported is None else set(keep_not_ported))
+    forks = old.get("forks") if isinstance(old.get("forks"), list) else []
     rec = {
         "schema": "damit.engine_parity", "schema_version": 1,
         "about": "Recorded differences between DamIT's ported files and their DamSafety originals. Written by "
-                 "scripts/check_engine_parity.py --update; do not edit the hashes by hand.",
+                 "scripts/check_engine_parity.py --update; do not edit the hashes by hand. "
+                 "forks lists ports that are not kept as whole-file pairs, each with a reason.",
         "source": SOURCE_REPO,
         "synced_to": _commit(dwr) or old.get("synced_to", ""),
+        "forks": forks,
         "not_ported": not_ported,
         "pairs": measure(dwr, root),
     }
