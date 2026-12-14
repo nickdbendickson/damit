@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+# `discharge_m3s` is a CSV column name read by hydro_stats() in damit_runner/core/solve_gate.py (the
+# discharge column of a hydrograph CSV), not a credential. gitleaks' generic-api-key rule flags the
+# `key_q = "discharge_m3s"` assignment. Exact literal only, matched against the extracted secret:
+# never a path suppression of solve_gate.py, which could hide a real secret committed there.
+description = "discharge_m3s CSV column (not a credential)"
+regexTarget = "secret"
+regexes = ['''^discharge_m3s$''']

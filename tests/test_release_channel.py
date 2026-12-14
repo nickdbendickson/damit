@@ -88,13 +88,28 @@ class BoannWindowsEngineShips(unittest.TestCase):
         with open(os.path.join(ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
             rel = f.read()
         self.assertIn("uses: ./.github/workflows/boann_windows.yml", rel)
-        self.assertIn("needs: boann-windows", rel)
         self.assertIn("name: boann-cpu-windows-x64", rel)
         self.assertIn("path: damit_runner/boann/hydro/prebuilt", rel)
         with open(os.path.join(ROOT, ".github", "workflows", "boann_windows.yml"), encoding="utf-8") as f:
             wf = f.read()
         self.assertIn("workflow_call:", wf)
         self.assertIn("scripts/boann_windows_check.py", wf)
+
+    def test_release_needs_every_test_workflow(self):
+        # a tag must not publish plugins whose own suites did not pass
+        import re
+        wf_dir = os.path.join(ROOT, ".github", "workflows")
+        with open(os.path.join(wf_dir, "release.yml"), encoding="utf-8") as f:
+            rel = f.read()
+        m = re.search(r"^  release:\n(?:    .*\n)*?    needs: \[([^\]]*)\]", rel, re.M)
+        self.assertTrue(m, "release job has no needs: [...] list")
+        needs = {n.strip() for n in m.group(1).split(",")}
+        for wf in ("damit_suite", "damit_runner", "damit_hazard", "damit_models", "damit_heim", "boann_windows"):
+            self.assertIn("uses: ./.github/workflows/%s.yml" % wf, rel)
+            with open(os.path.join(wf_dir, wf + ".yml"), encoding="utf-8") as f:
+                self.assertIn("workflow_call:", f.read(), wf)
+        for job in re.findall(r"^  (\w[\w-]*):\n    uses: \./\.github/workflows/", rel, re.M):
+            self.assertIn(job, needs, "release does not wait for " + job)
 
     def test_prebuilt_never_committed_or_vendored(self):
         with open(os.path.join(ROOT, ".gitignore"), encoding="utf-8") as f:

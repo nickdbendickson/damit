@@ -5,6 +5,9 @@ name: Release
 #   https://nickdbendickson.github.io/damit/plugins.xml
 # (Plugins > Manage and Install Plugins > Settings > Add; README "Get started").
 #
+# Needs every plugin suite (damit_suite, damit_runner, damit_hazard, damit_models, damit_heim) and
+# boann-windows to pass first.
+#
 # Starts on a tag v* (git tag v0.8.0 && git push origin v0.8.0) or by hand (Actions > Release >
 # Run workflow: the release is then a draft named after the commit, for a look at the assets
 # without publishing anything to QGIS).
@@ -30,29 +33,45 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write          # create the release, push gh-pages
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
+  # damit's own test suites run first (each is the same workflow that gates pull requests, called here
+  # with workflow_call), so a tag cannot publish an untested plugin repository. The QGIS 4 leg in
+  # damit_suite is continue-on-error and does not block.
+  suite:
+    uses: ./.github/workflows/damit_suite.yml
+  runner:
+    uses: ./.github/workflows/damit_runner.yml
+  hazard:
+    uses: ./.github/workflows/damit_hazard.yml
+  models:
+    uses: ./.github/workflows/damit_models.yml
+  heim:
+    uses: ./.github/workflows/damit_heim.yml
+
   boann-windows:
     uses: ./.github/workflows/boann_windows.yml
 
   release:
-    needs: boann-windows
+    needs: [suite, runner, hazard, models, heim, boann-windows]
+    permissions:
+      contents: write      # create the release, push gh-pages
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Packaging checks (metadata readable by QGIS, zips and plugins.xml round-trip)
         run: python3 -m unittest -v tests.test_release_channel tests.test_metadata_suite
       - name: Boann's Windows CPU libraries (checked on Windows by boann-windows)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: boann-cpu-windows-x64
           path: damit_runner/boann/hydro/prebuilt
@@ -80,7 +99,7 @@ jobs:
           touch pages/.nojekyll
           cp pages/plugins.xml dist/plugins.xml
       - name: GitHub Release (a draft when started by hand)
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('manual-{0}', github.sha) }}
           name: DamIT ${{ github.ref_name }}
@@ -101,7 +120,7 @@ jobs:
             dist/plugins.xml
       - name: Publish plugins.xml to gh-pages (the QGIS plugin repository)
         if: github.ref_type == 'tag'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages
