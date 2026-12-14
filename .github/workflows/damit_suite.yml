@@ -15,6 +15,10 @@ on:
             "damit_runner/core/anuga_dtdiag.py", "damit_runner/core/wallclock.py", "damit_runner/core/anuga_model.py",
             "damit_runner/flood/rasters.py", "damit_runner/flood/terrain3dep.py", "damit_runner/compat/gdalsafe.py",
             "damit_runner/tests/test_gdal_mode.py", "scripts/sync_pmp_runner_shared.py", ".github/workflows/damit_suite.yml"]
+  workflow_call:          # release.yml runs this suite before it publishes
+
+permissions:
+  contents: read
 
 env:
   # DamIT Hazard 0.6.0: tests never look address points up online
@@ -25,8 +29,8 @@ jobs:
     name: Core, Setup, Data, Hazard Lite, PMP (no QGIS)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: numpy (Green-Ampt tests)
@@ -44,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     container: qgis/qgis:3.34
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: QGIS Python is importable (else the QGIS tests would only skip)
         run: python3 -c "import qgis.core, osgeo.gdal, numpy"
       - name: scipy (the runner's terrain helpers that damit_pmp:anugarain reuses need it; the image has numpy and GDAL)
@@ -63,3 +67,43 @@ jobs:
           python3 -c "import scipy" 2>/dev/null || python3 -m pip install -q "numpy<2" scipy
           export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)"
           python3 -m unittest -v damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis
+
+  qgis-4:
+    # The Qt6 / QGIS 4 / numpy 2 leg (metadata.txt allows qgisMaximumVersion=4.99): conda-forge's qgis
+    # on Qt6 with numpy 2, running the same QGIS tests as the 3.34 leg above.
+    # continue-on-error: this leg is new and reports without gating a release; drop it once it is green.
+    name: QGIS 4 (Qt6, numpy 2) offscreen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Provision QGIS 4 (conda-forge, Qt6) + numpy 2 + scipy
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39 # v3.2.1
+        with:
+          environment-name: qgis
+          # qgis=4.2.3 draco=1.5.7 is the pair DWR_Plugins' CI pins (conda-forge's qgis 4.4.0 links
+          # libdraco.so.11 while the solver paired it with draco 1.5.7); lift both together.
+          create-args: >-
+            python=3.12 qgis=4.2.3 numpy scipy gdal pytest draco=1.5.7
+      - name: Versions in this environment
+        run: |
+          python -c "import sys, numpy, scipy; print(sys.version); print('numpy', numpy.__version__, 'scipy', scipy.__version__)"
+          python -c "from qgis.core import Qgis; from qgis.PyQt.QtCore import QT_VERSION_STR; print('QGIS', Qgis.QGIS_VERSION, 'Qt', QT_VERSION_STR)"
+          python -c "from osgeo import gdal; print('GDAL', gdal.__version__)"
+          python -c "import numpy; assert int(numpy.__version__.split('.')[0]) >= 2, 'numpy 2 expected'"
+      - name: Tests with QGIS
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)" DAMIT_SETTINGS="$(mktemp -d)/s.json"
+          python -m unittest -v tests.test_qgis_new_plugins damit_pmp.tests.test_gdal_mode damit_runner.tests.test_gdal_mode damit_pmp.tests.test_temporal_zip damit_pmp.tests.test_gis_rain damit_pmp.tests.test_anuga_rain damit_pmp.tests.test_watershed damit_pmp.tests.test_temporal_storm damit_pmp.tests.test_lisflood_rain damit_pmp.tests.test_green_ampt damit_core.tests.test_suite_settings
+      - name: DamIT Finder (synthetic terrain, GDAL runs, the three tools in real QGIS)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)"
+          python -m unittest -v damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis
