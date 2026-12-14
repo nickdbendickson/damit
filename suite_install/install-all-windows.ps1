@@ -525,9 +525,14 @@ if (Test-Path $abs) {
   New-Item -ItemType Directory -Force -Path (Join-Path $Run 'work') | Out-Null
 }
 
+# The DamSafety Dams folder (results) is DamSafety's own default ~\DamSafety\Dams, not the Absaraka
+# sample folder above; DAMSUITE_DAMS_FOLDER overrides it.
+$DamsFolder = if ($env:DAMSUITE_DAMS_FOLDER) { $env:DAMSUITE_DAMS_FOLDER } else { Join-Path (Join-Path $env:USERPROFILE 'DamSafety') 'Dams' }
+New-Item -ItemType Directory -Force -Path $DamsFolder | Out-Null
+
 $SettingsPy = Join-Path $env:TEMP 'damsuite_settings.py'
 @'
-import sys
+import os, sys
 from qgis.PyQt.QtCore import QSettings
 ini, which, anuga, lisflood, threads, dams, stamp = sys.argv[1:8]
 plugins = sys.argv[8:]
@@ -544,7 +549,13 @@ if which == "damsafety":
     if anuga:
         s.setValue("ndsuite/anuga_python", anuga)
     s.setValue("ndsuite/lisflood_exe", lisflood)
-    s.setValue("ndsuite/dams_folder", dams)
+    # the suite's Dams folder (results): an earlier choice is kept; only an empty value or the
+    # Absaraka sample folder that installs before 2026-12-14 set is replaced (or DAMSUITE_DAMS_FOLDER)
+    old = str(s.value("ndsuite/dams_folder") or "").replace("\\", "/").rstrip("/")
+    if not old or old.endswith("/absaraka-run/Dams") or os.environ.get("DAMSUITE_DAMS_FOLDER"):
+        s.setValue("ndsuite/dams_folder", dams)
+    else:
+        print("  dams_folder kept:", old)
     s.setValue("ndsuite/setup_version", stamp)
 else:
     s.setValue(c + "DAMIT_RUN_LISFLOOD_EXE", lisflood)
@@ -556,7 +567,7 @@ function Write-Settings($profileDir, $which, $names) {
   # Windows: Qt names the folder after the organisation name (QGIS); only macOS uses qgis.org
   $ini = Join-Path $profileDir 'QGIS\QGIS3.ini'
   New-Item -ItemType Directory -Force -Path (Split-Path $ini) | Out-Null
-  QPy $SettingsPy $ini $which "$AnugaPy" "$Lisflood" "$Threads" (Join-Path $Run 'Dams') $Stamp @names
+  QPy $SettingsPy $ini $which "$AnugaPy" "$Lisflood" "$Threads" $DamsFolder $Stamp @names
 }
 function Make-Launcher($file, $profile) {
   $lines = @(

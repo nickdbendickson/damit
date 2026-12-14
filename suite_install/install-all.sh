@@ -753,12 +753,16 @@ if [ -d "$HERE/absaraka" ]; then
   mkdir -p "$RUN/work"
 fi
 
+# The DamSafety Dams folder (results) is DamSafety's own default ~/DamSafety/Dams, not the Absaraka
+# sample folder above; DAMSUITE_DAMS_FOLDER overrides it.
+DAMS_FOLDER="${DAMSUITE_DAMS_FOLDER:-$HOME/DamSafety/Dams}"
+mkdir -p "$DAMS_FOLDER"
 # write_settings <ini> <set: damsafety|damit> <plugins...>
 write_settings() {
   local ini="$1" set="$2"; shift 2
   mkdir -p "$(dirname "$ini")"
-  qpy - "$ini" "$set" "$ANUGA_PY" "$LISFLOOD_EXE" "$THREADS" "$RUN/Dams" "$STAMP" "$@" <<'PY'
-import sys
+  qpy - "$ini" "$set" "$ANUGA_PY" "$LISFLOOD_EXE" "$THREADS" "$DAMS_FOLDER" "$STAMP" "$@" <<'PY'
+import os, sys
 from qgis.PyQt.QtCore import QSettings
 ini, which, anuga, lisflood, threads, dams, stamp = sys.argv[1:8]
 plugins = sys.argv[8:]
@@ -776,7 +780,13 @@ if which == "damsafety":
     if anuga:
         s.setValue("ndsuite/anuga_python", anuga)
     s.setValue("ndsuite/lisflood_exe", lisflood)
-    s.setValue("ndsuite/dams_folder", dams)
+    # the suite's Dams folder (results): an earlier choice is kept; only an empty value or the
+    # Absaraka sample folder that installs before 2026-12-14 set is replaced (or DAMSUITE_DAMS_FOLDER)
+    old = str(s.value("ndsuite/dams_folder") or "").replace("\\", "/").rstrip("/")
+    if not old or old.endswith("/absaraka-run/Dams") or os.environ.get("DAMSUITE_DAMS_FOLDER"):
+        s.setValue("ndsuite/dams_folder", dams)
+    else:
+        print("  dams_folder kept:", old)
     s.setValue("ndsuite/setup_version", stamp)
 else:
     s.setValue(c + "DAMIT_RUN_LISFLOOD_EXE", lisflood)
