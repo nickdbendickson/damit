@@ -99,7 +99,7 @@ jobs:
           touch pages/.nojekyll
           cp pages/plugins.xml dist/plugins.xml
       - name: GitHub Release (a draft when started by hand)
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('manual-{0}', github.sha) }}
           name: DamIT ${{ github.ref_name }}
