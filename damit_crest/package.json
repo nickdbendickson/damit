@@ -46,7 +46,7 @@
     "leaflet": "^1.9.4",
     "leaflet-draw": "^1.0.4",
     "lightningcss": "^1.28.0",
-    "lucide-react": "^0.510.0",
+    "lucide-react": "^1.90.0",
     "proj4": "^2.22.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
