@@ -8,4 +8,4 @@
 pywebview>=5.0,<7; sys_platform == "win32"
 pywebview>=5.0,<7; sys_platform == "darwin"
 pywebview[qt]>=5.0,<7; sys_platform == "linux"
-pyinstaller>=6.0,<7; python_version >= "3.10" and python_version < "3.13"
+pyinstaller>=6.22.3,<7; python_version >= "3.10" and python_version < "3.13"
