@@ -20,6 +20,7 @@ SCIPY = (
     "test_reservoir_bed",
     "test_reservoir_us",
     "test_hecras_a3_fixes",
+    "test_v3166_hecras_bugbot_fixes",
 )
 
 
