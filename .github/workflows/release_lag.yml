@@ -46,8 +46,16 @@ jobs:
             echo "::notice title=Release lag::latest release $tag has no tag in this checkout"
             exit 0
           fi
-          ahead=$(git rev-list --count "$tag..HEAD")
           date=$(git log -1 --format=%cs "$tag")
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            ahead=$(git rev-list --count "$tag..HEAD")
+          else
+            # the tag is not on this branch's history (history was rewritten, or the tag came from another
+            # line): count the commits made since the tagged commit's date instead
+            since=$(git log -1 --format=%cI "$tag")
+            ahead=$(git rev-list --count --since="$since" HEAD)
+            echo "note: $tag is not an ancestor of this checkout; counting commits since $since"
+          fi
           msg="main is $ahead commits ahead of the latest release $tag (tagged $date); the limit is $MAX_COMMITS"
           echo "$msg"
           {
