@@ -95,15 +95,24 @@ jobs:
           python -c "from qgis.core import Qgis; from qgis.PyQt.QtCore import QT_VERSION_STR; print('QGIS', Qgis.QGIS_VERSION, 'Qt', QT_VERSION_STR)"
           python -c "from osgeo import gdal; print('GDAL', gdal.__version__)"
           python -c "import numpy; assert int(numpy.__version__.split('.')[0]) >= 2, 'numpy 2 expected'"
-      - name: Tests with QGIS
+      - name: Tests with QGIS and the DamIT Finder (one process per module; a QGIS 4 crash in one does not hide the rest)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)" DAMIT_SETTINGS="$(mktemp -d)/s.json"
-          python -m unittest -v tests.test_qgis_new_plugins damit_pmp.tests.test_gdal_mode damit_runner.tests.test_gdal_mode damit_pmp.tests.test_temporal_zip damit_pmp.tests.test_gis_rain damit_pmp.tests.test_anuga_rain damit_pmp.tests.test_watershed damit_pmp.tests.test_temporal_storm damit_pmp.tests.test_lisflood_rain damit_pmp.tests.test_green_ampt damit_core.tests.test_suite_settings
-      - name: DamIT Finder (synthetic terrain, GDAL runs, the three tools in real QGIS)
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)"
-          python -m unittest -v damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis
+          failed=""
+          for mod in tests.test_qgis_new_plugins damit_pmp.tests.test_gdal_mode damit_runner.tests.test_gdal_mode \
+                     damit_pmp.tests.test_temporal_zip damit_pmp.tests.test_gis_rain damit_pmp.tests.test_anuga_rain \
+                     damit_pmp.tests.test_watershed damit_pmp.tests.test_temporal_storm damit_pmp.tests.test_lisflood_rain \
+                     damit_pmp.tests.test_green_ampt damit_core.tests.test_suite_settings \
+                     damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis; do
+            echo "::group::$mod"
+            python -m unittest -v "$mod" || { rc=$?; failed="$failed $mod(exit $rc)"; }
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "::warning title=QGIS 4 leg::modules that fail on QGIS 4 / numpy 2:$failed"
+            echo "### QGIS 4 leg: failing modules" >> "$GITHUB_STEP_SUMMARY"
+            for f in $failed; do echo "- $f" >> "$GITHUB_STEP_SUMMARY"; done
+            exit 1
+          fi
