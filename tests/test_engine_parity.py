@@ -118,6 +118,40 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             EP.update(self.dwr, self.me, self.rec_path, notes={"damit_runner/core/rundam.py": "x"})
 
+    def test_a_tracked_file_outside_the_engine_folders_drifts_when_edited(self):
+        _tree(self.dwr, {"DamSafety_Hazard/evalcache.py": "A = 1\n"})
+        _tree(self.me, {"damit_hazard/evalcache.py": "A = 1\nNOTE = 'DamIT'\n"})
+        EP.update(self.dwr, self.me, self.rec_path, notes={"damit_hazard/evalcache.py": "DamIT wiring"})
+        self.assertEqual(self._check()[0], [])
+        _tree(self.me, {"damit_hazard/evalcache.py": "A = 2\nNOTE = 'DamIT'\n"})
+        problems, counts = self._check()
+        self.assertEqual(counts["drift"], 1)
+        self.assertTrue(problems[0].startswith("damit_hazard/evalcache.py"))
+
+    def test_update_keeps_forks_and_a_fork_that_is_also_a_pair_drifts(self):
+        rec = EP.load_record(self.rec_path)
+        rec["forks"] = [{"from": "DamSafety_Core/ui/suite_settings_window.py",
+                         "path": "damit_core/ui/suite_settings_window.py",
+                         "reason": "rewritten for DamIT settings"}]
+        _tree(self.me, {"damit_core/ui/suite_settings_window.py": "# fork\n"})
+        with open(self.rec_path, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        again = EP.update(self.dwr, self.me, self.rec_path)
+        self.assertEqual(again["forks"], rec["forks"])
+        self.assertEqual(self._check()[0], [])
+        rec = EP.load_record(self.rec_path)
+        rec["forks"] = [{"from": "DamSafety_Runner/core/grid.py", "path": "damit_runner/core/grid.py",
+                         "reason": "also a pair"}]
+        with open(self.rec_path, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        problems, _ = self._check()
+        self.assertTrue(any("also recorded as a pair" in p for p in problems))
+        rec["forks"] = [{"from": "DamSafety_Core/ui/x.py", "path": "damit_core/ui/x.py", "reason": "  "}]
+        with open(self.rec_path, "w", encoding="utf-8") as fh:
+            json.dump(rec, fh)
+        problems, _ = self._check()
+        self.assertTrue(any("needs path, from and a reason" in p for p in problems))
+
 
 class Record(unittest.TestCase):
     """The committed PARITY.json."""
@@ -150,6 +184,39 @@ class Record(unittest.TestCase):
             self.skipTest("DAMIT_DWR_CHECKOUT not set")
         problems, _ = EP.check(dwr, self.rec)
         self.assertEqual(problems, [])
+
+    def test_ports_outside_runner_and_finder(self):
+        tracked = (
+            "damit_hazard/evalcache.py",
+            "damit_hazard/sampling/fastsample.py",
+            "damit_hazard/ui/tokens.py",
+            "damit_hazard/ui/ui_fit.py",
+            "damit_hazard/ui/ui_widgets.py",
+            "damit_screener/core/pack_terrain.py",
+            "damit_screener/core/runlock.py",
+            "damit_core/lib/display_units.py",
+            "damit_core/lib/shared_defaults.py",
+            "damit_core/lib/unit_widgets.py",
+            "damit_core/tests/qgis_unit_dialog_check.py",
+            "damit_core/tests/qgis_unit_windows_check.py",
+            "damit_core/tests/test_display_units.py",
+        )
+        for path in tracked:
+            self.assertIn(path, self.rec["pairs"], path)
+            self.assertTrue((self.rec["pairs"][path].get("note") or "").strip(), path)
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
+        forks = self.rec["forks"]
+        self.assertIsInstance(forks, list)
+        paths = [f["path"] for f in forks]
+        self.assertEqual(paths, sorted(paths))
+        for fork in forks:
+            self.assertTrue(fork.get("from") and fork["reason"].strip(), fork)
+            self.assertNotIn(fork["path"], self.rec["pairs"])
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, fork["path"])), fork["path"])
+        self.assertEqual(paths, [
+            "damit_core/ui/suite_settings_window.py",
+            "damit_pmp/green_ampt.py",
+        ])
 
     def test_json_is_stable(self):
         with open(EP.RECORD, encoding="utf-8") as fh:

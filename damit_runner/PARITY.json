@@ -1,5 +1,17 @@
 {
- "about": "Recorded differences between DamIT's ported files and their DamSafety originals. Written by scripts/check_engine_parity.py --update; do not edit the hashes by hand.",
+ "about": "Recorded differences between DamIT's ported files and their DamSafety originals. Written by scripts/check_engine_parity.py --update; do not edit the hashes by hand. forks lists ports that are not kept as whole-file pairs, each with a reason.",
+ "forks": [
+  {
+   "from": "DamSafety_Core/ui/suite_settings_window.py",
+   "path": "damit_core/ui/suite_settings_window.py",
+   "reason": "Rewritten for DamIT's key/value settings (damit_core.lib.settings): tabs are Suite, Catalog, Layers and Shared defaults. DamSafety Core 1.6.0's window is a workbook file row and a plugin settings grid on each tab."
+  },
+  {
+   "from": "DamSafety_PMP/core/hydro.py",
+   "path": "damit_pmp/green_ampt.py",
+   "reason": "Extracted from DamSafety PMP core/hydro.py (0.7.0-0.7.3) so the five Atlas 14 modules stay byte-identical. The texture table matches; damit_pmp/tests/test_green_ampt.py pins the excess. A whole-file pair with hydro.py would flag the other loss methods."
+  }
+ ],
  "not_ported": [
   "DamSafety_Runner/core/aadt_join.py",
   "DamSafety_Runner/core/adequacy.py",
@@ -16,6 +28,36 @@
   "DamSafety_Runner/core/results_info.py"
  ],
  "pairs": {
+  "damit_core/lib/display_units.py": {
+   "diff": "7b5bd53182a311af5f8f03cd286800f9999d7cf7dc2c73e390b4010a1e409dab",
+   "from": "DamSafety_Core/damsuite/display_units.py",
+   "note": "DamIT settings (DAMIT_UNITS) and no SI CSV copies (Core 1.4.0 write_si_csv). The conversion factors match."
+  },
+  "damit_core/lib/shared_defaults.py": {
+   "diff": "2f84cb01272b490125a007a1ede39026eb4de7cd5f6b7107df3d32fe99c7e033",
+   "from": "DamSafety_Core/damsuite/shared_defaults.py",
+   "note": "DamIT paths and wording. Schema values match; there is no Screening or Runner BINDINGS table."
+  },
+  "damit_core/lib/unit_widgets.py": {
+   "diff": "d0ec9777d47a961f06f3ec27624df9fb21f6b42ebb792482ebb625fb7a63c97f",
+   "from": "DamSafety_Core/ui/unit_widgets.py",
+   "note": "Imports damit_core.lib.display_units. There is no SI CSV copies hook (si_copies_of)."
+  },
+  "damit_core/tests/qgis_unit_dialog_check.py": {
+   "diff": "267bd4846b44d6f2157093f5558bc7cf53d8ee424c7b85f9c5ec8391627f0fde",
+   "from": "DamSafety_Core/tests/qgis_unit_dialog_check.py",
+   "note": "DamIT settings (DAMIT_UNITS, DAMIT_SETTINGS) and damit_core.lib imports."
+  },
+  "damit_core/tests/qgis_unit_windows_check.py": {
+   "diff": "3bf5847f97e822822d18bf2b4419944708a6f3f882e9119612cb9dd08faf6f74",
+   "from": "DamSafety_Core/tests/qgis_unit_windows_check.py",
+   "note": "DamIT module path and the DamIT Core 0.3.0 header."
+  },
+  "damit_core/tests/test_display_units.py": {
+   "diff": "4872d3d9b84f3cdf27edc2a0460a7efdf236726daff951fca53c5ea6bb6a20c1",
+   "from": "DamSafety_Core/tests/test_display_units.py",
+   "note": "DamIT settings, and no SI CSV copy tests (display_units has no write_si_csv)."
+  },
   "damit_finder/__init__.py": {
    "diff": "5aaedcabcfc2ef6b3ce74d7f8c76c580f76f0b5c1a6c9ee6197e27a2cd6b0d17",
    "from": "DamSafety_Finder/__init__.py",
@@ -120,6 +162,31 @@
   "damit_finder/tests/test_qgis.py": {
    "diff": "",
    "from": "DamSafety_Finder/tests/test_qgis.py"
+  },
+  "damit_hazard/evalcache.py": {
+   "diff": "2507c8ad4b89439b8bde9c0a35d5bac5e56f9b0964f16d147990254a87626e17",
+   "from": "DamSafety_Hazard/evalcache.py",
+   "note": "DamIT classify wiring: QVariant, QDate and QDateTime kept as plain values, geometries packed with pack_geoms, and no Scenario objects. DamSafety's restricted unpickler is unchanged since Hazard 2.25.10."
+  },
+  "damit_hazard/sampling/fastsample.py": {
+   "diff": "d347cfdf972957cc555d9d0181a9cc914d27aca1ec5de41966672022933929c2",
+   "from": "DamSafety_Hazard/fastsample.py",
+   "note": "Standalone copy: ONEPASS_MIN and READ_BLOCK_TARGET_CELLS are inlined, and the helpers.log_message import is gone."
+  },
+  "damit_hazard/ui/tokens.py": {
+   "diff": "e7037af88a29a4f5350d83d16f3972872abb8f794e3d45eb1e9ee3148d8dba99",
+   "from": "DamSafety_Core/ui/tokens.py",
+   "note": "Provenance header only."
+  },
+  "damit_hazard/ui/ui_fit.py": {
+   "diff": "54794753f6cd2592a08e002a15037be83c8546c58cfa2b40c006b380e65b7eb1",
+   "from": "DamSafety_Core/ui/ui_fit.py",
+   "note": "Provenance header only."
+  },
+  "damit_hazard/ui/ui_widgets.py": {
+   "diff": "db30a94620b4a5b7d01baf973bfb8c6448d855750f6dafc614b2f98430e6f97b",
+   "from": "DamSafety_Core/ui/ui_widgets.py",
+   "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
    "diff": "7f1fc806b83dfb51ec7fe2d51862216a21d7ca702994103452733e09918fafd8",
@@ -547,6 +614,16 @@
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
    "from": "DamSafety_Runner/core/breach.py",
    "note": "douglas_peucker is imported from flood.geom, not flood.terrain."
+  },
+  "damit_screener/core/pack_terrain.py": {
+   "diff": "e7567b3228724940b0c4b43d0cd0cfba40d8506eace5c571e0ed5d155da9795e",
+   "from": "DamSafety_Screening/core/pack_terrain.py",
+   "note": "DamIT data folder, and local_dem is the DEM file. DamSafety wraps the pack DEM in a VRT folder (wrap_pack_dem) because its tool mosaics every raster under local_dem."
+  },
+  "damit_screener/core/runlock.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/runlock.py",
+   "note": "Byte-identical with DamSafety Runner core/runlock.py; damit_runner/core/runlock.py is the same file."
   }
  },
  "schema": "damit.engine_parity",

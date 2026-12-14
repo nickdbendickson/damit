@@ -133,6 +133,28 @@ def test_save_refuses_a_state_past_the_cap():
         assert not os.path.isfile(EC.cache_path(t.out))
 
 
+def test_restricted_unpickler_refuses_a_callable():
+    """A pickle GLOBAL outside plain data and numpy is a cache miss and is not called.
+
+    DamSafety Hazard evalcache.py's allowlist is unchanged since 2.25.10 (cd2a643b through
+    current main). This locks that reader.
+    """
+    class _Call(object):
+        def __init__(self, fn, arg):
+            self.fn, self.arg = fn, arg
+
+        def __reduce__(self):
+            return (self.fn, (self.arg,))
+
+    for fn, arg in ((eval, "1+1"), (os.system, "true")):
+        blob = zlib.compress(_pickled({"x": _Call(fn, arg)}), 9)
+        with _Tmp() as t:
+            _write_raw(EC.cache_path(t.out), blob)
+            state, when, why = EC.load(t.out, KEY, VER)
+        assert state is None and when is None, (getattr(fn, "__name__", fn), state)
+        assert why and "not allowed" in why, why
+
+
 def test_unknown_object_is_not_saved():
     class Weird(object):
         pass
