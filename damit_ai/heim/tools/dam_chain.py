@@ -1189,7 +1189,7 @@ def vor_passthrough(argv):
         sys.exit("vor is not installed. Run: zsh setup-vor.zsh (from the vor folder)")
     if not os.path.exists(py):
         py = sys.executable
-    os.execv(py, [py, tool] + argv)  # nosemgrep: python.lang.security.audit.dangerous-os-exec-tainted-env-args.dangerous-os-exec-tainted-env-args
+    os.execv(py, [py, tool] + argv)
 
 
 def audit_passthrough(argv):

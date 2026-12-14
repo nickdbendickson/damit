@@ -128,7 +128,7 @@ def ensure_ollama(base, log=print):
     log("Ollama was not running: starting it in the background (log: %s) ..." % logf)
     with open(logf, "ab") as out:
         kw = {"creationflags": 0x00000008} if os.name == "nt" else {"start_new_session": True}   # detached
-        subprocess.Popen([exe, "serve"], stdout=out, stderr=out, stdin=subprocess.DEVNULL, env=env, **kw)  # nosec B603  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+        subprocess.Popen([exe, "serve"], stdout=out, stderr=out, stdin=subprocess.DEVNULL, env=env, **kw)  # nosec B603
     for _ in range(60):
         if up():
             _OLLAMA_CHECKED.append(True)
