@@ -525,9 +525,14 @@ if (Test-Path $abs) {
   New-Item -ItemType Directory -Force -Path (Join-Path $Run 'work') | Out-Null
 }
 
-# The DamSafety Dams folder (results) is DamSafety's own default ~\DamSafety\Dams, not the Absaraka
-# sample folder above; DAMSUITE_DAMS_FOLDER overrides it.
-$DamsFolder = if ($env:DAMSUITE_DAMS_FOLDER) { $env:DAMSUITE_DAMS_FOLDER } else { Join-Path (Join-Path $env:USERPROFILE 'DamSafety') 'Dams' }
+# The DamSafety Dams folder (results) is DamSafety's own default ~\DamSafety\Dams (with -Sandbox, the
+# sandbox's DamSafety\Dams), not the Absaraka sample folder above. DAMSUITE_DAMS_FOLDER overrides it
+# (~ and relative paths are made absolute, as QGIS needs).
+if ($env:DAMSUITE_DAMS_FOLDER) {
+  $DamsFolder = $env:DAMSUITE_DAMS_FOLDER -replace '^~(?=$|[\\/])', $env:USERPROFILE
+  $DamsFolder = [IO.Path]::GetFullPath($DamsFolder)
+} elseif ($Sandbox) { $DamsFolder = Join-Path (Join-Path $Sandbox 'DamSafety') 'Dams' }
+else { $DamsFolder = Join-Path (Join-Path $env:USERPROFILE 'DamSafety') 'Dams' }
 New-Item -ItemType Directory -Force -Path $DamsFolder | Out-Null
 
 $SettingsPy = Join-Path $env:TEMP 'damsuite_settings.py'

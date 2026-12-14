@@ -753,9 +753,12 @@ if [ -d "$HERE/absaraka" ]; then
   mkdir -p "$RUN/work"
 fi
 
-# The DamSafety Dams folder (results) is DamSafety's own default ~/DamSafety/Dams, not the Absaraka
-# sample folder above; DAMSUITE_DAMS_FOLDER overrides it.
-DAMS_FOLDER="${DAMSUITE_DAMS_FOLDER:-$HOME/DamSafety/Dams}"
+# The DamSafety Dams folder (results) is DamSafety's own default ~/DamSafety/Dams (with --sandbox, the
+# sandbox's DamSafety/Dams), not the Absaraka sample folder above. DAMSUITE_DAMS_FOLDER overrides it
+# (~ and relative paths are made absolute, as QGIS needs).
+if [ -n "${DAMSUITE_DAMS_FOLDER:-}" ]; then DAMS_FOLDER="$(abs_path "$DAMSUITE_DAMS_FOLDER")"
+elif [ -n "$SANDBOX" ]; then DAMS_FOLDER="$SANDBOX/DamSafety/Dams"
+else DAMS_FOLDER="$HOME/DamSafety/Dams"; fi
 mkdir -p "$DAMS_FOLDER"
 # write_settings <ini> <set: damsafety|damit> <plugins...>
 write_settings() {
