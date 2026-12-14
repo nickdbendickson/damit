@@ -133,7 +133,6 @@ class SuiteSettingsWindow(object):
             (k, v["title"], v["order"]) for k, v in _SECTIONS.items()
         ]
         wanted.sort(key=lambda r: (r[2], r[0]))
-        have = [self.tabs.widget(i).property("damit_tab_key") for i in range(self.tabs.count())]
         want_keys = [k for k, _t, _o in wanted]
         # drop stale plugin tabs
         for i in range(self.tabs.count() - 1, -1, -1):
@@ -304,7 +303,7 @@ class SuiteSettingsWindow(object):
 
     def refresh(self):
         """Fill every built-in tab from the current settings / defaults files."""
-        from damit_core.lib import settings, display_units, shared_defaults as D
+        from damit_core.lib import settings
         self._loading = True
         try:
             self.backend_label.setText("Settings store: {}.".format(settings.backend()))
