@@ -71,11 +71,11 @@ jobs:
   qgis-4:
     # The Qt6 / QGIS 4 / numpy 2 leg (metadata.txt allows qgisMaximumVersion=4.99): conda-forge's qgis
     # on Qt6 with numpy 2, running the same QGIS tests as the 3.34 leg above.
-    # continue-on-error: this leg is new and reports without gating a release; drop it once it is green.
+    # Allowed to fail while it is new: the test step is continue-on-error, so the job (and the PR check) stays green and
+    # the failing modules show as a warning and in the job summary. Drop continue-on-error once the leg passes.
     name: QGIS 4 (Qt6, numpy 2) offscreen
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    continue-on-error: true
     defaults:
       run:
         shell: bash -el {0}
@@ -96,6 +96,7 @@ jobs:
           python -c "from osgeo import gdal; print('GDAL', gdal.__version__)"
           python -c "import numpy; assert int(numpy.__version__.split('.')[0]) >= 2, 'numpy 2 expected'"
       - name: Tests with QGIS and the DamIT Finder (one process per module; a QGIS 4 crash in one does not hide the rest)
+        continue-on-error: true
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
