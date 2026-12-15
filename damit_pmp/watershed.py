@@ -155,7 +155,6 @@ def stream_lines(grid, min_area_m2, filled=None):
     lines = []
     for h in heads[np.argsort(-acc[heads])]:
         cells = [int(h)]
-        used_here = False
         k = int(h)
         while True:
             if used[k] and k != h:
@@ -190,7 +189,7 @@ def describe(res, nid_sqmi=None):
 @A.gdal_raising("gdal", "ogr")             # audit 2026-11-20: GDAL exceptions for this call only
 def mask_to_polygon_wkt(mask, grid):
     """The basin outline as WKT (one polygon or multipolygon; cell edges, holes dropped) via GDAL polygonize."""
-    from osgeo import gdal, ogr, osr
+    from osgeo import gdal, ogr
     rows, cols = np.nonzero(mask)
     r0, r1, c0, c1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
     sub = mask[r0:r1, c0:c1].astype("uint8")
