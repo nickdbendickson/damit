@@ -13,7 +13,6 @@ shared .par line to lisflood.write_inputs), the same domain as damit_pmp:anugara
 result readers. Atlas 14 stays the only depth source. NODATA outside the domain polygon is a wall in LISFLOOD-FP;
 the grid is cropped to the domain so the FREE edges (as in the runner) touch it: water leaves where the domain reaches the edge.
 """
-import json
 import math
 import os
 
