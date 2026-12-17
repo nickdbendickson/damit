@@ -1,7 +1,7 @@
 """Draws the Local AI icon (a dam face holding back water, with a speech mark) at 1024 px and writes
 local-ai.png (256), local-ai.icns (macOS) and local-ai.ico (Windows) into the folder given."""
 import io, struct, sys, os
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 def draw(S=1024):
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))

@@ -314,7 +314,7 @@ def read_asc_edges(path):
     if key in _EDGE_CACHE:
         return dict(_EDGE_CACHE[key])
     import math
-    nd, nrows = -9999.0, None
+    nd = -9999.0
 
     def num(t):
         try:
@@ -332,8 +332,6 @@ def read_asc_edges(path):
             k, v = f.readline().split()[:2]
             if k.lower() == "nodata_value":
                 nd = float(v)
-            elif k.lower() == "nrows":
-                nrows = int(float(v))
         for line in f:
             if not line.strip():
                 continue
