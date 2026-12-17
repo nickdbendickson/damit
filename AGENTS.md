@@ -1,29 +1,33 @@
 # Agent rules
 
-Shared rules for every coding agent in this repo (Claude Code, the Grok terminal, Grok Build). `CLAUDE.md` only imports this file, so edit the rules here.
-
-## What this is
-
-DamIT, the US-wide set of QGIS plugins (QGIS 3.28 to 4.x) that take a dam from the National Inventory of Dams to a suggested hazard class. Sister of the ND DamSafety plugins, sharing their engine. Results are suggestions, not determinations; keep that wording.
-
 ## Build and test
 
-- Most tests are `unittest` modules that need a QGIS Python environment with numpy, scipy and GDAL, run with `QT_QPA_PLATFORM=offscreen`, for example `python3 -m unittest -v damit_finder.tests.test_core`.
-- `tests/run_tests.sh` runs the suite. See `.github/workflows/damit_suite.yml` for the full list of modules CI runs.
+    tests/run_tests.sh
 
-## Branches and pull requests
+The pure-Python half runs with `python3`. The rest needs a QGIS Python and runs offscreen.
 
-- Never commit to `main` or push to it. Every change lands through a pull request that PierreD reviews. Don't merge pull requests yourself.
-- The folder you are working in picks your branch prefix:
-  - `C:\Workspaces\agents\claude\...` uses `claude/<task>`
-  - `C:\Workspaces\agents\grok-bot\...` uses `grok-bot/<task>`
-  - `C:\Workspaces\agents\grok-build\...` uses `grok-build/<task>`
-  - Cloud Grok Build sessions keep the `cursor/...` branch names they are given.
-- Start each task from fresh `main`: `git fetch origin` then `git switch -c <prefix>/<task> origin/main`.
-- Push when a piece of work is done: `git push -u origin <branch>`. Work that is only on the PC is not backed up.
-- Stay in your own folder. Don't edit `C:\Workspaces\localrepo` (it stays on `main` as the source for the worktrees) or another agent's folder.
+## Where to work
 
-## Hygiene
+Stay in this working tree. The checkout under `localrepo` stays on `main` and is only the source for new worktrees.
 
-- Don't commit secrets, credentials, build output, or `__pycache__` / `.pyc` files.
-- Run the tests that cover what you changed before you push, and say in the pull request what you ran.
+## Branches
+
+The directory you were started in picks your branch prefix:
+
+- a path containing `\agents\claude\` or `/agents/claude/` → `claude/…`
+- a path containing `\agents\grok-bot\` or `/agents/grok-bot/` → `grok-bot/…`
+- a path containing `\agents\grok-build\` or `/agents/grok-build/` → `grok-build/…`
+- any other checkout, including a cloud clone → that session’s own prefix (`cursor/…` for a Grok Build cloud session)
+
+Start each task from current main:
+
+    git fetch origin
+    git switch -c <prefix>/<task> origin/main
+
+Do not commit to main. Open a pull request.
+
+## Push
+
+Push with `git push -u origin HEAD`.
+
+Keep `push.default` at `simple`. The `*/workspace` branches track `origin/main` on purpose, and a bare `git push` is refused.
