@@ -8,7 +8,9 @@ Checks (each skipped when the report does not carry what it needs):
   extent        fail when the run was cut off (report["cut_off"]); warn when the extent is a
                 minimum (report["extent_is_minimum"]: a significant share of the breach volume left
                 through the edges); pass otherwise.
-  mass balance  the last flood run's worst volume error: fail over 1 %, warn over 0.5 %.
+  mass balance  the last flood run's worst volume error: fail over 1 %, warn over 0.5 %. A run
+                whose final results are from HEC-RAS 2D (3.173.0) is graded on HEC-RAS's own
+                volume accounting error (report["hecras_quality"]), with the same limits.
   spreading     warn when the last run was still spreading at the end of its clock.
   duration      warn when the simulation is shorter than the breach hydrograph (a run warning).
   terrain       warn when the last domain's DEM coverage is under 98 %.
@@ -19,7 +21,8 @@ Checks (each skipped when the report does not carry what it needs):
                 leak 4.15x), warn over 1.005 (anuga_model.VOLUME_CHECK_LIMIT).
   edge depth    (3.111.0) the deepest water on the model edge, last flood model pass and ANUGA,
                 against the run's edge tolerance (default 1 ft): warn over it (the extent may
-                be limited by the model's edge).
+                be limited by the model's edge). 3.173.0: also HEC-RAS's deepest water against
+                a closed wall of its 2D area (away from its boundary-condition lines).
   reservoir storage  (3.113.0) a carved reservoir bed (core/reservoir_carve.py, bowl or valley):
                 its volume at the top of dam against the storage curve's: pass within 2 %, warn
                 otherwise (the footprint cannot hold the curve). reservoir_lines() puts the fitted
@@ -77,7 +80,17 @@ def edge_depths_ft(rep):
         e = _num((runs[-1].get("stats") or {}).get("max_edge_depth_ft"))
         if e is not None:
             out["ANUGA"] = e
+    w = _num((hecras_quality(rep).get("walls") or {}).get("max_ft"))
+    if w is not None:
+        out["HEC-RAS closed walls"] = w
     return out
+
+
+def hecras_quality(rep):
+    """3.173.0: the HEC-RAS stage's own run checks (hecras_engine.run_quality, copied into the
+    report by workflow.adopt_final_engine), {} when the run had no HEC-RAS stage."""
+    q = (rep or {}).get("hecras_quality")
+    return q if isinstance(q, dict) else {}
 
 
 def assess(rep):
@@ -102,9 +115,23 @@ def assess(rep):
     last = _last_run(rep)
     stats = last.get("stats") or {}
     err = stats.get("max_volume_error_pct")
-    if isinstance(err, (int, float)):
+    hq = hecras_quality(rep)
+    hvol = hq.get("volume") or {}
+    herr = _num(hvol.get("error_pct"))
+    if herr is not None:
+        st = "fail" if abs(herr) > MASS_FAIL_PCT else "warn" if abs(herr) > MASS_WARN_PCT \
+            else "pass"
+        txt = "HEC-RAS volume accounting error {:.3g}%".format(herr)
+        if _num(hvol.get("outflow_pct")) is not None:
+            txt += "; {:.1f}% of the inflow left through the outflow lines".format(
+                hvol["outflow_pct"])
+        if isinstance(err, (int, float)):
+            txt += "; screening pass {:.3g}%".format(err)
+        add("mass balance", st, txt)
+    elif isinstance(err, (int, float)):
         st = "fail" if err > MASS_FAIL_PCT else "warn" if err > MASS_WARN_PCT else "pass"
-        add("mass balance", st, "worst volume error {:.3g}%".format(err))
+        add("mass balance", st, "worst volume error {:.3g}%{}".format(
+            err, "; HEC-RAS volume accounting not read" if hq else ""))
 
     spread = last.get("spread") or {}
     if spread.get("still_spreading"):
@@ -187,15 +214,29 @@ def flags_of(h):
             if c.get("name") in SUBMITTAL_CHECKS and c.get("status") != "pass"]
 
 
-def banner_lines(h):
+QUICK_TRY_HEAD = ("> **QUICK FIRST TRY of the sample dam: cut off at 6 h on purpose.** The "
+                  "first try stops the clock at 6 hours on a 30 m cell so it finishes in about a "
+                  "minute; the checks below say the flood was still moving, which is expected. "
+                  "Set the four first-try values back in the Runner window before you model a "
+                  "dam for real.")
+
+
+def banner_lines(h, quick_try=False):
     """3.111.0: the prominent warning under the health card in run_report.md, [] when no
     submittal check is off. A fail says the run is not reliable as it stands; a warn asks for a
-    check. Each line names the check and what it found."""
+    check. Each line names the check and what it found. 3.168.0: the sample dam's quick first
+    try (quick_try) says first that its cut-off is on purpose, when only the extent and
+    spreading checks are off (the clock cap), so a new user does not read it as a failure."""
     flags = flags_of(h)
     if not flags:
         return []
     bad = [c for c in h.get("checks") or [] if c.get("name") in flags]
     failed = any(c.get("status") == "fail" for c in bad)
+    if quick_try and all(c.get("name") in ("extent", "spreading") for c in bad):
+        out = [QUICK_TRY_HEAD, ">"]
+        for c in bad:
+            out.append("> - {} {}: {}".format(c["name"], c["status"].upper(), c["text"]))
+        return out
     head = ("> **WARNING - NOT RELIABLE FOR A SUBMITTAL AS IT STANDS.** "
             if failed else "> **CHECK BEFORE ANY SUBMITTAL.** ")
     head += ("A run check that a submittal depends on failed; fix the model and run it again."
@@ -257,11 +298,16 @@ def reservoir_lines(rep):
     return out
 
 
-def card_line(h):
-    """One line for the top of run_report.md (and the docx / HTML if they want it)."""
+def card_line(h, quick_try=False):
+    """One line for the top of run_report.md (and the docx / HTML if they want it). 3.168.0:
+    the sample's quick first try reads QUICK TRY when only the clock cap set it off."""
     if not h or not h.get("checks"):
         return ""
     order = sorted(h["checks"], key=lambda c: -RANK[c["status"]])
     bits = ["{} {} ({})".format(c["name"], c["status"].upper() if c["status"] != "pass" else "pass",
                                 c["text"]) for c in order]
-    return "**Run health: {}** · {}".format(h["status"].upper(), " · ".join(bits))
+    status = h["status"].upper()
+    if quick_try and status != "PASS" and all(
+            c["status"] == "pass" or c["name"] in ("extent", "spreading") for c in h["checks"]):
+        status = "QUICK TRY (cut off at 6 h on purpose)"
+    return "**Run health: {}** · {}".format(status, " · ".join(bits))

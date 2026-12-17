@@ -127,6 +127,91 @@ def run_health_v31110_report_banner_and_manifest_flag():
         src.index('"## Result"')
 
 
+def _health(statuses):
+    return {"status": "fail" if "fail" in statuses.values() else "warn",
+            "checks": [{"name": n, "status": s, "text": "t"} for n, s in statuses.items()]}
+
+
+@test
+def run_health_v3168_quick_try_headline_only_for_clock_cap_checks():
+    """3.168.0: the sample dam's 6 h first try says QUICK TRY when only the clock-cap checks
+    (extent, spreading) are off, and keeps the submittal warning when something else failed."""
+    h = _health({"volume balance": "pass", "extent": "fail", "spreading": "warn"})
+    assert "QUICK TRY" in rh.card_line(h, quick_try=True)
+    assert "QUICK TRY" not in rh.card_line(h)
+    banner = rh.banner_lines(h, quick_try=True)
+    assert banner and banner[0] == rh.QUICK_TRY_HEAD and "NOT RELIABLE" not in "\n".join(banner)
+    worse = _health({"volume balance": "fail", "extent": "fail"})
+    assert "QUICK TRY" not in rh.card_line(worse, quick_try=True)
+    assert rh.QUICK_TRY_HEAD not in rh.banner_lines(worse, quick_try=True)
+
+
+@test
+def run_health_v3168_quick_try_is_the_sample_folder_and_a_short_clock():
+    import os
+    import shutil
+    import tempfile
+    from damit_runner.core import workflow
+
+    class St(object):
+        sim_max_hr = 6.0
+    tmp = tempfile.mkdtemp()
+    try:
+        model = os.path.join(tmp, "sample-dam", "model")
+        os.makedirs(model)
+        assert not workflow._quick_try(model, St())
+        with open(os.path.join(tmp, "sample-dam", "sample.json"), "w") as fh:
+            fh.write("{}")
+        assert workflow._quick_try(model, St())
+        St.sim_max_hr = 48.0
+        assert not workflow._quick_try(model, St())
+    finally:
+        shutil.rmtree(tmp)
+
+
+def _hq_rep(hq=None, lf_err=0.2, lf_edge=0.3):
+    rep = {"lisflood_runs": [{"stats": {"max_volume_error_pct": lf_err},
+                              "edge_max_depth_ft": {"E": lf_edge}}],
+           "settings": {"edge_tolerance_ft": 1.0}}
+    if hq is not None:
+        rep["hecras_quality"] = hq
+    return rep
+
+
+def _named(h, name):
+    return next(c for c in h["checks"] if c["name"] == name)
+
+
+@test
+def run_health_v3172_grades_a_hecras_run_on_hecras_numbers():
+    """3.173.0: a HEC-RAS tier run is graded on HEC-RAS volume accounting and closed-wall depth."""
+    hq = {"volume": {"error_pct": 1.693, "outflow_pct": 18.37},
+          "walls": {"max_ft": 2.5, "wall_cells": 40, "wet_cells": 3}}
+    h = rh.assess(_hq_rep(hq))
+    mb = _named(h, "mass balance")
+    assert mb["status"] == "fail", mb
+    assert mb["text"] == ("HEC-RAS volume accounting error 1.69%; 18.4% of the inflow left "
+                          "through the outflow lines; screening pass 0.2%"), mb
+    ed = _named(h, "edge depth")
+    assert ed["status"] == "warn" and "HEC-RAS closed walls 2.50 ft" in ed["text"], ed
+    assert h["max_edge_depth_ft"] == 2.5 and {"mass balance", "edge depth"} <= set(h["flags"])
+    h = rh.assess(_hq_rep({"volume": {"error_pct": -0.7}}))
+    assert _named(h, "mass balance")["status"] == "warn"
+    h = rh.assess(_hq_rep({"volume": {"error_pct": 0.17}, "walls": {"max_ft": 0.0}}))
+    assert _named(h, "mass balance")["status"] == "pass"
+    assert _named(h, "edge depth")["status"] == "pass"
+
+
+@test
+def run_health_v3172_without_a_hecras_stage_is_unchanged():
+    h = rh.assess(_hq_rep())
+    assert _named(h, "mass balance")["text"] == "worst volume error 0.2%", h
+    assert _named(h, "edge depth")["text"] == "flood model 0.30 ft on the model edge", h
+    h = rh.assess(_hq_rep({"volume": None, "walls": None, "notes": ["x"]}))
+    assert _named(h, "mass balance")["text"] == ("worst volume error 0.2%; HEC-RAS volume "
+                                                 "accounting not read"), h
+
+
 from damit_runner.tests._dwr_registry import make_case  # noqa: E402
 
 DamSafetyTests = make_case(__name__)

@@ -100,7 +100,7 @@ FLOOD_ENGINES = ("lisflood", "gpu", "gpu-sgc", "gpu-fv", "gpu-fv2", "gpu-dg2", "
                  "auto", "gpu-subli", "gpu-fvq", "gpu-accq")
 FLOOD_ENGINES_TEXT = [
     "LISFLOOD-FP (the standard engine)",
-    "Boann, fast (LISFLOOD-FP's ACC scheme; Mac GPU or any CPU)",
+    "Boann, fast (ACC local inertial; Mac GPU, OpenCL GPU or any CPU)",
     # DamIT Runner 0.23.0 (Boann 8.8.0): index 2 (gpu-sgc) is retired but keeps its slot so later
     # indices do not move; choosing it stops with lisflood.SGC_RETIRED_MSG
     "Retired: Boann, sub-grid channels (use sub-grid local inertial instead)",
@@ -2179,6 +2179,11 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         if path and os.path.exists(path):
             context.addLayerToLoadOnCompletion(
                 path, QgsProcessingContext.LayerDetails(name, context.project(), name))
+            try:                 # 3.168.0: the suite's depth / velocity / arrival styles, not grey
+                from . import suite_styles
+                suite_styles.attach(context, path, path_hint=path)
+            except Exception:                                     # noqa: BLE001 - a look only
+                pass
 
     def point_info(self, pt, crs, work, dam_xy, context):
         """{"lon", "lat", "x", "y", "crs"} of the dam point for dam.json. x / y / crs are left
@@ -2235,13 +2240,19 @@ class RunDamAlgorithm(_Base):
         return "Run breach model for one dam"
 
     def shortHelpString(self):
-        return ("Dam breach flood for one dam per the North Dakota Dam Safety Standards Policy "
+        return ("What to fill in for an everyday run: the Dam ID, the dam point (or let the dam "
+                "folder's dam.json give it), the DEM and the Dams folder. Keep the rest. The flood "
+                "engine defaults to LISFLOOD-FP; Boann, fast (ACC) is also on the list, on a Mac "
+                "GPU, an OpenCL GPU or every CPU core. Tick 'Final run (EAP)' for an EAP map or "
+                "a class you sign. A dam line comes from DAM_LINES when you give one.\n\n"
+                "Dam breach flood for one dam per the North Dakota Dam Safety Standards Policy "
                 "(REG_05.2026, Section 5.1). Sunny day: starting at the top of dam or the PMF "
                 "maximum level if lower, no inflow. Flood: the PMF inflow is routed through the "
                 "reservoir with and without the breach and the flood is modelled both ways, "
                 "giving the incremental depth and WSE rise (Section 6.4). The breach comes "
                 "from Froehlich (2008 or 1995), MacDonald & Langridge-Monopolis, Von Thun & "
-                "Gillette, TR-60 or your CSV. LISFLOOD-FP runs on the DEM and the domain grows "
+                "Gillette, TR-60 or your CSV. The flood engine (LISFLOOD-FP unless you pick Boann) "
+                "runs on the DEM and the domain grows "
                 "until the flood no longer leaves it deeper than the tolerance, or until no "
                 "structure, road or rail lies in its path if you give those layers; ANUGA "
                 "can then re-run it on a mesh refined near the dam.\n\n"
@@ -2289,7 +2300,7 @@ class RunDamAlgorithm(_Base):
                 "information only, and the log and run report say so.")
 
     def initAlgorithm(self, config=None):
-        self.addParameter(QgsProcessingParameterString("DAM_ID", "Dam ID (NID ID)"))
+        self.addParameter(QgsProcessingParameterString("DAM_ID", "Dam ID (names the dam folder, e.g. DWR-2801)"))
         self._text("DAM_NAME", "Dam name (for the map title; empty = from dam.json)",
                    optional=True)
         self._text("NID_ID", "NID ID, when it differs from the dam ID (empty = from dam.json)",
