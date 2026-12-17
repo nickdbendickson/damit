@@ -189,9 +189,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "7f1fc806b83dfb51ec7fe2d51862216a21d7ca702994103452733e09918fafd8",
+   "diff": "9ecf8922a1e06fb28e170f9d33e0edb087ea7d033f22fde04c31ef45455e591c",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety's default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety's default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0's offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -333,6 +333,10 @@
   "damit_runner/core/dem_zunit.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/dem_zunit.py"
+  },
+  "damit_runner/core/domain_sizing.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/domain_sizing.py"
   },
   "damit_runner/core/eap_bands.py": {
    "diff": "08aa6a7ca33e4d0ef2181c9e65e2263fd7c56f2b4b496cceba06696c46fa4ddd",
@@ -629,5 +633,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "105f50917f41e302b886ae041c239fd49ad04943"
+ "synced_to": "2cd0dc019aa9baade07a25c55367ac97294880bf"
 }
