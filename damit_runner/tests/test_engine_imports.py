@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 QGIS_ONLY = {
     "damit_runner.algorithms.rundam",       # QgsProcessingAlgorithm
     "damit_runner.algorithms.engine",       # QgsProcessingAlgorithm
+    "damit_runner.algorithms.dem",         # QgsProcessingAlgorithm (damit_run:downloaddem)
     "damit_runner.algorithms.qgis_io",      # qgis.core
     "damit_runner.qgis_compat",             # qgis.core
     "damit_runner.provider",                # QgsProcessingProvider

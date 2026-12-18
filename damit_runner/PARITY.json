@@ -189,9 +189,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "9ecf8922a1e06fb28e170f9d33e0edb087ea7d033f22fde04c31ef45455e591c",
+   "diff": "9f1a9226fe7efc19a5bb40afa113fcab06db8d1ab481b3f5357032cb612da910",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety's default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0's offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -259,6 +259,10 @@
    "diff": "",
    "from": "DamSafety_Runner/core/boannmesh.py"
   },
+  "damit_runner/core/boannmesh_cvt.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/boannmesh_cvt.py"
+  },
   "damit_runner/core/breach.py": {
    "diff": "8db132fc5a8c5e752ae6f2526a63e7997531542b69433bce051399f8c3959657",
    "from": "DamSafety_Runner/core/breach.py",
@@ -324,6 +328,11 @@
    "diff": "88488e2d4b960dcb20d95262f48badfcd3341b0d67a14616a8d3dcf08c80b9fd",
    "from": "DamSafety_Runner/core/damjson.py",
    "note": "Tool id damit_run, DamIT Runner label, and the preview classifier is damit_hazard."
+  },
+  "damit_runner/core/dem_3dep.py": {
+   "diff": "729adc194f2c1ac112c77760a873121f07bc29c73b817bb5c947a6d833795e1b",
+   "from": "DamSafety_Runner/core/dem_3dep.py",
+   "note": "Docstring only: DamIT does not name DamSafety Screening's tool id. The 3DEP download itself matches."
   },
   "damit_runner/core/dem_refill.py": {
    "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
@@ -425,6 +434,10 @@
   "damit_runner/core/hecras_package.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_package.py"
+  },
+  "damit_runner/core/hecras_perim.py": {
+   "diff": "",
+   "from": "DamSafety_Runner/core/hecras_perim.py"
   },
   "damit_runner/core/hecras_seeds.py": {
    "diff": "",
@@ -633,5 +646,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "2cd0dc019aa9baade07a25c55367ac97294880bf"
+ "synced_to": "a233c29464111cb5dc4c48cf4159659ebdb42bf5"
 }
