@@ -374,6 +374,22 @@ def bad_dams_folder(folder):
     return ""
 
 
+def download_cell_m(res, cell):
+    """Cell size in metres for damit_run:downloaddem.
+
+    RES 0 is 10 m and RES 1 is 1 m. RES left unset (None or '') uses CELL, and a missing
+    or unusable CELL is 10 m. The dialog always sends RES, so CELL applies only when a
+    caller omits RES.
+    """
+    if res not in (None, ""):
+        return 10.0 if int(res) == 0 else 1.0
+    try:
+        c = float(cell)
+    except (TypeError, ValueError):
+        return 10.0
+    return c if c >= 1.0 else 10.0
+
+
 def dem_stem(dam_id):
     """The file stem 'Download DEM' writes for a dam (Screening core/dem_names.dem_stem)."""
     import re
@@ -504,7 +520,7 @@ def build_rundam_params(a):
         p["NLCD_RASTER"] = a["nlcd_id"]
     p["MANNING"] = float(a.get("manning_n", 0.05))
     p["TIER"] = TIER_IDS.index(a.get("tier", workflow.TIER_LISFLOOD))
-    p["CELL"] = float(a.get("cell_m", 4.0))
+    p["CELL"] = float(a.get("cell_m", workflow.DEFAULT_CELL_M))
     # DamIT: LISFLOOD-FP stays the default (FLOOD_ENGINES index 0). DamSafety's wizard
     # defaults to Boann, fast (index 1). A window with an engine choice passes answers["engine"].
     p["FLOOD_ENGINE"] = int(a["engine"]) if a.get("engine") is not None else 0
@@ -656,8 +672,10 @@ def validate_page(page, a, exists=os.path.isfile, isdir=os.path.isdir, models=No
                               "available. Run the suite installer, or set LISFLOOD-FP in "
                               "Processing > Options > Providers > DamIT Runner.")
             elif not models.get("lisflood"):
-                warnings.append("LISFLOOD-FP was not found. This run uses Boann, which needs "
-                                "no separate install.")
+                # DamIT's default engine is LISFLOOD-FP. With no executable the run uses the
+                # built-in engine, not Boann (DamSafety's wizard default).
+                warnings.append("LISFLOOD-FP was not found. This run uses the built-in engine, "
+                                "which needs no separate install.")
             if a.get("tier") == workflow.TIER_BOTH and not models.get("anuga"):
                 errors.append("The ANUGA tier needs the ANUGA Python environment, which was "
                               "not found.")
@@ -813,7 +831,7 @@ def review_text(a, estimate=None, warnings=()):
     lines += ["", "Models",
               "  {}".format(TIER_LABELS.get(a.get("tier"), a.get("tier"))),
               "  Flood engine: {}".format(engine_text(a)),
-              "  Cell size: {:g} m".format(a.get("cell_m", 4.0))]
+              "  Cell size: {:g} m".format(a.get("cell_m", workflow.DEFAULT_CELL_M))]
     if estimate:
         lines += ["", "Run time"] + ["  " + ln for ln in estimate]
     if a.get("record_notes"):
@@ -831,7 +849,8 @@ def engine_text(a):
     """3.168.0: the review page's flood engine line."""
     if a.get("final_run"):
         return "Final run (EAP): Boann FV1 on 4 m cells"
-    eng = int(a["engine"]) if a.get("engine") is not None else 1
+    # Same default as build_rundam_params: LISFLOOD-FP (index 0), not Boann (index 1).
+    eng = int(a["engine"]) if a.get("engine") is not None else 0
     for i, label in ENGINE_CHOICES:
         if i == eng:
             return label

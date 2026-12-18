@@ -59,7 +59,7 @@ class DownloadDemAlgorithm(QgsProcessingAlgorithm):
             optional=True))
         self.addParameter(QgsProcessingParameterString("COUNTY", "County", optional=True))
         self.addParameter(QgsProcessingParameterNumber(
-            "CELL", "Cell size (m; 10 m = 32.8 ft; used only if RES is not set)", NUM_DOUBLE, 10.0,
+            "CELL", "Cell size (m), used only when RES is omitted", NUM_DOUBLE, 10.0,
             minValue=1.0, optional=True))
         self.addParameter(QgsProcessingParameterString("DWR_PATH", "ND LiDAR path", optional=True))
         self.addParameter(QgsProcessingParameterBoolean("ASCII_FT", "ND LiDAR ASCII feet grids", False))
@@ -98,8 +98,12 @@ class DownloadDemAlgorithm(QgsProcessingAlgorithm):
         if not out:
             raise QgsProcessingException("Choose an output folder")
         os.makedirs(out, exist_ok=True)
-        cell = 10 if self.parameterAsEnum(parameters, "RES", context) == 0 else 1
-        from ..wizard_logic import dem_stem, point_dem_stem
+        from ..wizard_logic import dem_stem, download_cell_m, point_dem_stem
+        # RES chooses 10 m or 1 m when the request includes it (the dialog always does).
+        # CELL is the size only when RES was omitted, which is what its help says.
+        res = None if parameters.get("RES") in (None, "") else self.parameterAsEnum(
+            parameters, "RES", context)
+        cell = download_cell_m(res, parameters.get("CELL"))
         # Without a dam ID the download is named for its point, the same rule DamSafety
         # Screening's core/dem_names.dam_scope_stem follows, so point_dem_stem finds it again.
         dam_id = (dem_stem(self.parameterAsString(parameters, "DAM_ID", context))

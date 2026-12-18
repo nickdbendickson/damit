@@ -243,4 +243,30 @@ def download_point_is_longitude_latitude():
             sys.modules["qgis.core"] = old
 
 
+@test
+def review_names_the_same_engine_the_run_uses():
+    """A setup with no engine choice is LISFLOOD-FP in both the parameters and the review."""
+    a = wl.default_answers()
+    assert wl.build_rundam_params(a)["FLOOD_ENGINE"] == 0
+    assert a["cell_m"] == 10.0
+    assert wl.build_rundam_params(a)["CELL"] == 10.0
+    text = wl.engine_text(a)
+    assert text.startswith("LISFLOOD-FP"), text
+    assert "LISFLOOD-FP" in wl.review_text(a)
+    _e, w = wl.validate_page("model", a, models={"lisflood": False, "boann": True})
+    joined = "\n".join(w)
+    assert "built-in engine" in joined, joined
+    assert "uses Boann" not in joined
+
+
+@test
+def download_cell_uses_res_and_falls_back_to_cell():
+    assert wl.download_cell_m(0, 1) == 10.0
+    assert wl.download_cell_m(1, 10) == 1.0
+    assert wl.download_cell_m(None, 1) == 1.0
+    assert wl.download_cell_m("", 5) == 5.0
+    assert wl.download_cell_m(None, None) == 10.0
+    assert wl.download_cell_m(None, 0.1) == 10.0
+
+
 DamSafetyTests = make_case(__name__)
