@@ -473,7 +473,7 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `ANUGA_COARSE` | ANUGA: largest triangle elsewhere (m²; 1,000 m² = 10,764 ft², about a quarter acre) | number | 1000 | advanced |
 | `ANUGA_NEAR_MI` | ANUGA: refined area radius from the dam (mi) | number | 1 | advanced |
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
-| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
+| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else Apple performance cores, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
 | `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (ACC local inertial; Mac GPU, OpenCL GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
 | `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
@@ -643,7 +643,7 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `ANUGA_COARSE` | ANUGA: largest triangle elsewhere (m²; 1,000 m² = 10,764 ft², about a quarter acre) | number | 1000 | advanced |
 | `ANUGA_NEAR_MI` | ANUGA: refined area radius from the dam (mi) | number | 1 | advanced |
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
-| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
+| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else Apple performance cores, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
 | `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (ACC local inertial; Mac GPU, OpenCL GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
 | `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
@@ -739,7 +739,7 @@ Downloads a USGS 3DEP GeoTIFF for one dam point: EPSG:5070, elevations in metres
 | `FALLBACK_DEM` | 1 m tiles: coarser DEM | file | - | optional |
 | `OUT` | Output folder | folderDestination | - | - |
 
-Outputs: `VRT`
+Outputs: `OUT`, `VRT`
 
 ### `damit_run:estimate` - Estimate the run time for one dam
 
@@ -907,7 +907,7 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `ANUGA_COARSE` | ANUGA: largest triangle elsewhere (m²; 1,000 m² = 10,764 ft², about a quarter acre) | number | 1000 | advanced |
 | `ANUGA_NEAR_MI` | ANUGA: refined area radius from the dam (mi) | number | 1 | advanced |
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
-| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
+| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else Apple performance cores, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
 | `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (ACC local inertial; Mac GPU, OpenCL GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
 | `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
@@ -1270,7 +1270,7 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `ANUGA_COARSE` | ANUGA: largest triangle elsewhere (m²; 1,000 m² = 10,764 ft², about a quarter acre) | number | 1000 | advanced |
 | `ANUGA_NEAR_MI` | ANUGA: refined area radius from the dam (mi) | number | 1 | advanced |
 | `ANUGA_BUFFER` | ANUGA: mesh margin around the LISFLOOD-FP extent (m; 500 m = 1,640 ft) | number | 500 | advanced |
-| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else CPUs - 2, at most 4) | number | 0 | advanced |
+| `THREADS` | Threads (0 = the provider setting, then automatic: LISFLOOD-FP all cores; ANUGA NDBREACH_ANUGA_THREADS, else Apple performance cores, else CPUs - 2, at most 4) | number | 0 | advanced |
 | `LISFLOOD_EXE` | LISFLOOD-FP executable (empty = provider setting or an installed LISFLOOD-FP; type 'builtin' to use the built-in screening engine - a numpy approximation, NOT LISFLOOD-FP) | string | - | optional; advanced |
 | `FLOOD_ENGINE` | Flood engine | enum | 0 | optional; options: 0=LISFLOOD-FP (the standard engine); 1=Boann, fast (ACC local inertial; Mac GPU, OpenCL GPU or any CPU); 2=Retired: Boann, sub-grid channels (use sub-grid local inertial instead); 3=Boann, shock-capturing (HLLC; sharp dam-break fronts and jumps); 4=Advanced: Boann, shock-capturing 2nd order (MUSCL + SSP-RK2); 5=Advanced: Boann, discontinuous Galerkin 2nd order (RKDG2); 6=Advanced: Boann, sub-grid finite volume (coarse grid; research, can over-pond narrow channels); 7=Recommended (auto): picks for this computer; 8=Advanced: Boann, sub-grid local inertial (coarse cells that keep the DEM's detail; new); 9=Advanced: Boann, shock-capturing on a quadtree (fine cells where the ground needs them; new); 10=Advanced: Boann, fast on a quadtree (ACC; floodplains, not steep fast fronts; new) |
 | `FINAL_RUN` | Final run (EAP): Boann FV1 on 4 m cells | boolean | False | - |
