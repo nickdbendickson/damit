@@ -2,7 +2,6 @@
 Ollama timings and thinking, a busy Ollama, Heim never competing with LISFLOOD, flushed logs and clean resources."""
 import contextlib
 import io
-import json
 import os
 import select
 import shutil

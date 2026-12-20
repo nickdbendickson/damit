@@ -3,8 +3,6 @@
 Pure Python. The QGIS test (the dump must match the plugin code) runs only where the QGIS bindings are importable
 (the CI qgis job); the DWR-2658 replay runs only when DAMIT_REPLAY_2658 points at that run folder (a local check;
 no DWR data is committed)."""
-import contextlib
-import io
 import json
 import os
 import re
