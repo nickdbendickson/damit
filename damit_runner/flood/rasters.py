@@ -2,7 +2,7 @@
 
 Every read happens with GDAL_PAM_ENABLED=NO (no .aux.xml is ever written beside a source raster) and every write
 goes to a new file in a folder the caller owns. The model grid is metric: the DEM's own CRS when it is projected
-in metres, else NAD83 / UTM for the dam's longitude."""
+in metres, else the UTM zone of the dam's longitude (NAD83 / UTM in zones 1 - 23, WGS 84 / UTM elsewhere; utm_epsg)."""
 import contextlib
 import json
 import math
@@ -44,10 +44,31 @@ def srs_from(text):
     return s
 
 
-def utm_wkt(lon, lat):
+NAD83_UTM_ZONES = (1, 23)        # EPSG:26901 - 26923 are NAD83 / UTM; 26929 - 26998 are NAD83 State Plane zones
+
+
+def utm_epsg(lon, lat):
+    """The EPSG code of the UTM zone for a dam point: NAD83 / UTM north (26901 - 26923) for zones 1 - 23, WGS 84 /
+    UTM north (32601 - 32660) for the other northern zones (Guam and Saipan are zone 55, the western Aleutians
+    59 - 60), WGS 84 / UTM south (32701 - 32760) in the southern hemisphere (American Samoa).
+
+    0.33.1 (audit 2026-12-19, #287): 26900 + zone was used for every northern zone, which for a zone over 23 is a
+    NAD83 State Plane zone of an unrelated state (Guam -> EPSG:26955) or an unassigned code (26924 - 26928). The
+    same rule as core/gdal_io.utm_epsg."""
+    lon, lat = float(lon), float(lat)
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise ValueError("the dam point must be finite longitude / latitude (got {}, {})".format(lon, lat))
     zone = int(math.floor((lon + 180.0) / 6.0)) + 1
-    epsg = (26900 + zone) if lat >= 0 else (32700 + zone)       # NAD83 / UTM north; WGS 84 south
-    return srs_from("EPSG:{}".format(epsg)).ExportToWkt()
+    zone = min(60, max(1, zone))                                 # lon = 180 is zone 60, not 61
+    if lat < 0:
+        return 32700 + zone
+    if NAD83_UTM_ZONES[0] <= zone <= NAD83_UTM_ZONES[1]:
+        return 26900 + zone
+    return 32600 + zone
+
+
+def utm_wkt(lon, lat):
+    return srs_from("EPSG:{}".format(utm_epsg(lon, lat))).ExportToWkt()
 
 
 @gdal_exceptions()
