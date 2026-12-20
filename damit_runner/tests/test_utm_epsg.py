@@ -3,11 +3,13 @@
 flood/rasters.utm_wkt chose EPSG 26900 + zone for every northern-hemisphere dam. NAD83 / UTM is EPSG:26901 - 26923
 only: for Guam and Saipan (zone 55) that picked EPSG:26955, a NAD83 State Plane zone of a CONUS state, and for the
 western Aleutians (zones 59 - 60) another; zones 24 - 28 are unassigned codes. Zones over 23 take WGS 84 / UTM north
-(32600 + zone), as core/gdal_io.utm_epsg does. Pure Python; the WKT check runs only where GDAL is importable.
+(32600 + zone), as core/gdal_io.utm_epsg does. Pure Python: utm_wkt, the function the model calls, is checked with
+srs_from stubbed; the GDAL WKT check runs only where GDAL is importable.
 """
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from damit_runner.flood import rasters as R       # noqa: E402
@@ -54,6 +56,26 @@ class UtmEpsg(unittest.TestCase):
     def test_unreadable_point_is_refused(self):
         with self.assertRaises(ValueError):
             R.utm_epsg(float("nan"), 13.0)
+
+    def test_utm_wkt_asks_gdal_for_the_utm_code(self):
+        """The model grid comes from utm_wkt (flood/model.py). Whatever it computes inside, the code it hands
+        srs_from must be the UTM one for every case; no GDAL (srs_from stubbed), so the numpy tier runs it."""
+        asked = []
+
+        class Srs:
+            def __init__(self, text):
+                self.text = text
+
+            def ExportToWkt(self):
+                return "PROJCS[{}]".format(self.text)
+
+        def srs_from(text):
+            asked.append(text)
+            return Srs(text)
+        with mock.patch.object(R, "srs_from", srs_from):
+            for place, lon, lat, want in CASES:
+                self.assertEqual(R.utm_wkt(lon, lat), "PROJCS[EPSG:{}]".format(want), place)
+        self.assertEqual(asked, ["EPSG:{}".format(c[3]) for c in CASES])
 
     @unittest.skipUnless(HAVE_GDAL, "GDAL needed")
     def test_wkt_names_the_utm_zone(self):
