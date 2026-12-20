@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from damit_runner.core import basemap as BM       # noqa: E402
 from damit_runner.core import rundam as RD        # noqa: E402
 from damit_runner.core import streamstats as SS   # noqa: E402
 
@@ -35,7 +36,8 @@ class BasinCheck(unittest.TestCase):
             self.calls.append((lon, lat, state))
             return _basin(lon, lat)
         self.patches = [mock.patch.object(SS, "delineate", delineate),
-                        mock.patch.object(SS, "basin_area_sqmi", lambda basin: 12.5)]
+                        mock.patch.object(SS, "basin_area_sqmi", lambda basin: 12.5),
+                        mock.patch.dict(os.environ, {k: "" for k in BM.OFFLINE_ENVS + BM.SUITE_ENVS})]  # online
         for p in self.patches:
             p.start()
 
@@ -64,6 +66,23 @@ class BasinCheck(unittest.TestCase):
             got = RD.streamstats_basin_check({"dem": "dem.tif", "dam_lonlat": ABSARAKA}, "ND", self.lines.append)
         self.assertEqual(got, "checked")
         self.assertTrue(any("failed and was skipped: OSError: no network" in ln for ln in self.lines), self.lines)
+
+    def test_offline_mode_skips_the_check_and_says_so(self):
+        """A run that must not ask the internet (the suite's offline switches, core/basemap.offline) does not
+        wait on USGS: skipped with a note, delineate never called."""
+        for k in BM.OFFLINE_ENVS:
+            self.lines[:] = []
+            with mock.patch.dict(os.environ, {k: "1"}):
+                got = RD.streamstats_basin_check({"dem": "dem.tif", "dam_lonlat": ABSARAKA}, "ND", self.lines.append)
+            self.assertEqual(got, "skipped", k)
+            self.assertTrue(any("offline mode ({})".format(k) in ln and "basin check is skipped" in ln
+                                for ln in self.lines), (k, self.lines))
+        self.lines[:] = []
+        with mock.patch.dict(os.environ, {"ND_DAM_SUITE": "1"}):
+            self.assertEqual(RD.streamstats_basin_check({"dem": "dem.tif", "dam_lonlat": ABSARAKA}, "ND",
+                                                        self.lines.append), "skipped")
+        self.assertTrue(any("ND_DAM_SUITE" in ln for ln in self.lines), self.lines)
+        self.assertEqual(self.calls, [])
 
     def test_no_dam_point_or_dem_checks_nothing(self):
         self.assertIsNone(RD.streamstats_basin_check({"dem": "dem.tif", "dam_lonlat": None}, "ND", self.lines.append))
