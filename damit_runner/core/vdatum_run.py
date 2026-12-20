@@ -765,6 +765,21 @@ def lonlat_of(st, dam_xy=None, work_srs=None):
         return None
 
 
+def region_record(st, dam_xy=None, work_srs=None):
+    """0.33.1 (audit 2026-12-19, #289): the record the elevation-rule readers (VD.is_local_elev and
+    friends) take for this dam BEFORE apply() has planned it: st.vertical_datum when plan() wrote one
+    (it carries the region), else a bare record with the region of the dam point (lonlat_of), which
+    also becomes this thread's fallback. core/workflow reconciles the culvert inverts
+    (structures.reconcile_inverts) before the datum conversion; read without a record, the local
+    band there followed whatever region the previous dam planned on a pooled QGIS task thread."""
+    rec = getattr(st, "vertical_datum", None)
+    if isinstance(rec, dict) and VD.REGION_KEY in rec:
+        return rec
+    ll = lonlat_of(st, dam_xy, work_srs)
+    nd = VD.set_region(ll[0] if ll else None, ll[1] if ll else None)
+    return {VD.REGION_KEY: nd}
+
+
 def report_lines(rec):
     """Markdown lines for run_report.md."""
     if not rec:
