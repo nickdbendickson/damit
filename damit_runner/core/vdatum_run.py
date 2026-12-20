@@ -76,7 +76,7 @@ def _conv(v, rec, key):
         return float(v)
     if abs(float(v) - f["source"]) < 5e-4:
         return f["_navd88"]
-    if VD.is_local_elev(v):                 # 3.12.5: 0 - 500 ft is local - never shifted
+    if VD.is_local_elev(v, rec):            # 3.12.5: 0 - 500 ft is local - never shifted (DamIT: rec's region, #289)
         return float(v)
     return float(v) + (float(rec.get("_shift_m", 0.0)) / FT if rec.get("applied") else 0.0)
 
@@ -175,7 +175,7 @@ def finish_band(dam, st, reason="the local-datum tie did not run", log=None):
     f = rec.get("fields") or {}
     keys = [k for k, e in f.items() if e.get("pending_tie")]
     if rec.get("local_rule") and not rec.get("_local_done"):
-        keys += [k for k, e in f.items() if k not in keys and VD.is_local_elev(e.get("source"))]
+        keys += [k for k, e in f.items() if k not in keys and VD.is_local_elev(e.get("source"), rec)]
     if not keys:
         return False
     _review_leftovers(rec, keys, reason, log)
@@ -229,7 +229,7 @@ def apply(dam, st, lon, lat, stated=None, override=None, top_is_dem=False, log=N
         sp = getattr(fl, "spillway", None)
         if sp is not None and len(sp.elev_m):
             _conv(float(sp.elev_m[0]) / FT, rec, "spillway_rating_first_row_ft")
-            if rec.get("applied") and not VD.is_local_elev(float(sp.elev_m[0]) / FT):
+            if rec.get("applied") and not VD.is_local_elev(float(sp.elev_m[0]) / FT, rec):
                 sp.elev_m = sp.elev_m + float(rec["_shift_m"])
         for c in getattr(fl, "outlets", None) or []:
             c.invert_m = _conv(c.invert_m / FT, rec,
@@ -482,13 +482,14 @@ def _dem_leftovers(dam, st, rec, keys, dem_crest_ft, dem_low, log):
     return rec
 
 
-def _dem_units_suspect(dem_crest_ft, fields):
+def _dem_units_suspect(dem_crest_ft, fields, rec=None):
     """Why the DEM crest cannot stand in for a local top (None when it can): outside ND's
     ground (damsuite.vdatum ND_MIN_FT - ND_MAX_FT), or the DEM / top ratio is the
     feet-metres factor (3.2808 within 3 %) - a DEM in the wrong units, which the run's
-    unit check reports instead of the DEM being taken as the top of dam."""
+    unit check reports instead of the DEM being taken as the top of dam.
+    rec: the run's datum record (its region picks the range; DamIT #289)."""
     d = float(dem_crest_ft)
-    lo, hi, where = VD.ground_range_ft()    # DamIT: North Dakota's range only in North Dakota
+    lo, hi, where = VD.ground_range_ft(rec)  # DamIT: North Dakota's range only in North Dakota
     if not (lo <= d <= hi):
         return ("the DEM crest {:.2f} ft is outside {} {:.0f} - {:.0f} ft (DEM units or "
                 "datum?)".format(d, "North Dakota's" if where == "North Dakota" else
@@ -531,7 +532,7 @@ def apply_local(dam, st, dem_crest_ft, crest_from="DEM near the dam point", log=
     if dem_crest_ft is None:
         no_tie_why = "no DEM crest at the dam"
     else:
-        no_tie_why = _dem_units_suspect(dem_crest_ft, f)
+        no_tie_why = _dem_units_suspect(dem_crest_ft, f, rec)
     if no_tie_why is None and not tie_ok:
         no_tie_why = no_tie or "no mid-crest DEM crest (no dam line)"
     forced = bool(rec.get("local"))
@@ -541,13 +542,13 @@ def apply_local(dam, st, dem_crest_ft, crest_from="DEM near the dam point", log=
         if rec.get("how") != "override" and dem_crest_ft is not None:
             sh = float(rec.get("shift_ft") or 0.0) if rec.get("applied") else 0.0
             if "top_of_dam_ft" in f:
-                hit, why = VD.local_check(f["top_of_dam_ft"]["source"], dem_crest_ft, sh)
+                hit, why = VD.local_check(f["top_of_dam_ft"]["source"], dem_crest_ft, sh, rec=rec)
             else:                   # no top given (DEM top): a pool far above the DEM crest
                 for k, label in (("normal_pool_ft", "normal pool"),
                                  ("pmf_max_wse_ft", "PMF maximum pool"),
                                  ("trigger_wse_ft", "failure-trigger pool")):
                     if k in f and not f[k].get("pending_tie"):
-                        hit, why = VD.local_check(f[k]["source"], None, 0.0, label)
+                        hit, why = VD.local_check(f[k]["source"], None, 0.0, label, rec=rec)
                         if not hit and f[k]["source"] + sh - dem_crest_ft > VD.DEM_TOL_FT:
                             hit, why = True, ("the {} {:.2f} ft is more than {:.0f} ft above "
                                               "the DEM crest near the dam ({:.2f} ft)".format(

@@ -592,9 +592,9 @@
    "note": "The unit note does not cite North Dakota DWR practice."
   },
   "damit_runner/core/vdatum_run.py": {
-   "diff": "669b9607a37127aec94e7f50764864853b7c2a85dcc50fbe94eab81274869524",
+   "diff": "89bfa73aac9ab48b324b13b586c95f7bc0c2b212c810587bf3a5a36fc808a135",
    "from": "DamSafety_Runner/core/vdatum_run.py",
-   "note": "DamIT only (2026-12-07 CRS and units review): North Dakota's elevation rules apply only to a dam in North Dakota; the lower 48's ground range elsewhere."
+   "note": "DamIT only (2026-12-07 CRS and units review; audit 2026-12-19 #289): North Dakota's elevation rules apply only to a dam in North Dakota, the lower 48's ground range elsewhere; the rules are read through the dam's own datum record (vdatum.plan stores the region), not module state."
   },
   "damit_runner/core/verification.py": {
    "diff": "26e26aebe7017625aa7e2590c69f47e778e1c71406c39f0c1b8b1399723a3c2d",

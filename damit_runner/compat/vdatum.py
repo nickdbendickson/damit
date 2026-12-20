@@ -65,6 +65,7 @@ Pure Python standard library."""
 import base64
 import math
 import struct
+import threading
 import zlib
 
 NAVD88 = "NAVD88"
@@ -95,11 +96,24 @@ ROUND_STEP_FT = 100.0
 # (DEM_TOL_FT, ROUND_TOL_FT) or when the engineer says so, and the range test is the lower 48's
 # own ground: Death Valley -282 ft to Mount Whitney 14,505 ft. plan() sets the region from the
 # dam's longitude and latitude; until a dam is planned the North Dakota rules apply, as before.
+# 0.33.1 (audit 2026-12-19, #289): plan() also stores the region in its record ("region_nd"), and
+# every rule reader takes the record first: a dam's rules travel with its record, so another dam
+# planned later in the same process (QGIS runs Processing algorithms as concurrent tasks) cannot
+# change them. The module-level setting that is read when no record is given is per thread.
 ND_LON = (-104.06, -96.55)
 ND_LAT = (45.93, 49.01)
 US_MIN_FT = -300.0
 US_MAX_FT = 14600.0
-_REGION = {"nd": True}
+_REGION = threading.local()
+REGION_KEY = "region_nd"            # rec[REGION_KEY]: True = North Dakota's rules, False = the lower 48's
+
+
+def _nd(rec=None):
+    """North Dakota's rules? The record's own region when it has one (plan() wrote it), else this
+    thread's set_region() (North Dakota until a dam is planned)."""
+    if rec is not None and REGION_KEY in rec:
+        return bool(rec[REGION_KEY])
+    return bool(getattr(_REGION, "nd", True))
 
 
 def in_north_dakota(lon, lat):
@@ -119,17 +133,18 @@ def set_region(lon, lat):
         known = math.isfinite(float(lon)) and math.isfinite(float(lat))
     except (TypeError, ValueError):
         known = False
-    _REGION["nd"] = (not known) or in_north_dakota(lon, lat)
-    return _REGION["nd"]
+    _REGION.nd = (not known) or in_north_dakota(lon, lat)
+    return _REGION.nd
 
 
-def region_is_nd():
-    return bool(_REGION["nd"])
+def region_is_nd(rec=None):
+    return _nd(rec)
 
 
-def ground_range_ft():
-    """(lowest, highest, name) of plausible ground elevation (ft) for the region set by plan()."""
-    if _REGION["nd"]:
+def ground_range_ft(rec=None):
+    """(lowest, highest, name) of plausible ground elevation (ft) for the region of `rec` (plan()), else
+    the region set by set_region() in this thread."""
+    if _nd(rec):
         return ND_MIN_FT, ND_MAX_FT, "North Dakota"
     return US_MIN_FT, US_MAX_FT, "the lower 48 states"
 
@@ -262,28 +277,29 @@ def resolve(stated="", override=AUTO):
     return NGVD29, "assumed"
 
 
-def is_local_elev(value_ft):
+def is_local_elev(value_ft, rec=None):
     """1.18.2: True for an elevation (ft) between LOCAL_MIN_FT and LOCAL_MAX_FT (0 - 500 ft,
-    inclusive): a local datum, never VERTCON-shifted. False for None / text / NaN."""
+    inclusive): a local datum, never VERTCON-shifted. False for None / text / NaN.
+    rec: the dam's record (plan()); its region decides, else this thread's set_region()."""
     try:
         v = float(value_ft)
     except (TypeError, ValueError):
         return False
-    if not _REGION["nd"]:                 # DamIT: real ground is this low in other states
+    if not _nd(rec):                      # DamIT: real ground is this low in other states
         return False
     return math.isfinite(v) and LOCAL_MIN_FT <= v <= LOCAL_MAX_FT
 
 
-def local_band_hit(values):
+def local_band_hit(values, rec=None):
     """(key, value) of the value that makes a dam's elevations local under the 0 - 500 ft rule:
     the top of dam ("top_of_dam_ft") when given, else the first pool in values (normal / PMF /
     trigger pool). None when none is in the band. values: {key: ft}."""
     values = values or {}
     if values.get("top_of_dam_ft") is not None:
         v = values["top_of_dam_ft"]
-        return ("top_of_dam_ft", float(v)) if is_local_elev(v) else None
+        return ("top_of_dam_ft", float(v)) if is_local_elev(v, rec) else None
     for k in ("normal_pool_ft", "pmf_max_wse_ft", "trigger_wse_ft"):
-        if values.get(k) is not None and is_local_elev(values[k]):
+        if values.get(k) is not None and is_local_elev(values[k], rec):
             return k, float(values[k])
     return None
 
@@ -294,13 +310,13 @@ def plan(lon, lat, stated="", override=AUTO, use_pyproj=True, what="the dam elev
     convert_ft() applies it to each value and lists it in rec["fields"].
     values (1.18.2): {key: ft} of the run's elevations; a top of dam (or, with no top, a pool)
     between 0 and 500 ft makes the record local whatever the stated / chosen datum."""
-    set_region(lon, lat)             # DamIT: North Dakota's absolute rules only in North Dakota
+    nd = set_region(lon, lat)        # DamIT: North Dakota's absolute rules only in North Dakota
     src, how = resolve(stated, override)
     rec = {"target": TARGET, "source_datum": src, "how": how, "stated": str(stated or ""),
            "override": mode(override), "lon": _r(lon, 6), "lat": _r(lat, 6),
            "shift_m": 0.0, "shift_ft": 0.0, "method": METHOD_NONE, "applied": False,
-           "fields": {}, "warnings": []}
-    hit = local_band_hit(values)
+           "fields": {}, "warnings": [], REGION_KEY: nd}
+    hit = local_band_hit(values, rec)
     if hit is not None:
         # 1.18.2 (PierreD 2026-10-29: "Forget overrid datum. Convert local to navd 88."): the band
         # makes the record local whatever the stated / chosen datum - no "override" wording;
@@ -363,19 +379,20 @@ def plan(lon, lat, stated="", override=AUTO, use_pyproj=True, what="the dam elev
     return rec
 
 
-def local_check(value_ft, dem_crest_ft=None, shift_ft=0.0, what="top of dam"):
-    """(is_local, reason) for one elevation (ft, as given) against ND's range and, when given,
-    the DEM crest near the dam (ft NAVD88). shift_ft: the NGVD29 shift the value would get."""
+def local_check(value_ft, dem_crest_ft=None, shift_ft=0.0, what="top of dam", rec=None):
+    """(is_local, reason) for one elevation (ft, as given) against the region's range and, when
+    given, the DEM crest near the dam (ft NAVD88). shift_ft: the NGVD29 shift the value would get.
+    rec: the dam's record (plan()); its region decides, else this thread's set_region()."""
     try:
         v = float(value_ft)
     except (TypeError, ValueError):
         return False, ""
     if not math.isfinite(v):
         return False, ""
-    if is_local_elev(v):              # 1.18.2: first and unconditional
+    if is_local_elev(v, rec):         # 1.18.2: first and unconditional
         return True, "the {} {:.2f} ft is {}".format(what, v, LOCAL_BAND_WHY.format(
             LOCAL_MIN_FT, LOCAL_MAX_FT))
-    lo, hi, where = ground_range_ft()
+    lo, hi, where = ground_range_ft(rec)
     if v < lo or v > hi:
         if where == "North Dakota":
             return True, ("the {} {:.2f} ft is outside North Dakota's range of ground elevations "
@@ -413,7 +430,7 @@ def convert_ft(value_ft, rec, field=None):
         return value_ft
     if field and field in rec.get("fields", {}):
         return rec["fields"][field]["_navd88"]
-    band = is_local_elev(v)           # 1.18.2: 0 - 500 ft is local - never shifted
+    band = is_local_elev(v, rec)      # 1.18.2: 0 - 500 ft is local - never shifted
     out = v + float(rec.get("_shift_m", rec.get("shift_m", 0.0))) / FT \
         if rec.get("applied") and not band else v
     if field:
