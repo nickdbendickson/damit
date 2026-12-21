@@ -834,11 +834,7 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                                 sample=(paths, spec.get("metres", metres), cfg))
                 self._note_trains(feedback, recs, rail_lookup.apply(recs, trains_rows))
             geoms.update(g)
-            for r in recs:
-                if r.get("depth_ft") is not None and (r["id"] not in best or
-                                                      r["depth_ft"] > best[r["id"]]["depth_ft"]):
-                    best[r["id"]] = r
-                best.setdefault(r["id"], r)
+            R.merge_best(best, recs)        # 0.9.1 (#292): a None-depth record no longer trips the deeper-run compare
             chart_runs.append((i, spec, paths, recs))
             runs.append({"scenario": spec.get("scenario"), "model_dim": spec.get("model_dim"),
                          "label": spec.get("label") or "run {}".format(i + 1),

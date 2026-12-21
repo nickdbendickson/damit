@@ -451,11 +451,46 @@ def write_digest(out_dir, digest, event, pass_no=None):
     return jp
 
 
+STILL_ACTIVE = 259                     # GetExitCodeProcess: the process has not exited
+
+
+def _pid_alive_windows(pid):
+    """Windows: OpenProcess + GetExitCodeProcess. os.kill(pid, 0) is no probe there (signal 0 is CTRL_C_EVENT:
+    GenerateConsoleCtrlEvent, which fails for a pid that is no console group root or interrupts a live group).
+    A process that exists but cannot be opened (another user's) counts as alive; when nothing can be told, alive
+    (the lock stays held rather than two explanations running)."""
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.GetLastError() == 5                # ERROR_ACCESS_DENIED: it exists
+        try:
+            code = ctypes.c_ulong()
+            return bool(k32.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == STILL_ACTIVE
+        finally:
+            k32.CloseHandle(h)
+    except Exception:                                        # noqa: BLE001 - cannot tell: alive
+        return True
+
+
 def _pid_alive(pid):
+    """True while process `pid` exists (never signals it). 1.4.0 audit 2026-12-19 (#290): the Windows branch
+    (the heim.busy single-flight lock misread a live explain child as gone, or a stale pid as held for ever)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        return _pid_alive_windows(pid)
     try:
         os.kill(pid, 0)
         return True
-    except (OSError, ValueError):
+    except PermissionError:                                  # exists, another user's
+        return True
+    except OSError:
         return False
 
 

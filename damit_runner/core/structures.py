@@ -771,7 +771,7 @@ def end_bed(disc, channel):
     return channel
 
 
-def reconcile_inverts(structures, read_dem, tol_m, cell):
+def reconcile_inverts(structures, read_dem, tol_m, cell, rec=None):
     """3.5: inventory inlet / outlet elevations (NDDOT pipes, a user's layer) against the LiDAR.
 
     The models only ever LOWER ground to an invert, so an inventory elevation that is wrong
@@ -789,7 +789,10 @@ def reconcile_inverts(structures, read_dem, tol_m, cell):
     slope, not the channel (DWR-3034).
     s.invert_channel_bed keeps the bed used.
     `read_dem(bounds, cell)` returns a Grid. Returns the notes; the structures are updated in
-    place (invert_inventory keeps the given values)."""
+    place (invert_inventory keeps the given values).
+    rec (DamIT 0.33.1, audit 2026-12-19 #289): the dam's datum record, or one from
+    vdatum_run.region_record, whose region decides the 0 - 500 ft local band below; without it
+    this thread's compat.vdatum.set_region() setting does (North Dakota's rules by default)."""
     notes = []
     for s in structures:
         if s.invert_up_m is None and s.invert_dn_m is None:
@@ -832,7 +835,7 @@ def reconcile_inverts(structures, read_dem, tol_m, cell):
         # datum-converted; tied to the LiDAR channel bed ("DEM-derived"): one offset for both
         # ends when they agree within 1 ft (slope kept), else the LiDAR bed at each end.
         # Inverts in ND's normal range keep the checks below (no datum conversion, as before).
-        band = [v is not None and VD.is_local_elev(v / FT) for v in (inv_up, inv_dn)]
+        band = [v is not None and VD.is_local_elev(v / FT, rec) for v in (inv_up, inv_dn)]
         if any(band):
             if len(offs) == 2 and all(band) and abs(off_up - off_dn) <= 1.0 * FT:
                 shift = 0.5 * (off_up + off_dn)

@@ -15,7 +15,9 @@ place, else the built-in engine with a warning (lisflood.find_exe); the record k
      >= 10 % of the outflow once OUTFLOW_EXTEND_PCT (5 %) of the breach volume has left the model (up to MAX_EXTENT_MI and MAX_RUNS
      domain runs); a flood still arriving in the last 10 % of the clock gets 1.5 x the clock (not a domain run);
      a run is stopped at its wall-clock limit (LISFLOOD_MAX_WALL_S, 0 = 24 h) and the loop at its budget
-     (LISFLOOD_MAX_TOTAL_WALL_S, 0 = MAX_RUNS x the per-run limit);
+     (LISFLOOD_MAX_TOTAL_WALL_S, 0 = MAX_RUNS x the per-run limit); a pass whose clock was cut to what was left
+     of the budget and stopped there ends the loop with the previous pass's results (0.33.1, #288: it used to
+     fail the whole run);
   6. GRID_REFINE: a coarse (> 10 m) run that floods >= 1,000 ac with a median wet depth <= 1 ft is run again at
      10 m on the same domain and clock, and that run is the record;
   7. TIER 1 (or FORCE_ANUGA): ANUGA on the DamSafety Runner's default mesh over that extent (mesh.py; once more
@@ -414,12 +416,30 @@ def growth_loop(p, wkt, s, hy, bounds, cell, workdir, log, cancel, fixed=None):
     t0 = time.time()
     it, passes, warnings = 1, [], []
     stop = None
+    last = None                     # (bounds, sim_s) of the last finished pass: the results if a later pass is cut short
     while True:
         if cancel is not None and cancel():
             raise RunError("cancelled")
         wd = os.path.join(workdir, "run{:02d}_{:g}m".format(len(passes) + 1, cell))
         left = budget - (time.time() - t0)
-        dem, out, info = one_run(p, wkt, s, hy, bounds, cell, sim_s, wd, log, cancel, min(per_run, max(left, 60.0)))
+        wall_s = min(per_run, max(left, 60.0))
+        try:
+            dem, out, info = one_run(p, wkt, s, hy, bounds, cell, sim_s, wd, log, cancel, wall_s)
+        except LF.WallLimit as e:
+            # 0.33.1 (audit 2026-12-19, #288): a pass whose clock was cut to the remaining budget and stopped there
+            # ends the loop at the wall-clock budget with the previous pass's results (the design of the budget
+            # branch below and of the DamSafety loop: the budget is checked between passes and a pass that cannot
+            # finish is not started). It used to propagate and fail the whole run, discarding every finished pass.
+            # A first pass, or a pass that hit its own full per-run limit, still fails the run as before.
+            if not passes or wall_s >= per_run:
+                raise
+            bounds, sim_s = last
+            stop = "wall-clock budget"
+            warnings.append("Stopped at the wall-clock budget for all runs ({:.1f} h): pass {} was started with the "
+                            "{:.0f} min that were left and {}; the results are pass {}'s (domain run {}).".format(
+                                budget / 3600.0, len(passes) + 1, wall_s / 60.0, e, len(passes), passes[-1]["run"]))
+            log(warnings[-1])
+            break
         depth = out["depth"]
         valid = np.isfinite(dem.data)
         edges = G.edge_depths(depth, valid)
@@ -452,6 +472,7 @@ def growth_loop(p, wkt, s, hy, bounds, cell, workdir, log, cancel, fixed=None):
                "wall_limit_s": info["wall_limit_s"]}
         rec.update(flood_stats(dem, depth, arr_m))
         passes.append(rec)
+        last = (bounds, sim_s)
         write_progress(workdir, crs_wkt=wkt, add_pass={"pass": rec["pass"], "dir": os.path.basename(wd),
                                                        "bounds": rec["bounds"], "cell_m": cell, "wall_s": rec["wall_s"]})
         log("Pass {} (domain run {}): {:.1f} x {:.1f} mi, {:g} m, {:.1f} h simulated; edges over {:g} ft: {}; "

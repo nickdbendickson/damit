@@ -3303,10 +3303,15 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                 report["settings"]["structures"] = [s.to_dict() for s in st.structures]
 
     # --- 3.5: inventory inlet / outlet elevations against the LiDAR -------------
+    # DamIT 0.33.1 (audit 2026-12-19 #289): the 0 - 500 ft local band is read under THIS dam's
+    # region (vdatum_run.region_record), not the thread's last setting; the datum conversion
+    # below (vdatum_run.apply) runs after this step
     if st.structures:
         try:
+            inv_rec = vdrun.region_record(st, dam_xy, getattr(writer, "work_srs", None) or report.get("work_crs"))
             inv_notes = structmod.reconcile_inverts(st.structures, terrain_src.read,
-                                                    getattr(st, "invert_tol_m", 3.0 * FT), min(cs, 3.0))
+                                                    getattr(st, "invert_tol_m", 3.0 * FT), min(cs, 3.0),
+                                                    rec=inv_rec)
         except Exception as e:                                   # noqa - never stop the run for this
             inv_notes = ["inventory inverts not checked: {}".format(e)]
         for n in inv_notes:

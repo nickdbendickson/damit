@@ -656,5 +656,46 @@ class NidRule(unittest.TestCase):
         self.assertTrue(any("another inventory" in e for e in HO.validate(pkg)))
 
 
+class R2Occupancy(unittest.TestCase):
+    """0.2.1 (audit 2026-12-19, #293): R2's occupancy-to-habitable presumption uses the Hazard engine's whole
+    vocabulary. "regular" was missing, so a regularly occupied structure with no habitable flag scored
+    habitable = False, M1's chart zone skipped it and the suggested class came out too low."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cat = C.load()
+
+    def _structure(self, occupancy, **kw):
+        r = {"id": "s1", "receptor_type": "structure", "structure_type": "home", "occupancy": occupancy,
+             "depth_ground_ft": 6.5, "m1_zone": "high_danger"}
+        r.update(kw)
+        return r
+
+    def test_every_habitable_occupancy_presumes_habitable(self):
+        self.assertEqual(E.OCCUPANCY_HABITABLE, ("overnight", "regular", "daytime", "regular_daytime"))
+        for occ in E.OCCUPANCY_HABITABLE:
+            out = E._apply_r2([self._structure(occ)], [])
+            self.assertIs(out[0]["habitable"], True, occ)
+            out = E._apply_r2([self._structure(occ.upper())], [])
+            self.assertIs(out[0]["habitable"], True, occ)
+        for occ in ("occasional", "unoccupied", "vacant"):
+            self.assertIs(E._apply_r2([self._structure(occ)], [])[0]["habitable"], False, occ)
+
+    def test_an_explicit_habitable_flag_is_not_presumed_over(self):
+        out = E._apply_r2([self._structure("regular", habitable=False), self._structure("vacant", habitable=True)],
+                          [])
+        self.assertEqual([r["habitable"] for r in out], [False, True])
+
+    def test_regular_occupancy_reaches_high_under_nd(self):
+        cfg = self.cat.resolve_preset("ND")                    # ND applies R2
+        self.assertIn("R2", [m["id"] for m in cfg["modifiers"]])
+        summ = {"model_dimension": "2D", "hydraulics_source": "breach_model"}
+        regular = E.evaluate(self.cat, cfg, [self._structure("regular")], summ)
+        overnight = E.evaluate(self.cat, cfg, [self._structure("overnight")], summ)
+        self.assertEqual(overnight["suggested_ordinal"], 3)
+        self.assertEqual(regular["suggested_ordinal"], 3)        # was None: the structure was skipped as not habitable
+        self.assertEqual([h["method"] for h in regular["driving"]], [h["method"] for h in overnight["driving"]])
+
+
 if __name__ == "__main__":
     unittest.main()

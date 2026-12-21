@@ -50,6 +50,10 @@ and the QA maps no longer end a run that has no Qt application and no matplotlib
 LISFLOOD-FP path that is no program, the kill stage on Windows, culvert prep), and compat/keepawake.py takes the log the model
 runners pass. No change to this module's run or its numbers.
 
+0.33.1: audit 2026-12-19 (#286) - the StreamStats basin check reads the dam point from params["dam_lonlat"] (it read "lon" /
+"lat", keys model_params never set, so the check and its skip notice never ran); streamstats_basin_check() is its own
+function, and it is skipped with a note in offline mode (core/basemap.offline's switches: ND_DAM_OFFLINE and friends).
+Log lines only; no number change.
 0.11.0: Boann pinned, not ported - damit_runner/boann is a byte-identical copy of DWR_Plugins DamSafety_Core/boann (f71ac94b, Boann 6.6.1) pinned by BOANN.lock; core/metalflood + core/metalterrain are alias shims; no existing result moves; defaults unchanged.
 0.9.0: DamSafety Runner 3.74.0 / Boann 5.0.0 flood and grid port - Boann (core/metalflood) re-copied whole, BoannGrid (core/metalterrain) added, enclosed DEM no-data holes the flood reaches are filled, run health card, 0.06 Manning n fallbacks now 0.05; CHANGES RESULTS for GPU-engine (Boann ACC) runs and for runs held up by an enclosed DEM hole.
 0.8.6: repo audit 2026-11-23 - engine_sources() helpers restored (NameError on a set engine path that is not a file); no number change.
@@ -480,6 +484,65 @@ def model_params(values, pkg, dam_dir_info=None):
     return p, notes
 
 
+def _offline():
+    """(True, why) when the run must not ask the internet: the suite's offline switches (core/basemap.offline)."""
+    try:
+        from . import basemap as BM
+        return BM.offline()
+    except Exception:                                            # noqa: BLE001 - no switch readable: online
+        return False, ""
+
+
+def streamstats_basin_check(params, state, log=print):
+    """Warn when the DEM may not cover the contributing basin (PMF / spillway use): delineate the basin at the
+    dam point with USGS StreamStats and log its area and extent. Optional: a failure is logged and skipped.
+    Returns "checked", "skipped" (no state known) or None (no DEM or no dam point: nothing to check).
+
+    0.33.1 (audit 2026-12-19, #286): the dam point is params["dam_lonlat"], the key model_params() sets; this
+    check read params["lon"] / params["lat"], keys nothing sets, so it had never run and never said why.
+    Offline mode (core/basemap.offline: ND_DAM_OFFLINE, NDBREACH_BASEMAP_OFFLINE or ND_DAM_HAZARD_OFFLINE_ONLY
+    set, or a suite run with ND_DAM_SUITE) skips the check with a note: a run that must not ask the internet
+    does not wait up to streamstats.TIMEOUT on USGS."""
+    dem_path = params.get("dem")
+    lonlat = params.get("dam_lonlat")
+    lon, lat = lonlat if lonlat else (None, None)
+    if not dem_path or lon is None or lat is None:
+        return None
+    if not state:
+        log("Note: the dam's state is not in the package, dam.json or its NID ID; the StreamStats basin check is "
+            "skipped.")
+        return "skipped"
+    off, why = _offline()
+    if off:
+        log("Note: {}; the StreamStats basin check is skipped.".format(why))
+        return "skipped"
+    try:
+        from . import streamstats as SS
+        basin = SS.delineate(lon, lat, state=state)
+        area = SS.basin_area_sqmi(basin)
+        if area and area > 0:
+            feats = basin.get("featurecollection") or []
+            for fc in feats:
+                for item in fc if isinstance(fc, list) else [fc]:
+                    if item.get("name") == "globalwatershed":
+                        geom = item.get("feature", {}).get("features", [{}])[0].get("geometry", {})
+                        coords = (geom.get("coordinates") or [[]])[0]
+                        if coords:
+                            lons = [c[0] for c in coords]
+                            lats = [c[1] for c in coords]
+                            basin_ext = (min(lons), min(lats), max(lons), max(lats))
+                            log("Basin area ~{:.1f} sq mi; extent {:.4f},{:.4f},{:.4f},{:.4f}".format(
+                                area, *basin_ext))
+                        break
+    except Exception as e:                                       # noqa: BLE001 - optional, but say why it is missing
+        try:
+            log("Note: the StreamStats basin check ({}) failed and was skipped: {}: {}".format(
+                state, type(e).__name__, e))
+        except Exception:
+            pass  # noqa: BLE001 - logging itself must never block the run
+    return "checked"
+
+
 def run_model(pkg, out_root, values, cat=None, dams_folder=None, log=print, cancel=None, now=None):
     """Prepare a NEW run folder, run the flood model there (LISFLOOD-FP / built-in engine, ANUGA tier) and copy
     the final rasters and vectors into <dams_folder>/<dam id>/. Returns (run_folder, run_setup).
@@ -519,38 +582,7 @@ def _run_model_claimed(pkg, out_root, values, cat=None, dams_folder=None, log=pr
     _save(folder, setup)
     for n in notes:
         log("Note: " + n)
-    # Warn if the DEM may not cover the contributing basin (PMF/spillway use)
-    dem_path = params.get("dem")
-    lon, lat = params.get("lon"), params.get("lat")
-    state = dam_state(pkg, info)
-    if dem_path and lon and lat and not state:
-        log("Note: the dam's state is not in the package, dam.json or its NID ID; the StreamStats basin check is "
-            "skipped.")
-    if dem_path and lon and lat and state:
-        try:
-            from . import streamstats as SS
-            basin = SS.delineate(lon, lat, state=state)
-            area = SS.basin_area_sqmi(basin)
-            if area and area > 0:
-                feats = basin.get("featurecollection") or []
-                for fc in feats:
-                    for item in fc if isinstance(fc, list) else [fc]:
-                        if item.get("name") == "globalwatershed":
-                            geom = item.get("feature", {}).get("features", [{}])[0].get("geometry", {})
-                            coords = (geom.get("coordinates") or [[]])[0]
-                            if coords:
-                                lons = [c[0] for c in coords]
-                                lats = [c[1] for c in coords]
-                                basin_ext = (min(lons), min(lats), max(lons), max(lats))
-                                log("Basin area ~{:.1f} sq mi; extent {:.4f},{:.4f},{:.4f},{:.4f}".format(
-                                    area, *basin_ext))
-                            break
-        except Exception as e:                                   # noqa: BLE001 - optional, but say why it is missing
-            try:
-                log("Note: the StreamStats basin check ({}) failed and was skipped: {}: {}".format(
-                    state, type(e).__name__, e))
-            except Exception:
-                pass  # noqa: BLE001 - logging itself must never block the run
+    streamstats_basin_check(params, dam_state(pkg, info), log)
     _, model = flood()
     t0 = _time.time()
     try:

@@ -53,6 +53,12 @@ it writes, so only the answer is shown and checked. A query that does not filter
 question names (the model copied '%2801%' from the rules for a question about 3034) is sent back
 once and then refused, and the rules say an empty depth means the water did not reach a feature.
 
+1.1.2 (audit 2026-12-19, #291): a GeoPackage geometry blob with no envelope is centred from its
+vertices, and PostGIS EWKB type words were misread there: a ZM geometry was walked 3 values a vertex
+(every vertex after the first off by 8 bytes), an M-only one yielded no vertex at all (centre None),
+and an SRID flag's 4-byte SRID was read as the first coordinate. The (x, y) feeds the features table
+that `at` measures nearest-feature distances from.
+
 Stdlib only. `at` with a point uses GDAL (osgeo) when this Python has it, else the QGIS conda
 environment's Python (ndqgis) when one is found. `ask` needs Ollama; nothing else does.
 """
@@ -72,7 +78,7 @@ import sys
 import urllib.error
 import urllib.request
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 SCHEMA_VERSION = 2
 DB = os.path.expanduser(os.environ.get("HEIM_RUNS_DB", "~/local-ai/runs.db"))
 BASE = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
@@ -523,16 +529,25 @@ def wkt_center(text):
     return ((min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0)
 
 
+EWKB_Z, EWKB_M, EWKB_SRID = 0x80000000, 0x40000000, 0x20000000      # PostGIS EWKB type-word flags
+
+
 def _wkb_coords(buf, off=0):
-    """Every (x, y) of a WKB geometry and the offset after it (ISO and EWKB-less Z/M codes)."""
+    """Every (x, y) of a WKB geometry and the offset after it. ISO codes (type + 1000 Z / 2000 M / 3000 ZM) and
+    PostGIS EWKB flags (Z, M, SRID: the SRID word after the type is skipped). 1.1.2 (audit 2026-12-19, #291): a
+    ZM EWKB geometry was read as 3 values a vertex, an M-only one yielded nothing, and an SRID was read as data."""
     endian = "<" if buf[off] == 1 else ">"
     gtype = struct.unpack_from(endian + "I", buf, off + 1)[0]
     off += 5
-    base = gtype % 1000
-    flag = gtype // 1000
-    dims = 2 + (1 if flag in (1, 2) else 2 if flag == 3 else 0)
-    if gtype & 0x80000000:                 # EWKB Z flag
-        base, dims = gtype & 0xFF, 3
+    if gtype & (EWKB_Z | EWKB_M | EWKB_SRID):
+        base = gtype & 0x0FFFFFFF
+        dims = 2 + (1 if gtype & EWKB_Z else 0) + (1 if gtype & EWKB_M else 0)
+        if gtype & EWKB_SRID:
+            off += 4
+    else:
+        base = gtype % 1000
+        flag = gtype // 1000
+        dims = 2 + (1 if flag in (1, 2) else 2 if flag == 3 else 0)
     pts = []
 
     def read_pts(n, o):

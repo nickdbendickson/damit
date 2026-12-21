@@ -355,3 +355,23 @@ def make(rid, kind="structure", type=None, **kw):
     if r.get("in_domain") is None and "in_domain" in kw:
         r["in_domain"] = kw["in_domain"]
     return r
+
+
+def merge_best(best, recs):
+    """Fold one run's receptor records into `best` ({id: record}), keeping for each id the record with the
+    deepest depth_ft; a record with no depth (outside that run's rasters: blank_hydraulics' None) is kept only
+    while no sampled record of the same id has been seen. Returns `best`.
+
+    0.9.1 (audit 2026-12-19, #292): the classify tool's inline loop kept the first record even when its depth_ft
+    was None and then compared the next run's real depth with it (5.0 > None), a TypeError that failed the whole
+    multi-run classification - exactly the EXTRA_RUNS case of a small-extent run followed by a larger one."""
+    for r in recs:
+        rid = r["id"]
+        cur = best.get(rid)
+        if cur is None:
+            best[rid] = r
+            continue
+        d, have = r.get("depth_ft"), cur.get("depth_ft")
+        if d is not None and (have is None or d > have):
+            best[rid] = r
+    return best

@@ -212,6 +212,13 @@ def _types(method):
     return (method.get("applies_to") or {}).get("receptor_type")
 
 
+# The occupancy values that make a structure habitable under R2 when no habitable flag is given: the
+# vocabulary of the Hazard engine (damit_hazard/engine/core.py OCCUPANCY_HABITABLE; overnight / regular /
+# daytime / regular_daytime). 0.2.1 (audit 2026-12-19, #293): "regular" was missing here, so a regularly
+# occupied structure scored habitable = False and the suggested class came out too low.
+OCCUPANCY_HABITABLE = ("overnight", "regular", "daytime", "regular_daytime")
+
+
 def _apply_r2(receptors, flags, params=None):
     floor_presumption = bool((params or {}).get("floor_presumption"))
     out = []
@@ -220,7 +227,7 @@ def _apply_r2(receptors, flags, params=None):
         if r.get("receptor_type") == "structure":
             if _bool(r.get("habitable")) is None and r.get("occupancy"):
                 occ = str(r["occupancy"]).lower()
-                r["habitable"] = occ in ("overnight", "daytime", "regular_daytime")
+                r["habitable"] = occ in OCCUPANCY_HABITABLE
             if (floor_presumption and str(r.get("structure_type", "")).lower() == "home"
                     and r.get("depth_floor_ft") in (None, "")
                     and _num(r.get("depth_ground_ft")) and _num(r.get("depth_ground_ft")) > 0):
