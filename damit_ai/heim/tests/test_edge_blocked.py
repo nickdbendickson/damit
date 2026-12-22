@@ -6,8 +6,6 @@ boundary condition were blamed; the .mass file showed 0 outflow the whole time. 
 """
 import importlib.util
 import os
-import shutil
-import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -11,7 +11,6 @@ import inspect
 import io
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 import urllib.error
