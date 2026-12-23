@@ -5,7 +5,7 @@ import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PLUGINS = {"damit_catalog": ("DamIT Catalog", "no", None, "0.2.0"),
+PLUGINS = {"damit_catalog": ("DamIT Catalog", "no", None, "0.2.1"),
            "damit_screener": ("DamIT Screener", "yes", "DamIT Catalog,DamIT Runner", "0.3.9"),
            "damit_runner": ("DamIT Runner", "yes", "DamIT Catalog", "0.34.0")}
 # DamIT Runner 0.3.0 carries the full ported flood engine, so these plugins MAY spawn processes directly

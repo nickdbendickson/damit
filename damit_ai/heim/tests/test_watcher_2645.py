@@ -2,7 +2,6 @@
 MultiLineString (the Heim side), pass_end hooks that recorded neither receptors nor a reason (the hook fired before the Runner had
 written the pass into run_progress.json), and the memory the watcher holds on a late pass's grid. Synthetic fixtures only; no
 model, no Ollama."""
-import json
 import os
 import shutil
 import sys

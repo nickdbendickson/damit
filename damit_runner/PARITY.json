@@ -583,9 +583,9 @@
    "from": "DamSafety_Runner/core/storm_grid.py"
   },
   "damit_runner/core/structures.py": {
-   "diff": "c8230c960199275188146e55850acdf7a1fd828c5ace1482469468f8798bccd7",
+   "diff": "5ee1f6ab80ba8e64d6336cb57ed4355b69dd128c9aeaf6a2250a9347e246ab9e",
    "from": "DamSafety_Runner/core/structures.py",
-   "note": "Vertical datum conversion is imported from compat, not damsuite."
+   "note": "Vertical datum conversion is imported from compat, not damsuite; audit 2026-12-19 #289: reconcile_inverts takes the dam's datum record (rec) for the 0 - 500 ft local band."
   },
   "damit_runner/core/td39.py": {
    "diff": "",
@@ -605,9 +605,9 @@
    "note": "The unit note does not cite North Dakota DWR practice."
   },
   "damit_runner/core/vdatum_run.py": {
-   "diff": "669b9607a37127aec94e7f50764864853b7c2a85dcc50fbe94eab81274869524",
+   "diff": "ef5a9e2b5ee459bf7a5e61e043d64bae5e7740ae7b96d4da7233ec3731952b79",
    "from": "DamSafety_Runner/core/vdatum_run.py",
-   "note": "DamIT only (2026-12-07 CRS and units review): North Dakota's elevation rules apply only to a dam in North Dakota; the lower 48's ground range elsewhere."
+   "note": "DamIT only (2026-12-07 CRS and units review; audit 2026-12-19 #289): North Dakota's elevation rules apply only to a dam in North Dakota, the lower 48's ground range elsewhere; the rules are read through the dam's own datum record (vdatum.plan stores the region), not module state; region_record() gives the record for steps that run before the dam is planned (the culvert inverts)."
   },
   "damit_runner/core/verification.py": {
    "diff": "26e26aebe7017625aa7e2590c69f47e778e1c71406c39f0c1b8b1399723a3c2d",
@@ -623,9 +623,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "40caf508c2db0b2914b356c66cbae1e966f4d653a1c50bb2965b3dd5f92cea1c",
+   "diff": "9106ae044efbbe846c6a26408f1edb51b275c0dd513e5f609ae446fbee3b7bed",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once."
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",

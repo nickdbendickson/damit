@@ -89,16 +89,26 @@ class ModelRun(unittest.TestCase):
     def setUp(self):
         from damit_runner.tests import synth
         from damit_runner.flood import lisflood as LF
+        from damit_runner.core import basemap as BM, streamstats as SS
         self.tmp = tempfile.mkdtemp(prefix="damit_flood_")
         self.dem = os.path.join(self.tmp, "dem.tif")
         self.site = synth.make_dem(self.dem)
         self.calls = []
-        self.patch = mock.patch.object(LF, "run", synth.stub_lisflood(LF, self.calls))
-        self.patch.start()
+        self.basins = []            # 0.33.1 (#286): the StreamStats basin check is live in run_model; no network here
+
+        def delineate(lon, lat, state=None, **kw):
+            self.basins.append((lon, lat, state))
+            return {}
+        self.patches = [mock.patch.object(LF, "run", synth.stub_lisflood(LF, self.calls)),
+                        mock.patch.object(SS, "delineate", delineate),
+                        mock.patch.dict(os.environ, {k: "" for k in BM.OFFLINE_ENVS + BM.SUITE_ENVS})]
+        for p in self.patches:
+            p.start()
         self.h_ft = (self.site["top_m"] - self.site["floor_at_dam"]) / 0.3048
 
     def tearDown(self):
-        self.patch.stop()
+        for p in reversed(self.patches):
+            p.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def params(self, **kw):
@@ -247,8 +257,14 @@ class ModelRun(unittest.TestCase):
         self.assertTrue(folder.startswith(os.path.join(runs, "ND00199", "run_")))
         with open(os.path.join(folder, RD.RUN_SETUP)) as fh:
             self.assertEqual(json.load(fh)["status"], "finished")
+        # 0.33.1 (#286): the StreamStats basin check ran once, on the dam point, for the dam's state (stubbed)
+        self.assertEqual(len(self.basins), 1, self.basins)
+        self.assertAlmostEqual(self.basins[0][0], lon, 6)
+        self.assertAlmostEqual(self.basins[0][1], lat, 6)
+        self.assertEqual(self.basins[0][2], "ND")
         with self.assertRaises(RD.RunError):
             RD.run_model(pkg, runs, {"ENGINE": RD.ENGINE_HECRAS}, cat, dams, log=lambda *_: None)
+        self.assertEqual(len(self.basins), 1)                    # refused before the check
 
     def test_defaults_match_damsafety_runner(self):
         from damit_runner.flood import model as M

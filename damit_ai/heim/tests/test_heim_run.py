@@ -8,14 +8,12 @@ the sentence, the reply and the command are logged.
 No Ollama and no QGIS: the model, the prompt and damchain are stubbed.
 """
 import importlib.util
-import io
 import json
 import os
 import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(os.path.dirname(HERE), "tools")

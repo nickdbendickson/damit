@@ -283,6 +283,7 @@ class Integration(unittest.TestCase):
         import processing
         from damit_runner.tests import synth
         from damit_runner.flood import lisflood as LF, screen as SC
+        from damit_runner.core import streamstats as SS
         from damit_hazard.provider import Provider
         reg = QgsApplication.processingRegistry()
         hz = None
@@ -315,8 +316,10 @@ class Integration(unittest.TestCase):
             k["engine_factory"] = synth.FakeFV
             return real_sim(*a, **k)
         calls = []
+        basins = []                      # Runner 0.33.1 (#286): rundam's StreamStats basin check is live; no network here
         try:
-            with mock.patch.object(SC, "simulate", sim), mock.patch.object(LF, "run", synth.stub_lisflood(LF, calls)):
+            with mock.patch.object(SC, "simulate", sim), mock.patch.object(LF, "run", synth.stub_lisflood(LF, calls)), \
+                    mock.patch.object(SS, "delineate", lambda lon, lat, state=None, **k: basins.append((lon, lat, state)) or {}):
                 r = processing.run("damit_screen:runchain", {
                     "WORK": work, "MODE": 0, "PRESET": "ND", "DAMS": dams, "TERRAIN": dem, "RECEPTORS": recs,
                     "FIELD_MAP": "dam_id=ID,height_ft=HT,storage_acft=STOR,top_of_dam_elev_ft=TOD"})
@@ -331,6 +334,7 @@ class Integration(unittest.TestCase):
             self.assertTrue(out["MODEL_LAUNCHED"])
             self.assertEqual(out["STATUS"], "finished")
             self.assertTrue(calls)
+            self.assertEqual([b[2] for b in basins], ["ND"])             # the basin check ran once, stubbed
             dam_dir = os.path.join(dams_folder, "ND00199")
             for name in ("Depth (Max).tif", "Velocity (Max).tif", "hmax_ft.tif", "Flood Polygons (Max Depth).geojson"):
                 self.assertTrue(os.path.isfile(os.path.join(dam_dir, name)), name)
