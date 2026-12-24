@@ -216,6 +216,7 @@ class Record(unittest.TestCase):
         self.assertEqual(paths, [
             "damit_core/ui/suite_settings_window.py",
             "damit_pmp/green_ampt.py",
+            "damit_runner/algorithms/dem.py",
         ])
 
     def test_json_is_stable(self):

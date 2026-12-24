@@ -143,6 +143,7 @@ def dem_box_is_centred_without_a_bearing():
     tiles = list(dem_3dep.tile_extents(*box, 10))
     assert tiles
 
+
 @test
 def download_names_match_the_point_stem():
     """damit_run:downloaddem names the file from the dam id, else dam_<lon>_<lat>, else dam.
@@ -267,6 +268,260 @@ def download_cell_uses_res_and_falls_back_to_cell():
     assert wl.download_cell_m("", 5) == 5.0
     assert wl.download_cell_m(None, None) == 10.0
     assert wl.download_cell_m(None, 0.1) == 10.0
+
+# ---- damit_run:downloaddem against a fake 3DEP service (no network) ------------------------------
+
+def _fake_3dep(value, breaks=(), keep=0.02):
+    """urlopen for dem_3dep: `value(x, y)` gives a cell's elevation at its centre, None where 3DEP has
+    no ground. The answer carries the NoData tag only when it was asked for, as the service does; the
+    requests numbered in `breaks` (from 0) get a TIFF cut off at the `keep` share of its bytes."""
+    import io
+    import urllib.parse
+    from osgeo import gdal, osr
+    import numpy as np
+    asked = []
+
+    def urlopen(url, timeout=None):
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(url).query).items()}
+        n = len(asked)
+        asked.append(q)
+        w, h = (int(v) for v in q["size"].split(","))
+        x0, y0, x1, y1 = (float(v) for v in q["bbox"].split(","))
+        nodata = float(q["noData"]) if "noData" in q else None
+        cw, ch = (x1 - x0) / w, (y1 - y0) / h
+        arr = np.zeros((h, w), dtype=np.float32)
+        for r in range(h):
+            for c in range(w):
+                v = value(x0 + (c + 0.5) * cw, y1 - (r + 0.5) * ch)
+                arr[r, c] = v if v is not None else (0.0 if nodata is None else nodata)
+        mem = "/vsimem/fake3dep.tif"
+        ds = gdal.GetDriverByName("GTiff").Create(mem, w, h, 1, gdal.GDT_Float32)
+        ds.SetGeoTransform((x0, cw, 0, y1, 0, -ch))
+        srs = osr.SpatialReference()
+        srs.ImportFromEPSG(5070)
+        ds.SetProjection(srs.ExportToWkt())
+        if nodata is not None:
+            ds.GetRasterBand(1).SetNoDataValue(nodata)
+        ds.GetRasterBand(1).WriteArray(arr)
+        ds = None
+        f = gdal.VSIFOpenL(mem, "rb")
+        body = gdal.VSIFReadL(1, gdal.VSIStatL(mem).size, f)
+        gdal.VSIFCloseL(f)
+        gdal.Unlink(mem)
+        body = bytes(body)
+        return io.BytesIO(body[:max(60, int(len(body) * keep))] if n in breaks else body)
+
+    return urlopen, asked
+
+
+def _download(value, breaks=(), cell=100, buffer_mi=1.0, tile_px=20, cancel=None, keep=0.02,
+              point=(-97.39, 46.98)):
+    """Run dem_3dep.download_dam on the fake service. Returns what it wrote (or raised), the
+    requests, the log, and the files left in the folder."""
+    import shutil
+    from osgeo import gdal
+    out = tempfile.mkdtemp()
+    log = []
+    urlopen, asked = _fake_3dep(value, breaks, keep)
+    old = dem_3dep.urllib.request.urlopen, dem_3dep.TILE_PX, dem_3dep.RETRY_WAITS
+    dem_3dep.urllib.request.urlopen, dem_3dep.TILE_PX, dem_3dep.RETRY_WAITS = urlopen, tile_px, (0, 0)
+    got = {"error": None}
+    try:
+        path = dem_3dep.download_dam(point[0], point[1], buffer_mi, cell, out, "dam", log=log.append,
+                                     cancel=cancel(asked) if cancel else None)
+        ds = gdal.Open(path)
+        band = ds.GetRasterBand(1)
+        got.update(name=os.path.basename(path), gt=ds.GetGeoTransform(), arr=band.ReadAsArray(),
+                   nodata=band.GetNoDataValue(), unit=band.GetUnitType())
+        ds = None
+        with open(os.path.splitext(path)[0] + "_dem.txt", encoding="utf-8") as f:
+            got["note"] = f.read()
+    except (IOError, ValueError, dem_3dep.Cancelled) as e:
+        got["error"] = e.with_traceback(None)
+    finally:
+        dem_3dep.urllib.request.urlopen, dem_3dep.TILE_PX, dem_3dep.RETRY_WAITS = old
+        got.update(asked=asked, log="\n".join(log), left=sorted(os.listdir(out)))
+        shutil.rmtree(out, ignore_errors=True)
+    return got
+
+
+def _slope(x, y):
+    """A plane, about 2,000 m at the test point: 0.1 m a cell."""
+    return 2000.0 + (x + 100e3) * 1e-3 - (y - 2.66e6) * 1e-3
+
+
+@test
+def download_mosaics_the_tiles_on_one_grid():
+    need_osgeo()
+    import numpy as np
+    r = _download(_slope)
+    assert r["error"] is None, r["error"]
+    assert len(r["asked"]) == 4, len(r["asked"])                 # 33 or 34 cells each way, 20 a tile
+    assert r["unit"] == "metre" and r["nodata"] == -9999.0
+    gt, (h, w) = r["gt"], r["arr"].shape
+    assert gt[1] == 100.0 and gt[5] == -100.0 and gt[0] % 100 == 0 and gt[3] % 100 == 0, gt
+    # every cell is the service's own value at that cell: no tile was resampled onto another's grid
+    x = gt[0] + (np.arange(w) + 0.5) * 100.0
+    y = gt[3] - (np.arange(h) + 0.5) * 100.0
+    want = _slope(x[None, :], y[:, None])
+    assert np.abs(r["arr"] - want).max() < 0.01, np.abs(r["arr"] - want).max()
+    assert r["left"] == ["dam_100m_5070.tif", "dam_100m_5070_dem.txt"], r["left"]
+    assert "4 request(s)" in r["log"], r["log"]
+    assert "cells_without_ground" not in r["note"]
+
+
+@test
+def ground_3dep_does_not_have_is_nodata_not_zero():
+    need_osgeo()
+    box = dem_3dep.snap_box(dem_3dep.point_box(-97.39, 46.98, 1.0), 100)
+    west = box[0] + 500.0                                        # the first 5 columns have no ground
+    r = _download(lambda x, y: None if x < west else _slope(x, y))
+    assert r["error"] is None, r["error"]
+    assert (r["arr"][:, :5] == -9999).all() and (r["arr"][:, 5:] > 1000).all()
+    gaps = 5 * r["arr"].shape[0]
+    assert "cells_without_ground: {} of {}".format(gaps, r["arr"].size) in r["note"], r["note"]
+    assert "no 3DEP ground" in r["log"], r["log"]
+
+
+@test
+def a_box_with_no_ground_or_one_flat_value_is_an_error():
+    need_osgeo()
+    r = _download(lambda x, y: None)
+    assert isinstance(r["error"], IOError) and "minus sign" in str(r["error"]), r["error"]
+    assert r["left"] == [], r["left"]
+    r = _download(lambda x, y: 0.0)
+    assert isinstance(r["error"], IOError) and "flat" in str(r["error"]), r["error"]
+    assert r["left"] == [], r["left"]
+
+
+@test
+def a_tile_gdal_cannot_read_is_asked_for_again_then_stops_the_download():
+    need_osgeo()
+    r = _download(_slope, breaks=(1,))
+    assert r["error"] is None and len(r["asked"]) == 5, (r["error"], len(r["asked"]))
+    assert (r["arr"] > 1000).all()
+    r = _download(_slope, breaks=(1, 2, 3))
+    assert isinstance(r["error"], IOError) and len(r["asked"]) == 4, (r["error"], len(r["asked"]))
+    assert r["left"] == [], r["left"]
+
+
+@test
+def a_cancelled_download_leaves_nothing_behind():
+    need_osgeo()
+    r = _download(_slope, cancel=lambda asked: lambda: len(asked) >= 2)
+    assert isinstance(r["error"], dem_3dep.Cancelled) and len(r["asked"]) == 2, r["error"]
+    assert r["left"] == [], r["left"]
+
+
+def _both_gdal_modes(check):
+    """Run `check` with GDAL's Python exceptions off and on (QGIS's Processing plugin switches them on)."""
+    from osgeo import gdal
+    was = gdal.GetUseExceptions()
+    try:
+        for on in (False, True):
+            (gdal.UseExceptions if on else gdal.DontUseExceptions)()
+            check(on)
+    finally:
+        (gdal.UseExceptions if was else gdal.DontUseExceptions)()
+
+
+@test
+def no_tile_stays_open_when_gdal_raises():
+    """A tile cut in its pixels opens and then fails to read, so GDAL's exception held it open and
+    Windows kept the file. (Linux deletes an open file: there this passes either way.)"""
+    need_osgeo()
+
+    def check(on):
+        r = _download(_slope, breaks=(1,), keep=0.6)
+        assert r["error"] is None and len(r["asked"]) == 5, (on, r["error"], len(r["asked"]))
+        assert r["left"] == ["dam_100m_5070.tif", "dam_100m_5070_dem.txt"], (on, r["left"])
+        r = _download(_slope, breaks=(1, 2, 3), keep=0.6)
+        assert isinstance(r["error"], IOError) and r["left"] == [], (on, r["error"], r["left"])
+        r = _download(_slope, breaks=(1,), keep=0.6, cancel=lambda asked: lambda: len(asked) >= 2)
+        assert isinstance(r["error"], dem_3dep.Cancelled) and r["left"] == [], (on, r["left"])
+
+        # the mosaic cannot be written: a tile is cut after it was checked
+        real = dem_3dep._tile_ground
+
+        def cut_later(path, size):
+            got = real(path, size)
+            if path.endswith("_t3.tif"):
+                with open(path, "r+b") as f:
+                    f.truncate(int(os.path.getsize(path) * 0.6))
+            return got
+
+        dem_3dep._tile_ground = cut_later
+        try:
+            r = _download(_slope)
+        finally:
+            dem_3dep._tile_ground = real
+        assert isinstance(r["error"], IOError) and "could not write" in str(r["error"]), (on, r["error"])
+        assert not [f for f in r["left"] if "_src" in f], (on, r["left"])
+
+    _both_gdal_modes(check)
+
+
+@test
+def a_swapped_dam_point_is_named_before_any_request():
+    need_osgeo()
+
+    def check(on):
+        for point in ((46.98, -97.39), (37.5, -78.5), (97.39, 46.98), (float("nan"), 46.98),
+                      (149.9, 61.2), (157.8, 21.35), (155.1, 19.7), (170.7, -14.3)):   # Alaska, Hawaii, Samoa
+            r = _download(_slope, point=point)
+            assert isinstance(r["error"], ValueError) and "longitude,latitude" in str(r["error"]), r["error"]
+            assert not r["asked"] and r["left"] == [], (on, r["asked"], r["left"])
+
+    _both_gdal_modes(check)
+    from damit_runner.core.dem_3dep import _in_3dep_area
+    for name, lon, lat in (("ND", -97.39, 46.98), ("Maine", -67.0, 44.9), ("Key West", -81.8, 24.5),
+                           ("Utqiagvik", -156.8, 71.3), ("Adak", -176.6, 51.9), ("Shemya", 174.1, 52.7),
+                           ("Attu", 173.2, 52.9), ("Kauai", -159.5, 22.1), ("Hilo", -155.1, 19.7),
+                           ("Guam", 144.8, 13.4), ("Pagan", 145.8, 18.1), ("Wake", 166.6, 19.3),
+                           ("Pago Pago", -170.7, -14.3), ("St Croix", -64.7, 17.7)):
+        assert _in_3dep_area(lon, lat), name
+
+
+@test
+def the_model_page_asks_about_the_engine_that_was_chosen():
+    def page(lisflood, boann, **answers):
+        a = wl.default_answers()
+        a.update(answers)
+        e, w = wl.validate_page("model", a, models={"lisflood": lisflood, "boann": boann})
+        return "\n".join(e), "\n".join(w)
+
+    # LISFLOOD-FP (the default) without its program: the built-in engine runs, Boann or not
+    for boann in (True, False):
+        e, w = page(False, boann)
+        assert "engine" not in e.lower() and "built-in engine" in w, (e, w)
+    # Recommended (auto) takes either one, and stops only when there is neither
+    for have in ((True, False), (False, True), (True, True)):
+        e, w = page(*have, engine=wl.ENGINE_AUTO)
+        assert "LISFLOOD" not in e + w and "Boann" not in e + w, (have, e, w)
+    e, w = page(False, False, engine=wl.ENGINE_AUTO)
+    assert "No engine can run" in e, (e, w)
+    # a Boann engine or the Final run: a missing LISFLOOD-FP is no concern of theirs
+    for chosen in ({"engine": 1}, {"final_run": True}):
+        e, w = page(False, True, **chosen)
+        assert "LISFLOOD" not in e + w, (e, w)
+        e, w = page(True, False, **chosen)
+        assert ("Turn the Final run off" if "final_run" in chosen else "Choose LISFLOOD-FP") in e, (e, w)
+    # so the Final run must not send LISFLOOD-FP, DamIT's default, along with its preset
+    a = wl.default_answers()
+    a["final_run"] = True
+    p = wl.build_rundam_params(a)
+    assert p["FINAL_RUN"] is True and p["FLOOD_ENGINE"] == wl.ENGINE_FV1, p
+
+
+@test
+def the_mesh_row_keeps_the_cvt_failure_when_gmsh_took_over():
+    from damit_runner.core import hecras_model as hm
+    info = {"cells": 1200, "cell": 50.0, "mesh_seeds": {"asked": "gmsh", "used": "gmsh",
+            "gmsh_version": "4.13", "cvt_failed": True, "cvt_why": "SeedError: no room"}}
+    row = hm.computation_points_row(info, "ft")
+    assert "from gmsh 4.13" in row and "CVT asked for, failed: SeedError: no room" in row, row
+    info["mesh_seeds"].pop("cvt_failed")
+    assert "CVT" not in hm.computation_points_row(info, "ft")
 
 
 DamSafetyTests = make_case(__name__)

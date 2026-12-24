@@ -712,7 +712,7 @@ Outputs: `AREA_SQMI`, `DEM_EXTENT`, `BASIN`
 
 Group: Data preparation and tools
 
-Downloads a USGS 3DEP GeoTIFF for one dam point: EPSG:5070, elevations in metres, 10 m or 1 m. County, state and ND LiDAR downloads are not part of DamIT Runner.
+Downloads a USGS 3DEP GeoTIFF for one dam point: EPSG:5070, elevations in metres, 10 m or 1 m. Ground 3DEP does not have is NoData, and a box with no ground at all stops with an error. County, state and ND LiDAR downloads are not part of DamIT Runner.
 
 | Parameter | Label | Type | Default | Notes |
 |---|---|---|---|---|
