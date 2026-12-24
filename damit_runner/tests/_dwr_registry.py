@@ -9,6 +9,7 @@ import functools
 import unittest
 
 _TESTS = []
+TESTS = _TESTS          # the name DamSafety's tests/registry.py uses, for a ported __main__
 
 
 class Skip(Exception):

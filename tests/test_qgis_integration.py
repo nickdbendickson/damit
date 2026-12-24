@@ -130,9 +130,9 @@ class Integration(unittest.TestCase):
         reg = QgsApplication.processingRegistry()
         have = sorted(a.id() for a in reg.providerById("damit_run").algorithms())
         self.assertEqual(have, ["damit_run:batch", "damit_run:cascade", "damit_run:check", "damit_run:checkhandoff",
-                                "damit_run:delineate", "damit_run:estimate", "damit_run:finishanuga",
-                                "damit_run:hecrasexport", "damit_run:hydrograph", "damit_run:rundam",
-                                "damit_run:sensitivity"])
+                                "damit_run:delineate", "damit_run:downloaddem", "damit_run:estimate",
+                                "damit_run:finishanuga", "damit_run:hecrasexport", "damit_run:hydrograph",
+                                "damit_run:rundam", "damit_run:sensitivity"])
         for a in reg.providerById("damit_run").algorithms():
             self.assertTrue(a.parameterDefinitions(), a.id())
             self.assertTrue(a.displayName(), a.id())
