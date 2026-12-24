@@ -50,6 +50,8 @@ ENGINE_CHOICES = ((1, "Boann, fast (ACC): everyday runs, Mac GPU, OpenCL GPU or 
                   (3, "Boann, shock-capturing (HLLC): sharper fronts, slower"),
                   (7, "Recommended (auto): picks for this computer"),
                   (0, "LISFLOOD-FP (the standard engine)"))
+ENGINE_FV1 = 3                     # Boann shock-capturing, the Final run's engine
+ENGINE_AUTO = 7                    # 'Recommended': the best engine this computer has
 SCENARIO_LABELS = {workflow.SCENARIO_SUNNY: "Sunny day: no inflow, breach at the top of dam",
                    workflow.SCENARIO_FLOOD: "Flood (PMF): inflow with and without the breach",
                    workflow.SCENARIO_FLOOD_NO_BREACH:
@@ -479,8 +481,14 @@ def default_answers(dams_folder=""):
 
 
 def build_rundam_params(a):
-    """The parameters of 'Run breach model for one dam' for execAlgorithmDialog. Only what the
-    wizard asked is given; every other parameter keeps the tool's default."""
+    """The answers under the names DamSafety's 'Run breach model for one dam' gives them. Only what
+    the wizard asked is given; every other parameter keeps the tool's default.
+
+    DamIT: map these before ALGORITHM_ID runs them. damit_run:rundam (algorithms/rundam.py) takes
+    X, Y, CRS, OUTPUT_FOLDER and a PRESET and has four DEM_Z options. It has no DAM_POINT, DAM_NAME,
+    DAM_LINES, STRUCTURE_ID, FLOOD_ENGINE, FINAL_RUN, MANNING_RASTER or NLCD_RASTER, and QGIS gives
+    no error for a parameter a tool does not have, so an unmapped one is lost without a word.
+    FLOOD_ENGINE is an index into DamIT's FLOOD_ENGINES. No DamIT window calls this yet."""
     p = {}
     dam = a.get("dam") or {}
     for _key, param, _label, _kind, _req in DAM_FIELDS:
@@ -523,7 +531,9 @@ def build_rundam_params(a):
     p["CELL"] = float(a.get("cell_m", workflow.DEFAULT_CELL_M))
     # DamIT: LISFLOOD-FP stays the default (FLOOD_ENGINES index 0). DamSafety's wizard
     # defaults to Boann, fast (index 1). A window with an engine choice passes answers["engine"].
-    p["FLOOD_ENGINE"] = int(a["engine"]) if a.get("engine") is not None else 0
+    # The Final run preset is Boann FV1. Its index goes along: the engine tools look for the
+    # LISFLOOD-FP program before they apply the preset, and would stop without it.
+    p["FLOOD_ENGINE"] = ENGINE_FV1 if a.get("final_run") else engine_index(a)
     if a.get("dams_folder"):
         p["DAMS_FOLDER"] = a["dams_folder"]
     # A crest line (DAM_LINES), by structure id. DamIT does not import dwr_lines.
@@ -664,13 +674,17 @@ def validate_page(page, a, exists=os.path.isfile, isdir=os.path.isdir, models=No
             warnings.append("A cell size under 5 m makes very large models; use the estimate "
                             "below before running.")
         if models is not None:
-            # Boann ships with the suite. A missing LISFLOOD-FP does not stop the page when
-            # Boann can run (D14). Pass boann=False to say it cannot.
-            boann = models.get("boann", True)
-            if not models.get("lisflood") and not boann:
-                errors.append("No engine can run. LISFLOOD-FP was not found and Boann is not "
-                              "available. Run the suite installer, or set LISFLOOD-FP in "
-                              "Processing > Options > Providers > DamIT Runner.")
+            # Boann ships with the suite. Pass boann=False to say it cannot run.
+            if engine_index(a) == ENGINE_AUTO:       # takes LISFLOOD-FP or Boann, whichever is here
+                if not models.get("lisflood") and not models.get("boann", True):
+                    errors.append("No engine can run: neither LISFLOOD-FP nor Boann was found. Run "
+                                  "the suite installer.")
+            elif engine_index(a) != 0:               # a Boann engine, or the Final run
+                if not models.get("boann", True):
+                    errors.append("The Final run needs Boann, which is not available. Turn the Final "
+                                  "run off, or run the suite installer." if a.get("final_run") else
+                                  "Boann is not available. Choose LISFLOOD-FP, or run the suite "
+                                  "installer.")
             elif not models.get("lisflood"):
                 # DamIT's default engine is LISFLOOD-FP. With no executable the run uses the
                 # built-in engine, not Boann (DamSafety's wizard default).
@@ -845,12 +859,19 @@ def review_text(a, estimate=None, warnings=()):
     return "\n".join(lines)
 
 
+def engine_index(a):
+    """The FLOOD_ENGINES index of these answers: LISFLOOD-FP (0) unless one was chosen, not Boann (1)
+    as in DamSafety. None for the Final run, whose preset picks the engine (Boann FV1)."""
+    if a.get("final_run"):
+        return None
+    return int(a["engine"]) if a.get("engine") is not None else 0
+
+
 def engine_text(a):
     """3.168.0: the review page's flood engine line."""
-    if a.get("final_run"):
+    eng = engine_index(a)
+    if eng is None:
         return "Final run (EAP): Boann FV1 on 4 m cells"
-    # Same default as build_rundam_params: LISFLOOD-FP (index 0), not Boann (index 1).
-    eng = int(a["engine"]) if a.get("engine") is not None else 0
     for i, label in ENGINE_CHOICES:
         if i == eng:
             return label

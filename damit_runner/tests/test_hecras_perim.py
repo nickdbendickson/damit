@@ -297,6 +297,7 @@ def test_hecras_export_cvt_failure_never_ships_a_chamfered_perimeter():
     is rebuilt on the grid with the perimeter exactly as the plain grid export has it, and the
     notes say so. With the chamfer FORCED on, the cut perimeter stays and the note says how many
     corners moved."""
+    import os
     from damit_runner.core import boannmesh_cvt as cvt
 
     def body(d):
@@ -317,6 +318,10 @@ def test_hecras_export_cvt_failure_never_ships_a_chamfered_perimeter():
                 "a failed CVT export kept the chamfered perimeter"
             assert any("rebuilt on the regular grid" in n for n in r["notes"]), r["notes"]
             assert not any(n.startswith("Perimeter chamfer") for n in r["notes"]), r["notes"]
+            # DamIT: the README row of the rebuilt export keeps the reason too
+            with open(os.path.join(d, "auto", "README_HECRAS.md"), encoding="utf-8") as fh:
+                row = [ln for ln in fh if ln.startswith("| Computation points |")]
+            assert len(row) == 1 and "structure setup failed" in row[0], row
             r2, _ = _build(d, "forced", options={"hecras_mesh": "cvt", "perim_chamfer": "on"})
             assert len(r2["model"].perimeter) > len(per0)
             assert any("corner(s) of the 2D perimeter were moved" in n for n in r2["notes"]), \

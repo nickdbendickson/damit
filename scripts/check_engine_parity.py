@@ -57,6 +57,7 @@ FOLDERS = (
 FILES = (
     ("damit_runner/flood/breach.py", "DamSafety_Runner/core/breach.py"),
     ("damit_runner/algorithms/engine.py", "DamSafety_Runner/algorithms.py"),
+    ("damit_runner/wizard_logic.py", "DamSafety_Runner/wizard_logic.py"),
     ("damit_runner/compat/nodata_sample.py", "DamSafety_Core/damsuite/nodata_sample.py"),
     # Boann (core/metalflood, core/metalterrain) is not a port: since DamIT Runner 0.11.0 it is the
     # byte-identical copy at damit_runner/boann, pinned by damit_runner/BOANN.lock and checked by

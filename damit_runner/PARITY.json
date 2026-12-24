@@ -10,6 +10,11 @@
    "from": "DamSafety_PMP/core/hydro.py",
    "path": "damit_pmp/green_ampt.py",
    "reason": "Extracted from DamSafety PMP core/hydro.py (0.7.0-0.7.3) so the five Atlas 14 modules stay byte-identical. The texture table matches; damit_pmp/tests/test_green_ampt.py pins the excess. A whole-file pair with hydro.py would flag the other loss methods."
+  },
+  {
+   "from": "DamSafety_Runner/algorithms_dem.py",
+   "path": "damit_runner/algorithms/dem.py",
+   "reason": "Cut down from DamSafety's 'Download DEM' tool to one dam from USGS 3DEP, under DamIT's provider and wording. County, state, ND LiDAR and 1 m tile downloads are DamSafety Screening's tool, which DamIT does not ship. A whole-file pair would flag all of that; the download itself is the pair core/dem_3dep.py."
   }
  ],
  "not_ported": [
@@ -330,9 +335,9 @@
    "note": "Tool id damit_run, DamIT Runner label, and the preview classifier is damit_hazard."
   },
   "damit_runner/core/dem_3dep.py": {
-   "diff": "729adc194f2c1ac112c77760a873121f07bc29c73b817bb5c947a6d833795e1b",
+   "diff": "22fe01013ed11dff5cc051c8f9f9beea0a467079d9326ea79a6c0a5d3f445be1",
    "from": "DamSafety_Runner/core/dem_3dep.py",
-   "note": "Docstring only: DamIT does not name DamSafety Screening's tool id. The 3DEP download itself matches."
+   "note": "Docstring does not name DamSafety Screening's tool id. DamIT asks 3DEP for NoData instead of 0 m where it has no ground, checks the dam point and every tile, stops on a box with no ground, keeps all tiles on one grid, and removes the tiles at the end or on cancel."
   },
   "damit_runner/core/dem_refill.py": {
    "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
@@ -423,9 +428,9 @@
    "from": "DamSafety_Runner/core/hecras_fine.py"
   },
   "damit_runner/core/hecras_model.py": {
-   "diff": "3787ad619e7b985cd9e35cfdcfdbc187423eac39277aa8e07ae0b00352abdb91",
+   "diff": "ceec08b96f18261b56575d2cbbfd4c14611a978602dc26c98a65952acd184464",
    "from": "DamSafety_Runner/core/hecras_model.py",
-   "note": "Connection text says DamIT Runner, GDAL opens go through compat, and fill_missing keeps a finished breach opening."
+   "note": "Connection text says DamIT Runner, GDAL opens go through compat, and fill_missing keeps a finished breach opening. A failed CVT layout names gmsh when that is tried next, and the README's computation points row keeps the reason, also when the export is rebuilt."
   },
   "damit_runner/core/hecras_notch.py": {
    "diff": "",
@@ -631,6 +636,11 @@
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
    "from": "DamSafety_Runner/core/breach.py",
    "note": "douglas_peucker is imported from flood.geom, not flood.terrain."
+  },
+  "damit_runner/wizard_logic.py": {
+   "diff": "7a025f459e943dea7d46e7bc99e25b37de9351cbbd651a85253b131875837ff7",
+   "from": "DamSafety_Runner/wizard_logic.py",
+   "note": "LISFLOOD-FP is the default engine and shock-capturing is index 3; 10 m starting cell; no ND rule or offline pack wording; adds download_cell_m; the model page checks the engine that was chosen, and the Final run sends the FV1 index. build_rundam_params still uses the parameter names of DamSafety's run tool."
   },
   "damit_screener/core/pack_terrain.py": {
    "diff": "e7567b3228724940b0c4b43d0cd0cfba40d8506eace5c571e0ed5d155da9795e",

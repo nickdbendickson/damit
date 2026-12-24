@@ -3832,8 +3832,8 @@ def build_model(dam_folder, out_folder=None, dem_path=None, crs=None, options=No
         except _CvtFallback as e:
             if (opts or {}).get("_cvt_fallback"):
                 raise
-            (log or (lambda m: None))("CVT computation points failed ({}); rebuilding on the "
-                                      "regular grid with the perimeter unchanged.".format(e))
+            (log or (lambda m: None))("CVT computation points failed ({}); rebuilding without "
+                                      "CVT, with the perimeter unchanged.".format(e))
             opts = dict(opts or {}, _cvt_fallback=str(e))
 
 
@@ -3850,6 +3850,8 @@ def computation_points_row(info, L):
     elif used == "gmsh":
         what = "{:,} from gmsh {}".format(info["cells"], ms.get("gmsh_version"))
         how = "refined along the dam, breach and channel; HEC-RAS makes the cells"
+        if ms.get("cvt_failed"):
+            how += "; CVT asked for, failed: " + str(ms.get("cvt_why", ""))
     else:
         what = "regular {:g} {} grid".format(info["cell"], L)
         if ms.get("cvt_failed"):
@@ -5164,6 +5166,8 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
 
     # v3.10.22: gmsh point layout instead of the grid (optional; HEC-RAS still makes the cells)
     seeds_info = {"asked": seeds_mode, "used": "grid", "grid_points": int(len(pts))}
+    if o.get("_cvt_fallback"):                     # DamIT: the README row names the first try's reason
+        seeds_info.update(cvt_why=str(o["_cvt_fallback"]), cvt_failed=True)
     # 3.176.0: opt-in CVT point layout (NDBREACH_HECRAS_MESH=cvt; core/boannmesh_cvt). Default
     # (unset / 'hec') never enters this branch, so the export stays byte-identical. The CVT points
     # replace the grid here, before the breakline enforcement, barrel anchoring, culvert notches
@@ -5201,9 +5205,11 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
                 # (and the boundary lines built on it): rebuild the whole export on the grid
                 raise _CvtFallback(cvt_why)
             seeds_info.update(cvt_why=cvt_why, cvt_failed=True)
-            notes.append("WARNING: CVT computation points were asked for but failed ({}); the "
-                         "regular {:g} {} grid was used.{}".format(
-                             cvt_why, cell, units.len_name,
+            # DamIT: with gmsh seeds asked for too, the block below replaces the grid, and its own
+            # note says which layout the export got
+            notes.append("WARNING: CVT computation points were asked for but failed ({}); {}.{}".format(
+                             cvt_why, "gmsh computation points are tried next" if seeds_mode == "gmsh"
+                             else "the regular {:g} {} grid was used".format(cell, units.len_name),
                              " The perimeter chamfer stays on (set by option): {} corner(s) of "
                              "the 2D perimeter were moved, see the chamfer note.".format(pc_moved)
                              if pc_moved else ""))

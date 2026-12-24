@@ -33,8 +33,9 @@ class DownloadDemAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return ("Downloads a USGS 3DEP GeoTIFF for one dam point: EPSG:5070, elevations in "
-                "metres, 10 m or 1 m. County, state and ND LiDAR downloads are not part of "
-                "DamIT Runner.")
+                "metres, 10 m or 1 m. Ground 3DEP does not have is NoData, and a box with no "
+                "ground at all stops with an error. County, state and ND LiDAR downloads are not "
+                "part of DamIT Runner.")
 
     def createInstance(self):
         return DownloadDemAlgorithm()
@@ -126,7 +127,7 @@ class DownloadDemAlgorithm(QgsProcessingAlgorithm):
                 cell, out, dam_id, bearing_deg=bearing or None, log=log, progress=progress,
                 cancel=feedback.isCanceled)
         except Cancelled:
-            feedback.pushInfo("Cancelled. Nothing was written.")
+            feedback.pushInfo("Cancelled. No DEM was written, and the downloaded tiles were removed.")
             return {"VRT": "", "OUT": out}
         except (IOError, ValueError, RuntimeError) as e:
             raise QgsProcessingException(str(e))
