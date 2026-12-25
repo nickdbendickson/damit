@@ -134,6 +134,41 @@ def test_nothing_passed_in_is_changed():
     assert (recs, res["suggested_class"], res["suggested_label"]) == before
 
 
+def test_a_building_tagged_911_is_not_a_lone_point():
+    """A structure-layer house tagged as its 911 point can miss USA Structures and still
+    be a building. It must not be removed as a lone address point."""
+    house = home("structure:1", depth=3.0, vel=1.0, is_911=True)
+    house["usa_struct_match"] = "none"
+    recs = [house, home("dry", depth=0.0)]
+    res, cfg, runs = _run(recs)
+    assert res["suggested_class"] == 2
+    assert not J.lone_911(house)
+    msg = J.lone_point_judgment(res, CAT, cfg, runs, charts=CHARTS)
+    assert "911 address point" not in (msg or ""), msg
+
+
+def test_velocity_view_keeps_the_dv_raster_and_same_cell_product():
+    hinge = _hinge()
+    hinge["dv_source"] = "raster"
+    hinge["dv_ft2s"] = 7.5
+    hinge["dv_same_cell_ft2s"] = 2.0
+    recs = [hinge, home("dry", depth=0.0)]
+    res, cfg, runs = _run(recs)
+    J.velocity_hinge_judgment(res, CAT, cfg, runs, charts=CHARTS)
+    alt = J._with_velocity(runs, {hinge["id"]}, J.VEL_KEY_P95)[0]["receptors"][0]
+    assert alt["dv_source"] == "raster" and alt["dv_ft2s"] == 7.5, alt
+    cells = J._with_velocity(runs, {hinge["id"]}, J.VEL_KEY_P95)
+    # same-cell product after p95 (~1 ft/s) at 2.0 ft is 2.0, not peak depth x peak vel
+    plain = _hinge("h2")
+    plain["dv_source"] = "cells"
+    plain["dv_ft2s"] = 20.0
+    runs2 = [{"scenario": "S3", "model_dim": "2D", "label": "t", "receptors": [plain]}]
+    got = J._with_velocity(runs2, {plain["id"]}, J.VEL_KEY_P95)[0]["receptors"][0]
+    assert got["dv_source"] == "cells"
+    assert abs(got["dv_ft2s"] - 2.0) < 1e-9, got
+    assert abs(got["dv_ft2s"] - (got["depth_ft"] * 10.0)) > 1.0
+
+
 def test_reviewed_rule_counts_the_reviewed_house():
     nsi = home("nsi", depth=3.0, vel=1.0)
     nsi["reviewed_habitable"] = True

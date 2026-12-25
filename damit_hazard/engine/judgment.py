@@ -34,13 +34,16 @@ def _drops(as_run, alt, final):
 
 
 def lone_911(r):
-    """A 911 address point counted as a structure of its own (no building)."""
+    """A 911 address point counted as a structure of its own (no building).
+
+    usa_struct_match == "none" is not enough: a structure-layer building tagged as its
+    911 point can miss the USA Structures layer and still be a building.
+    """
     if r.get("kind") != "structure" or not r.get("is_911"):
         return False
     if r.get("reviewed_habitable") is False:
         return False
-    return bool(r.get("lone_address") or r.get("usa_struct_match") == "none"
-                or str(r.get("id") or "").startswith("address_point:"))
+    return bool(r.get("lone_address") or str(r.get("id") or "").startswith("address_point:"))
 
 
 def _lone_counted(recs, habitable_rule, habitable_types):
@@ -164,9 +167,21 @@ def _with_velocity(runs, ids, basis):
             if r.get("cells"):
                 r["cells"] = [(c[0], v if (c[0] or 0) > 0 else c[1]) for c in r["cells"]]
             d = r.get("depth_ft") or 0.0
-            r["dv_ft2s"] = d * (v or 0.0)
             r["dv_peak_ft2s"] = d * (v or 0.0)
-            r["dv_same_cell_ft2s"] = r["dv_ft2s"]
+            # Keep a supplied DV raster. Same-cell DV is recomputed from the cells; peak
+            # depth x alternate velocity is not the product the class used.
+            if r.get("dv_source") == "raster":
+                continue
+            if r.get("cells"):
+                wet = [(c[0], c[1]) for c in r["cells"]
+                       if c and (c[0] or 0) > 0 and c[1] is not None]
+                same = max((a * b for a, b in wet), default=0.0)
+                r["dv_same_cell_ft2s"] = same
+                r["dv_ft2s"] = same
+                r["dv_source"] = r.get("dv_source") or "cells"
+            elif r.get("dv_ft2s") is None:
+                r["dv_ft2s"] = d * (v or 0.0)
+                r["dv_same_cell_ft2s"] = r["dv_ft2s"]
     return out
 
 
