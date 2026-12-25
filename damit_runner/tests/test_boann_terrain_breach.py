@@ -26,8 +26,6 @@ from damit_runner.tests._dwr_registry import Skip, test
 
 
 def _need_cpu():
-    if os.name == "nt" and not mfb.prebuilt_available():
-        raise Skip("the engine's CPU build is not made on Windows (a release ships it prebuilt)")
     if not mfb.prebuilt_available() and not mfb.find_compiler():
         raise Skip("no C++ compiler for the engine's CPU build")
 

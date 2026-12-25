@@ -373,8 +373,8 @@ def metalflood_clock_and_clip_total_survive_a_clipping_batch():
         seen = {"t": 0.0, "clip": 0.0, "n": 0}
         orig = mod.Engine.batch
 
-        def batch(self, t, t_event, nsteps, clip, _o=orig):
-            out = dict(_o(self, t, t_event, nsteps, clip))
+        def batch(self, t, t_event, nsteps, clip, land=False, _o=orig):
+            out = dict(_o(self, t, t_event, nsteps, clip, land))
             if out["steps"]:
                 out["clip"] = out["clip"] + 0.25          # as if the depth >= 0 clip had acted
             seen["t"] += out["t_local"]
@@ -1365,6 +1365,51 @@ def metalflood_dg2_surface_reconstruction_is_fv1s_byte_for_byte():
         return s[a:b]
     fv, dg = block("kernels_fv.metal"), block("kernels_dg2.metal")
     assert len(fv) > 2000 and fv == dg
+
+
+@test
+def metalflood_dg2_breakline_crest_is_fv1s_byte_for_byte():
+    """kernels_dg2.metal (Boann 14.4.0) carries copies of kernels_fv.metal's breakline crest
+    functions: the crest-face finder and reconstruction (mf_zfind + mf_crest) and the broad-crest
+    cap (mf_crest_cap). Each kernel file compiles alone, so they cannot share one; the copies must
+    stay byte-identical, so a change to one is a change to both. The MF_OK_* define preamble ahead
+    of mf_zfind is not compared: DG2 p-adaptivity (Boann 14.15.x) adds an MF_OK_BREACH flag there
+    that the uniform FV1 kernel has no use for, so the comparison starts at mf_zfind; the crest
+    device functions themselves stay byte-identical (cf. standalone test_boann_crest_copies)."""
+    from damit_runner.core import lisflood as lf
+
+    def blocks(name):
+        with open(os.path.join(lf.BOANN_DIR, name), encoding="utf-8") as f:
+            s = f.read()
+        a1 = s.index("inline uint mf_zfind(")
+        b1 = s.index("\n}\n", s.index("inline SRM mf_crest(")) + 2
+        a2 = s.index("#define MF_CREST_C")
+        b2 = s.index("\n}\n", s.index("inline F3 mf_crest_cap(")) + 2
+        return s[a1:b1], s[a2:b2]
+    fv1, fv2 = blocks("kernels_fv.metal")
+    dg1, dg2 = blocks("kernels_dg2.metal")
+    assert len(fv1) > 500 and fv1 == dg1
+    assert len(fv2) > 200 and fv2 == dg2
+
+
+@test
+def metalflood_fv2_breakline_crest_is_fv1s_byte_for_byte():
+    """kernels_fv2.metal (Boann 14.10.0) carries the same copies of kernels_fv.metal's breakline
+    crest functions (mf_zfind + mf_crest, mf_crest_cap) as DG2."""
+    from damit_runner.core import lisflood as lf
+
+    def blocks(name):
+        with open(os.path.join(lf.BOANN_DIR, name), encoding="utf-8") as f:
+            s = f.read()
+        a1 = s.index("#define MF_OK_CX")
+        b1 = s.index("\n}\n", s.index("inline SRM mf_crest(")) + 2
+        a2 = s.index("#define MF_CREST_C")
+        b2 = s.index("\n}\n", s.index("inline F3 mf_crest_cap(")) + 2
+        return s[a1:b1], s[a2:b2]
+    fv1, fv2 = blocks("kernels_fv.metal")
+    f21, f22 = blocks("kernels_fv2.metal")
+    assert len(fv1) > 500 and fv1 == f21
+    assert len(fv2) > 200 and fv2 == f22
 
 
 @test

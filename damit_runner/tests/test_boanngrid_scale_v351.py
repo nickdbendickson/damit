@@ -33,8 +33,6 @@ from damit_runner.tests._dwr_registry import Skip, test
 
 
 def _need_cpu_build():
-    if os.name == "nt":
-        raise Skip("the BoannGrid CPU build is not made on Windows")
     if not mfb.find_compiler():
         raise Skip("no C++ compiler for the BoannGrid CPU build")
 

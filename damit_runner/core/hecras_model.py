@@ -5011,6 +5011,24 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
                                  "lowers ground)."))
                 log(notes[-1])
 
+    # --- 3.183.0: fill narrow inward (reflex) perimeter notches (core/hecras_perim) ---
+    # Besides the sharp CONVEX corners the chamfer handles, a narrow CONCAVE needle (a one-
+    # vertex inward notch about a cell wide) makes HEC-RAS place cells on both sides of its tip
+    # that it cannot connect -> "N face errors detected on the perimeter of the mesh" (exit 6).
+    # despike_ring drops convex needles and the chamfer skips reflex corners, so nothing caught
+    # this. Here the tip is dropped (joining its neighbours) when that fills only a sub-cell
+    # sliver, for EVERY layout (the default grid is the one that hit this on Absaraka ND00199).
+    # Runs before the boundary lines, the computation points and the grid / gmsh / CVT layout
+    # read `perim`; the dam connection and breach are protected (same as the chamfer below).
+    if len(perim) >= 4:
+        perim, _nf_info = hperim.fill_sharp_notches(
+            perim, float(cell), protect_lines=[np.asarray(dam_poly, float)],
+            protect_pts=[np.asarray(Ob + abb * sc, float)], protect_tol=2.0 * cell)
+        _nf_note = hperim.notch_note(_nf_info, units.len_name)
+        if _nf_note:
+            notes.append(_nf_note)
+            log(_nf_note)
+
     # --- 3.177.0: chamfer over-sharp perimeter corners (core/hecras_perim) ------------
     # HEC-RAS builds the 2D boundary faces from the perimeter polygon alone; a corner sharper
     # than ~40 deg at a ~100 ft cell slivers a boundary face ("face errors detected on the
@@ -5703,7 +5721,7 @@ def _build_model_once(dam_folder, out_folder=None, dem_path=None, crs=None, opti
     bmesh = _boannmesh_final(pts, perim, nominal_cell, ptol, srs, units, out, notes, log,
                              ends=[(c.get("name"), e) for c in (sinfo.get("exported") or [])
                                    for ud in ((c.get("culvert") or {}).get("gis") or [])
-                                   for e in ud], base_cell=cell)
+                                   for e in ud], base_cell=cell, chamfer=pc_cfg)
     if bmesh is not None:
         mc = dict(mc or {}, voronoi_precheck=bmesh["check"],
                   nudged=(vfix or {}).get("nudged", 0), removed=(vfix or {}).get("removed", 0),
@@ -6222,14 +6240,17 @@ def weir_cells_precheck(pts, perim, conn_line, weir, top_u, terrain_tif, srs, ce
 
 
 def _boannmesh_final(pts, perim, cell, ptol, srs, units, out, notes, log, ends=None,
-                     base_cell=None):
+                     base_cell=None, chamfer=None):
     """3.150.0: core/boannmesh.gate on the final computation points (the hard gate HEC-RAS
     would otherwise stop on) + its quality figures; the flagged cells (or all, or none:
-    NDBREACH_HECRAS_MESH_CELLS) in GIS/mesh_cells.geojson. None without scipy / osgeo."""
+    NDBREACH_HECRAS_MESH_CELLS) in GIS/mesh_cells.geojson. None without scipy / osgeo.
+    3.185.0: `chamfer` is this build's resolved perimeter chamfer (pc_cfg), which gate() needs
+    to name a remedy the configured chamfer can actually carry out."""
     from . import boannmesh as bmesh
     try:
         g = bmesh.gate(pts, perim, cell, clip=perimeter_clip(perim), perimeter_tol=ptol,
-                       sharp_fail=True, culvert_ends=ends, base_cell=base_cell)
+                       sharp_fail=True, culvert_ends=ends, base_cell=base_cell,
+                       chamfer=chamfer)
     except ImportError:                                 # pragma: no cover - no scipy / osgeo
         notes.append("boannmesh: final mesh check not run (no scipy or GDAL in this Python).")
         log(notes[-1])
@@ -6243,9 +6264,12 @@ def _boannmesh_final(pts, perim, cell, ptol, srs, units, out, notes, log, ends=N
            "culvert_ends": g.get("culvert_ends"),
            "cells_file": None}
     if g["warn"]:
-        notes.append("WARNING: boannmesh: {} (HEC-RAS usually meshes these; check them in "
-                     "GIS/{} if it stops on the perimeter).".format("; ".join(g["warn"]),
-                                                                   bmesh.CELLS_FILE))
+        # 3.182.0: the wrapper used to add "HEC-RAS usually meshes these" to every warning. The
+        # 20-40 deg perimeter-corner line added in this release cites a build HEC-RAS 7.0.2
+        # refused, so a blanket reassurance over it told the engineer both that the export may
+        # stop and that it usually does not. Each warning now carries its own likelihood.
+        notes.append("WARNING: boannmesh: {} (check them in GIS/{} if HEC-RAS stops on the "
+                     "perimeter).".format("; ".join(g["warn"]), bmesh.CELLS_FILE))
         log(notes[-1])
     mode = bmesh.cells_mode()
     if mode != "off":
@@ -6581,6 +6605,9 @@ def reservoir_row(m, info, L):
                     c.get("why") or "not carved")))
 
 
+README_STEPS_HEADING = "## Steps left to do in HEC-RAS (6.x)"
+
+
 def write_readme(path, m, info, notes, dam, params):
     u = m.units
     L = u.len_name
@@ -6614,7 +6641,7 @@ def write_readme(path, m, info, notes, dam, params):
         "| `Terrain/{0}.tif` | DEM in that system, elevations in {1}, {2:g} {1} cells |".format(
             m.terrain_name, L, info["terrain_cell"]),
         "| `GIS/HECRAS Layout.gpkg` | The same geometry as layers, to check in QGIS |", "",
-        "## Steps left to do in HEC-RAS (6.x)", "",
+        README_STEPS_HEADING, "",
         "HEC-RAS makes two files itself, in its own binary format: the terrain and the "
         "preprocessed geometry.", "",
         "1. Open `{}.prj` in HEC-RAS. Open RAS Mapper; if it asks for the projection, choose "
