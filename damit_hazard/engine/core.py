@@ -1414,7 +1414,8 @@ def _flag_dv_cells_differ(ctx):
              .format(len(recs)), None, [r["id"] for r in recs])
 
 
-def classify(cat, cfg, runs, dam=None, charts=None, layers=None, run_date=None, habitable_rule=RULE_LEGACY):
+def classify(cat, cfg, runs, dam=None, charts=None, layers=None, run_date=None, habitable_rule=RULE_LEGACY,
+             evaluated=None, structs_failed=0):
     dam = dict(dam or {})
     charts = charts or tm11.load()
     flags, notes = Flags(), []
@@ -1491,4 +1492,6 @@ def classify(cat, cfg, runs, dam=None, charts=None, layers=None, run_date=None, 
                              **(r["nodata_sampling"])}
                             for r in runs if r.get("nodata_sampling")],
     })
+    from .incomplete import attach as _attach_incomplete
+    _attach_incomplete(result, cfg, evaluated=evaluated, structs_failed=structs_failed)
     return result

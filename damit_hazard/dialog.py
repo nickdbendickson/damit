@@ -468,8 +468,11 @@ class DamitHazardDialog(QDialog):
             self.log.appendPlainText(traceback.format_exc())
             QMessageBox.critical(self, TITLE, "The run failed: {}".format(e))
             return
-        self.result.setText("Suggested class: {}. Report: {}".format(res.get("CLASS"),
-                                                                    res.get("REPORT")))
+        shown = res.get("CLASS") or ""
+        mark = res.get("INCOMPLETE") or res.get("TM11_INCOMPLETE") or ""
+        if mark:
+            shown = "{} - {}".format(shown, mark) if shown else mark
+        self.result.setText("Suggested class: {}. Report: {}".format(shown, res.get("REPORT")))
         if self.iface is not None and res.get("GPKG"):
             from qgis.core import QgsVectorLayer
             for key, _k, _l in LAYERS:
