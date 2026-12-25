@@ -213,7 +213,7 @@ def _sqlite_has_dataset(path, name):
 def _extent_4326(layer, context=None, pad=0.01):
     """(xmin, ymin, xmax, ymax) of a raster or vector layer in EPSG:4326, or None."""
     try:
-        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRectangle
+        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject
     except ImportError:
         return None
     ext = layer.extent()
@@ -323,7 +323,7 @@ def _sqlite_query(path, extent4326):
 
 
 def _layer_from_geojson_features(features, name="pack_e911"):
-    from qgis.core import QgsFeature, QgsField, QgsFields, QgsGeometry, QgsVectorLayer
+    from qgis.core import QgsFeature, QgsField, QgsGeometry, QgsVectorLayer
     from qgis.PyQt.QtCore import QVariant
     if not features:
         mem = QgsVectorLayer("Point?crs=EPSG:4326", name, "memory")
