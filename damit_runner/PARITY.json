@@ -24,7 +24,6 @@
   "DamSafety_Runner/core/dashboard_html.py",
   "DamSafety_Runner/core/dwr_lines.py",
   "DamSafety_Runner/core/dwr_slope.py",
-  "DamSafety_Runner/core/hecras_windows.py",
   "DamSafety_Runner/core/hydrology.py",
   "DamSafety_Runner/core/nd_counties.py",
   "DamSafety_Runner/core/nd_data.py",
@@ -194,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "9f1a9226fe7efc19a5bb40afa113fcab06db8d1ab481b3f5357032cb612da910",
+   "diff": "149914fa2097c092797e33e346beec9a3a004338ef0042982f3ad8d3953e43e2",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806)."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -460,6 +459,11 @@
    "diff": "",
    "from": "DamSafety_Runner/core/hecras_terrain_crs.py"
   },
+  "damit_runner/core/hecras_windows.py": {
+   "diff": "71fefd7e478736b7412c3f66532a235a52f13c11d1d1f2c057cb0765c1265397",
+   "from": "DamSafety_Runner/core/hecras_windows.py",
+   "note": "Docstring names damit_run:hecrasexport. Ported because hecras_package now starts RasProcess through this module for the opt-in terrain pre-build (#798 / #804)."
+  },
   "damit_runner/core/impacts.py": {
    "diff": "7d46888a1c43495690563cddc2e9447823122dcf7c8a19b0ec665f5de7a003cd",
    "from": "DamSafety_Runner/core/impacts.py",
@@ -630,7 +634,7 @@
   "damit_runner/core/workflow.py": {
    "diff": "9106ae044efbbe846c6a26408f1edb51b275c0dd513e5f609ae446fbee3b7bed",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting."
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -656,5 +660,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "a233c29464111cb5dc4c48cf4159659ebdb42bf5"
+ "synced_to": "4167f7f2fa788e618933c43499e138122fe70c86"
 }
