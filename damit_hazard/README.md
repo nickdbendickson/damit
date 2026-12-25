@@ -1,4 +1,4 @@
-# DamIT Hazard 0.1.0
+# DamIT Hazard 0.10.0
 
 A QGIS plugin (3.28 – 4.x, Qt5 and Qt6) that suggests a dam hazard class from existing flood
 rasters and receptor layers. It uses the methods, modifiers and jurisdiction presets in
@@ -82,7 +82,11 @@ it (one JSON file), e.g. for DamIT Crest's jurisdiction index.
    D1/D2 cutoffs, incremental masking) and adjust the result after (no evacuation credit, dams
    in series, proximity rule for new dams, re-review trigger).
 3. The report names the driving receptors and the method IDs, per scenario.
-4. A missing input is flagged as *not evaluated*; it never passes silently.
+4. A missing input is flagged as *not evaluated*; it never passes silently. When a layer the
+   enabled methods need was not given, the suggested class is shown with `INCOMPLETE (...)` and
+   the report says the class is a minimum. The USBR / ACER TM-11 list leaves railroads out.
+   `damit:classify` keeps `CLASS` as the bare class word and writes `INCOMPLETE` /
+   `TM11_INCOMPLETE` beside it.
 
 ## Inputs
 
@@ -171,9 +175,16 @@ the file from the dam's `railTrainsLookup` or the `DAMIT_RAIL_TRAINS_LOOKUP` env
 
 In the output folder: `damit_hazard_report.md`, `.html`, `.json` (suggested class, driving
 receptors and methods, advisory results, per-scenario results, flags, inputs with dates and
-sizes, citations) and `damit_hazard_receptors.gpkg` (one layer per input layer; fields `rid`,
+sizes, citations, incomplete-layer lists, judgment notes, comparison with the last run),
+`QA/damit_hazard_last_run.json` (bare class word plus the incomplete lists) and
+`damit_hazard_receptors.gpkg` (one layer per input layer; fields `rid`,
 `src_fid`, `kind`, `type`, `class`, `label`, `adv_class`, `methods`, `depth_ft`, `vel_fps`,
 `dv_ft2s`, `rise_ft`, `flags`, `sampling`; 0.4.0 adds `occtype`, `suggested_type`, `struct_key`, `is_911`, `reviewed_habitable`, `habitable_status`, `habitable_basis` and the `usa_*` check fields), styled by class.
+
+A second classify into the same output folder compares the last-run snapshot: a changed
+"not evaluated" list is DIFFERENT even when the class words match. Older snapshots without
+the list are not compared on layers. DamIT Hazard has no ensemble tool;
+`engine/history.reference_compare` is the same check a reference run uses.
 
 ### Evaluation cache (0.5.0)
 
@@ -319,7 +330,7 @@ input rasters. Classify checks its parameters and runs with GDAL PAM off
 
 ## Tests
 
-    python3 damit_hazard/tests/run_tests.py            # engine, DamIT Catalog bridge, TM-11 (no QGIS)
+    python3 damit_hazard/tests/run_tests.py            # engine, DamIT Catalog bridge, TM-11, incomplete / judgment (no QGIS)
     QT_QPA_PLATFORM=offscreen <QGIS python> damit_hazard/tests/run_tests.py
                                                         # + sampling (GDAL) and damit:classify
 

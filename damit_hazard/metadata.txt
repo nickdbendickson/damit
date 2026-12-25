@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.9.1
+version=0.10.0
 icon=icon.svg
 author=PierreD
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,10 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.10.0 - 2026-12-25
+      * A class made without a needed layer says INCOMPLETE, including the USBR / ACER TM-11 class (DWR_Plugins Hazard #807). TM-11 leaves railroads out. The Processing CLASS output and the JSON suggested_label stay the bare class word; INCOMPLETE and TM11_INCOMPLETE carry the mark. The lives in jeopardy and the class are a minimum. No class ordinal changes.
+      * "The class rests on ..." checks (lone 911 points, velocity, 911 points with no USA Structures footprint) compare final classes, so a sole-access road (M8b) or a lifeline (M11a) that holds Medium is not reported as a drop to Low.
+      * The last-run snapshot lists what was not evaluated. A later run, or a reference-run comparison, that evaluated other layers reads DIFFERENT even when the class words match. Older snapshots without the list are not compared on layers.
     0.9.1 - 2026-12-20
       * Adversarial audit 2026-12-19 (#292): damit:classify with EXTRA_RUNS no longer fails when a receptor is outside one run's depth raster and wet in a later run. The best-depth merge kept the first record even with no depth (None) and then compared the later run's real depth with it, a TypeError that aborted the whole classification - the small-extent run followed by a larger (PMF) run that EXTRA_RUNS exists for. The merge is engine/receptors.merge_best: a depth-less record is kept only until a sampled record of the same receptor is seen; the deeper of two sampled records wins as before. Results of runs that did not hit the error are unchanged (an evaluation cache saved by 0.9.0 is not reused: new plugin version).
       * (#293, with DamIT Catalog 0.2.1) tests/test_r2_occupancy_vocabulary: the Catalog evaluator's R2 occupancy presumption names the same occupancy values as this engine's OCCUPANCY_HABITABLE ("regular" was missing there).

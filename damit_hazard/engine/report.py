@@ -163,8 +163,11 @@ def sections(result, cat):
     cfg = result["config"]
     lab = cfg["labels"]
     out = []
+    shown = result.get("suggested_label_marked") or result["suggested_label"]
     head = ["**Suggested class: {} ({} / ordinal {})**".format(
-        result["suggested_label"], result["generic_label"], result["suggested_class"])]
+        shown, result["generic_label"], result["suggested_class"])]
+    if result.get("incomplete_note"):
+        head.append(result["incomplete_note"])
     if cfg["mode"] == "preset":
         v = cfg.get("preset_verification")
         head.append("Preset: {}{}".format(cfg["preset_label"],
@@ -189,6 +192,15 @@ def sections(result, cat):
         out.append((HAB_SECTION, _habitability_lines(result["habitability"])))
     if result.get("needs_review"):
         out.append((REVIEW_SECTION, _review_table(result)))
+    if result.get("judgment"):
+        out.append(("Judgment (the class is not changed)",
+                    [j["message"] for j in result["judgment"] if j.get("message")]))
+    if result.get("last_run"):
+        lr = result["last_run"]
+        lines = list(lr.get("lines") or [])
+        for row in lr.get("rows") or []:
+            lines.append("{}: {} -> {}".format(row[0], row[1], row[2]))
+        out.append(("Compared with the last run", lines or ["No earlier run to compare with."]))
     out.append(("Advisory results", ("table", ["Method", "Class", "Scenario", "Receptors", "Why"],
         [[h["method"], lab.get(h["class"]), h.get("scenario") or "-", _ids(h["receptors"]),
           h["reason"]] for h in result["advisory"]])))

@@ -20,7 +20,8 @@ from qgis.core import (QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, Qg
 
 from .. import compat, evalcache, styles
 from ..engine import (address_points as AP, catalog as C, core, dam_record, dvchart, e911_pack, habitability,
-                      habitable_review, rail_lookup, receptors as R, report, review_needed, tm11, usa_structures)
+                      habitable_review, history, incomplete, judgment, rail_lookup, receptors as R, report,
+                      review_needed, tm11, usa_structures)
 from ..sampling import rasters as S
 
 SCENARIO_IDS = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
@@ -286,6 +287,9 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFolderDestination("OUTPUT", "Output folder"))
         self.addOutput(QgsProcessingOutputString("CLASS", "Suggested class (local label)"))
         self.addOutput(QgsProcessingOutputNumber("ORDINAL", "Suggested class (ordinal 0-4)"))
+        self.addOutput(QgsProcessingOutputString("INCOMPLETE", "Layers not evaluated (empty when complete)"))
+        self.addOutput(QgsProcessingOutputString(
+            "TM11_INCOMPLETE", "TM-11 layers not evaluated (railroads left out; empty when complete)"))
         self.addOutput(QgsProcessingOutputFile("REPORT", "Run report (Markdown)"))
         self.addOutput(QgsProcessingOutputFile("GPKG", "Receptors by class (GeoPackage)"))
 
@@ -382,6 +386,9 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 r = R.from_attributes(rid, kind, a, hyd.get(rid))
                 if a.get("in_domain") is False:
                     r["in_domain"] = False
+                if key == "ADDRESS_POINTS":
+                    r["lone_address"] = True
+                    r["is_911"] = True
                 out.append(r)
             feedback.pushInfo("{}: {} receptor(s) sampled".format(key.lower(), len(attrs)))
         return out, geoms
@@ -842,10 +849,19 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                          "receptors": recs,
                          "nodata_sampling": policy})
             feedback.setProgress(10 + 60.0 * (i + 1) / max(len(sampled), 1))
-        res = core.classify(cat, cfg, runs, dam=dam, charts=charts, layers=layers_info, habitable_rule=rule)
+        evaluated = incomplete.evaluated_from_layers(k for k, _kind, _src in sources)
+        failed = sum(1 for recs in (item["recs"] for item in sampled)
+                     for r in recs if r.get("eval_failed") or r.get("sampling") == "failed")
+        res = core.classify(cat, cfg, runs, dam=dam, charts=charts, layers=layers_info, habitable_rule=rule,
+                            evaluated=evaluated, structs_failed=failed)
         self._habitability(res, cat, cfg, runs, charts, dam, layers_info, best, rule, rv_path, reviews, feedback)
         self._needs_review(res, cat, cfg, runs, charts, dam, layers_info, best, rule, usa_src is not None, usa_tol,
                            feedback)
+        judgment.apply(res, cat, cfg, runs, dam=dam, charts=charts, habitable_rule=rule)
+        prev = history.read_snapshot(out_dir)
+        snap = history.make_snapshot(res)
+        lines, rows = history.diff(prev, snap)
+        res["last_run"] = {"lines": lines, "rows": rows, "previous": prev}
         cov = getattr(self, "_address_coverage", None)
         if cov:
             res["address_points"] = cov
@@ -866,6 +882,7 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
         _atomic_write(os.path.join(out_dir, "damit_hazard_report.html"),
                       report.html_report(res, cat, title, base_dir=out_dir))
         _atomic_write(os.path.join(out_dir, "damit_hazard_report.json"), report.as_json(res))
+        history.write_snapshot(out_dir, snap)
         gpkg = os.path.join(out_dir, "damit_hazard_receptors.gpkg")
         written = self._write_gpkg(gpkg, sources, geoms, best, res, context)
         labels = cfg["labels"]
@@ -877,8 +894,18 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                 _Style.instances.append(post)
                 det.setPostProcessor(post)
                 context.addLayerToLoadOnCompletion(uri, det)
-        feedback.pushInfo("Suggested class: {} ({})".format(res["suggested_label"],
-                                                            res["generic_label"]))
+        shown = res.get("suggested_label_marked") or res["suggested_label"]
+        feedback.pushInfo("Suggested class: {} ({})".format(shown, res["generic_label"]))
+        if res.get("incomplete_note"):
+            feedback.pushWarning(res["incomplete_note"])
+        for j in res.get("judgment") or []:
+            if j.get("message"):
+                feedback.pushInfo(j["message"])
+        for line in (res.get("last_run") or {}).get("lines") or []:
+            feedback.pushInfo(line)
+        if (res.get("last_run") or {}).get("rows"):
+            feedback.pushWarning("Compared with the last run: DIFFERENT ({})".format(
+                "; ".join(r[0] for r in res["last_run"]["rows"])))
         for h in res["driving"][:10]:
             feedback.pushInfo("  {} {}: {} [{}]".format(h["method"], labels.get(h["class"]),
                                                         h["reason"], ", ".join(h["receptors"][:5])))
@@ -889,6 +916,8 @@ class Classify(_UnitParams, QgsProcessingAlgorithm):
                     " ({} receptor(s))".format(len(fl["receptors"])) if fl["receptors"] else ""))
         feedback.pushInfo(cat["disclaimer"])
         return {"CLASS": res["suggested_label"], "ORDINAL": res["suggested_class"],
+                "INCOMPLETE": incomplete.incomplete_text(res.get("incomplete")),
+                "TM11_INCOMPLETE": incomplete.incomplete_text(res.get("tm11_incomplete")),
                 "REPORT": md, "GPKG": gpkg, "OUTPUT": out_dir}
 
 
