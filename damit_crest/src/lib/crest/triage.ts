@@ -90,6 +90,10 @@ export type Triage = {
   summary: string;
 };
 
+/** The reason a dam with an empty receptor list is never called trivial: nothing flooded, because nothing was screened. */
+export const NOTHING_SCREENED =
+  "Nothing was screened: no structure is on the receptor list, and roads and railroads were not checked. Check the roads and railroads in the flood area before calling the dam trivial.";
+
 /** The terrain confidence an edge shift supports on its own (never low: see the module note). */
 export function confidenceOf(edgeShiftM: number): Exclude<Confidence, "low"> {
   return edgeShiftM <= CONFIDENCE_SHIFT_M ? "high" : "medium";
@@ -118,8 +122,9 @@ export function extentLine(e: ExtentSensitivity): string {
  *   uncertain     nothing flooded, but the call is not safe to make: medium or low confidence, a volume out of band, a
  *                 flood that ends in a closed basin (the footprint is trusted, but a culvert the DEM can't see would
  *                 send the water on), a routed probe that runs off its terrain, no extent check, or a receptor the
- *                 screen could not resolve
- *   trivial       nothing flooded on a complete, high-confidence footprint
+ *                 screen could not resolve, or an empty receptor list (roads and railroads are not looked up, so nothing was
+ *                 screened)
+ *   trivial       receptors screened, none flooded, on a complete, high-confidence footprint
  */
 export function triageDam(dam: DamRecord, result: Analysis, outline: OutlineState): Triage {
   const done = (recommendation: Recommendation, confidence: Confidence, edgeShiftM: number | null, reasons: string[]): Triage => ({
@@ -131,6 +136,9 @@ export function triageDam(dam: DamRecord, result: Analysis, outline: OutlineStat
     summary: `${RECOMMENDATION_LABEL[recommendation]} (${confidence} confidence). ${reasons[0] ?? ""}`.trim(),
   });
 
+  const empty = result.flood.receptors.length === 0;
+  if (dam.resultsOfRecord && empty)
+    return done("uncertain", "high", null, [NOTHING_SCREENED, `The imported ${dam.resultsOfRecord.label} run cannot settle this dam until that is done.`]);
   if (dam.resultsOfRecord)
     return done("trivial", "high", null, [
       `An imported ${dam.resultsOfRecord.label} run is the layer of record; there is nothing left for the desk to triage on this dam.`,
@@ -182,6 +190,7 @@ export function triageDam(dam: DamRecord, result: Analysis, outline: OutlineStat
   if (decisive.length) return done("needs-runner", confidence, shift, [...decisive, ...soft]);
 
   if (unresolved) soft.push(`${plural(unresolved, "receptor lies", "receptors lie")} past the desk reach and could not be screened.`);
+  if (empty) return done("uncertain", confidence, shift, [NOTHING_SCREENED, ...soft]);
   if (confidence !== "high" || unresolved || !ext || basin)
     return done("uncertain", confidence, shift, [
       confidence === "high" && basin && !unresolved

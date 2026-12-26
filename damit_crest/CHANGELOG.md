@@ -18,6 +18,10 @@
   looks roads and rail up itself.
 - **Low and Medium say when roads were not checked.** A list with structures but no road or railroad keeps its class, and
   the reasons now say roads and railroads were not checked and could raise it.
+- **A dam with an empty receptor list is no longer triaged "Clearly trivial".** The desk does not look up roads or railroads, so
+  with no structure on the list nothing was screened: the triage reads "Uncertain: run it" and says so, also under an
+  imported run. A dam with receptors that stay dry can still be trivial. Expect many more rural dams under Uncertain in
+  the batch screen. A batch row whose 911 lookup failed gives that reason first. Tests: `triage.test.ts`, `batch.test.ts`.
 - **Saved terrain layers ask to be rebuilt** (the engine version is part of their fingerprint). The accuracy envelope
   has not been re-scored for this change (`docs/accuracy-envelope.md`).
 
