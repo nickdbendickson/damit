@@ -62,6 +62,36 @@ class GpuEngineChoice(unittest.TestCase):
         finally:
             os.environ.pop("DAMIT_MF_BACKEND", None)
 
+    def test_live_launcher_follows_the_precision_variable_and_names_it(self):
+        # DamIT Runner 0.37.0: damit_run:rundam and the Screener take DAMSAFETY_MF_PRECISION, say what the
+        # run used, and turn a word Boann does not know into the launcher's own error
+        from unittest import mock
+        from damit_runner.flood import lisflood as LF
+        from damit_runner.core import metalflood as MF
+        from damit_runner.core.metalflood import cases
+        if not (MF.prebuilt_available() or MF.find_compiler()):
+            self.skipTest("no C++ compiler for the CPU build")
+        with mock.patch.dict(os.environ), tempfile.TemporaryDirectory() as d:
+            for k in ("DAMSAFETY_MF_BACKEND", "DAMSAFETY_MF_PRECISION"):
+                os.environ.pop(k, None)
+            os.environ["DAMIT_MF_BACKEND"] = "cpu"
+            for word, want in ((None, "float64"), ("single", "float32"), ("double", "float64")):
+                if word:
+                    os.environ["DAMSAFETY_MF_PRECISION"] = word
+                wd = os.path.join(d, str(word))
+                par = cases.valley_deck(wd, ny=20, nx=30, dx=20.0, sim_s=120.0)
+                info = LF.run(wd, par, "gpu", max_wall_s=600.0)
+                self.assertTrue(info["device"].startswith("CPU"), info)
+                self.assertTrue(info["device"].endswith(", " + want), (word, info))
+                with open(os.path.join(wd, "lisflood.log"), encoding="utf-8") as fh:
+                    self.assertIn("Boann ran on " + info["device"], fh.read())
+            for backend, word, part in (("cpu", "quad", "quad"), ("cpu32", "double", "cpu32"),
+                                        ("metal", "double", "no double precision")):
+                os.environ["DAMIT_MF_BACKEND"], os.environ["DAMSAFETY_MF_PRECISION"] = backend, word
+                with self.assertRaises(LF.ModelError) as cm:
+                    LF.run(wd, par, "gpu", max_wall_s=600.0)
+                self.assertIn(part, str(cm.exception))
+
 
 # The vendored copy's provenance (BOANN.lock) is tests/test_boann_lock.py (DamIT Runner 0.11.0).
 

@@ -1345,7 +1345,15 @@ def _fv1_check(out, dam, dam_xy, st, terrain_src, writer, inflow_xy, params, pla
     out.eap_fv1_cell_m = cell
     smp = {"run": 0, "method": st.breach_method, "width_factor": 1.0, "time_factor": 1.0,
            "n_factor": 1.0}
-    key = workflow._hash(common, _stable(smp), {"fv1_check": cell, "engine": "gpu-fv"})
+    check = {"fv1_check": cell, "engine": "gpu-fv"}
+    # the check is a Boann run whatever engine the study is on: single or double makes it another
+    try:
+        prec = lfmod.boann_precision_word(getattr(st, "boann_precision", None), lfmod.GPU_FV_EXE)
+    except lfmod.ModelError:
+        prec = "unknown"            # no finished check has it; the run below stops and says why
+    if prec != "auto":
+        check["boann_precision"] = prec
+    key = workflow._hash(common, _stable(smp), check)
     npy = os.path.join(out.work_folder, "fv1_check_arrival.npy")
     meta = os.path.join(out.work_folder, "fv1_check.json")
     shape = (grid.ny, grid.nx)

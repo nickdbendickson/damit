@@ -56,6 +56,7 @@ def main(argv=None):
     from damit_runner.boann.hydro import backends as be
     from damit_runner.boann.hydro import engine as mfe, engine_fv as fve, engine_fv2 as fv2e
     from damit_runner.boann.hydro import engine_dg2 as dg2e
+    from damit_runner.boann.hydro import engine_fvq as fvqe
     from damit_runner.boann.hydro import engine_subfv as sfve, subfv_backend as sfb
     from damit_runner.boann.hydro import engine_nit as nie, nit_backend as nib
     from damit_runner.boann.hydro import acc9_backend as a9b
@@ -109,7 +110,12 @@ def main(argv=None):
                    ("fv2", fv2e.run_par, be.FV2_SPEC), ("dg2", dg2e.run_par, be.DG2_SPEC),
                    ("subfv", sfve.run_par, sfb.SUBFV_SPEC),
                    ("nit", nie.run_par, nib.NIT_SPEC))
-        for name, run, spec in engines:
+        engines = [e + ("auto",) for e in engines]
+        # Boann 16.1.0: the finite-volume solvers in double precision have libraries of their own
+        engines += [(name + "64", run, be.double_spec(spec), "double") for name, run, spec, _ in engines
+                    if name in ("fv", "fv2", "dg2", "subfv")]
+        engines.append(("fvq64", fvqe.run_par, be.double_spec(be.FVQ_SPEC), "double"))
+        for name, run, spec, precision in engines:
             try:
                 bk = be.CpuBackend(spec)
                 assert os.path.dirname(os.path.abspath(bk.path)) == os.path.abspath(dest), bk.path
@@ -117,7 +123,8 @@ def main(argv=None):
                 bk.close()
                 p = valley_deck(os.path.join(tmp, name), ny=40, nx=60, sim_s=900.0, hole=False,
                                 pond=False, gauge=False, free="E")
-                st = run(p, backend="cpu")
+                st = run(p, backend="cpu", precision=precision)
+                assert precision == "auto" or st["precision"] == "float64", st["precision"]
                 err = abs(st["mass_error_m3"]) / max(st["injected_m3"], 1.0)
                 assert err < 1e-3, "mass error {:.2e}".format(err)
                 print("ok   {:6s} {}  ({} steps, mass error {:.1e})".format(

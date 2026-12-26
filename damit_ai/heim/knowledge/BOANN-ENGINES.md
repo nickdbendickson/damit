@@ -2,8 +2,9 @@
 
 As of DamSafety Runner 3.48.0 (2026-11-22). Boann lives in DWR_Plugins
 `DamSafety_Runner/core/metalflood/`; a byte-identical copy of the shared files is in
-`DamSafety_Screening/core/metalflood/` (Screening's tests check it). DamIT's Runner has the ACC engine
-only (`damit_runner/core/metalflood/`). **Boann is not LISFLOOD-FP**: reports, the run manifest and
+`DamSafety_Screening/core/metalflood/` (Screening's tests check it). DamIT's Runner carries
+the same Boann (`damit_runner/boann/`): `damit_run:batch`, `:sensitivity`, `:cascade` and `:estimate` offer every
+engine below except the retired `gpu-sgc`; `damit_run:rundam` and the DamIT Screener run ACC only. **Boann is not LISFLOOD-FP**: reports, the run manifest and
 the classification record name the engine. Confirm a final hazard classification with LISFLOOD-FP.
 
 Names: **BoannHydro** = the flood solvers below; **BoannGrid** = the terrain conditioner (channel and
@@ -42,13 +43,33 @@ which the Runner does not offer). Its **slope limiter is ON by default** because
 collapses. To turn the limiter off, put the `.par` keyword **`nolimitslopes`** in the deck. Do that
 only for strongly dynamic flows (a dam-break front), never for a run that holds a still pool.
 
-Where it runs: the Mac's Metal GPU when there is one, else the CPU build of the same kernels. Since
+Where it runs: the Mac's Metal GPU when there is one; on Windows an Intel Arc, through OpenCL, for ACC, FV1,
+FV2, DG2 and sub-grid FV; else the CPU build of the same kernels (any other OpenCL GPU only when asked for). Since
 Runner 3.43.0 the CPU build uses every core (OpenMP; `DAMSAFETY_MF_THREADS` sets the count,
 `DAMSAFETY_MF_OPENMP=0` forces one core) and release zips ship it prebuilt for Linux, Windows and
-macOS, so no compiler is needed; multi-core and one-core give the same numbers bit for bit.
-`DAMSAFETY_MF_BACKEND=metal|cpu` forces one backend. The GPU and CPU builds give the same numbers
-(tests, and on real Apple GPUs in CI). Speed-ups seen on an M2 Pro GPU: about 18-30x over
+macOS (the DamIT Runner zip for Windows only), so no compiler is needed there; multi-core and one-core give the same numbers bit for bit.
+`DAMSAFETY_MF_BACKEND=metal|opencl|cpu` forces one backend. The GPU and CPU builds agree
+to round-off in the same precision (tests, and on real Apple GPUs in CI); ACC and sub-grid local inertial run in double
+on the CPU and in single on a GPU unless told otherwise, so those can differ a little more. Speed-ups seen on an M2 Pro GPU: about 18-30x over
 LISFLOOD-FP on the CPU. Metal kernels are limited to 31 buffers, which shapes the FV2/DG2 layouts.
+
+### Single or double precision
+
+DamIT Runner 0.37.0 can choose the numbers Boann computes in: **`BOANN_PRECISION`**, an advanced field of
+`damit_run:batch`, `:sensitivity`, `:cascade` and `:estimate` (0 Automatic, the default; 1 Single; 2 Double), or the
+environment variable **`DAMSAFETY_MF_PRECISION=single|double`**, set before QGIS starts. `damit_run:rundam` and the
+Screener have no such field and follow the variable. The field wins over the variable.
+
+- **Automatic** is what each solver always ran in: double (float64) for ACC, quadtree ACC and sub-grid local
+  inertial (NIT) on the CPU, single (float32) for everything else.
+- **Single** is right for most flood maps. **Double** is for a small inflow or light rain on deep water, for a
+  volume balance that must close, and for checking whether a result depends on rounding.
+- **Cost of double:** about nothing on the CPU. On an Intel Arc (1.1 million cells) ACC took 1.25 times as long,
+  FV1 1.7, FV2 3.6 and DG2 3.7.
+- An Apple GPU has no double precision: a double run goes to the CPU, and `DAMSAFETY_MF_BACKEND=metal` with
+  double stops with a message.
+- The log and the report name the precision used ("Boann ran on ..."). A run in another precision starts over
+  instead of resuming.
 
 ## Run controls
 
@@ -86,9 +107,9 @@ LISFLOOD-FP on the CPU. Metal kernels are limited to 31 buffers, which shapes th
   gap of 5-9 cm there is LF reading low, not Boann high.
 - **Breach inflow cell depth** follows LISFLOOD-FP's DryCheck order by default and so changes with
   CFL (3.32 m at 0.7, 2.65 m at 0.5 on DWR-2801); not an engine error.
-- Arithmetic is float32 on the GPU (Apple GPUs have no float64); beds are stored relative to the
+- Arithmetic is float32 on a GPU unless double is chosen (an Apple GPU has no float64); beds are stored relative to the
   lowest cell so depths keep about 1e-5 m resolution; volumes are summed in float64 on the host.
-- Boann's GPU path is macOS (Metal) only; elsewhere it runs on the CPU build. LISFLOOD-FP's GPU path is
+- Boann's GPU path is Metal on a Mac and OpenCL elsewhere. LISFLOOD-FP's GPU path is
   CUDA only; ANUGA is CPU/MPI.
 
 ## Mesh decision

@@ -147,6 +147,30 @@ class Integration(unittest.TestCase):
             rows = [ln for ln in fh.read().splitlines() if ln.strip()]
         self.assertGreater(len(rows), 10)
 
+    def test_boann_precision_on_the_run_tools(self):
+        # Runner 0.37.0 (DamSafety Runner 3.189.0): BOANN_PRECISION reaches the run's settings and its checkpoint
+        # key; Automatic, the default, sets nothing, so a plain run is as before.
+        from qgis.core import QgsProcessingContext
+        from damit_runner.algorithms import engine as E
+        from damit_runner.core import lisflood as LF
+        from damit_runner.core import workflow as W
+        for tool in ("batch", "cascade", "estimate", "sensitivity"):
+            a = QgsApplication.processingRegistry().algorithmById("damit_run:" + tool).create()
+            d = a.parameterDefinition("BOANN_PRECISION")
+            self.assertIsNotNone(d, tool)
+            self.assertEqual((d.defaultValue(), len(d.options())), (0, 3), tool)
+            # the device is given: where there are no prebuilt libraries, boann_plan would try the compiler
+            with mock.patch.dict(os.environ, {"DAMSAFETY_MF_BACKEND": "cpu"}), \
+                    mock.patch.object(LF, "boann_plan", lambda *x, **k: ("cpu", "the CPU build")):
+                os.environ.pop("DAMSAFETY_MF_PRECISION", None)
+                for i, want in ((None, None), (0, None), (1, "single"), (2, "double")):
+                    p = {"FLOOD_ENGINE": E.FLOOD_ENGINES.index("gpu-fv")}
+                    if i is not None:
+                        p["BOANN_PRECISION"] = i
+                    st = a.run_settings(p, QgsProcessingContext(), need_models=False)
+                    self.assertEqual(st.boann_precision, want, (tool, i))
+                    self.assertEqual(W.engine_key(st).get("boann_precision"), want, (tool, i))
+
     def test_runner_batch_can_hand_dams_to_workers(self):
         # Runner 0.6.0 (DamSafety Runner 3.20.0): damit_run:batch runs several dams at the same time, each in a
         # qgis_process worker. The children are doubles here: nothing is started.

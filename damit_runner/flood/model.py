@@ -632,6 +632,7 @@ def run_breach(p, out_dir, log=print, cancel=None):
             warnings.append("The {:g} m check floods {:.0f}% more or less area than the record.".format(cc, diff))
     dem, out = g["dem"], dict(g["out"])
     final_engine = g["info"]["engine"]
+    device = g["info"].get("device")               # 0.37.0: Boann only
     anuga = None
     if tier == TIER_ANUGA or p["force_anuga"]:
         from . import anuga_run as AR
@@ -666,6 +667,7 @@ def run_breach(p, out_dir, log=print, cancel=None):
               "scenario": scen, "breach_occurs": scen != SCENARIO_FLOOD_NO_BREACH,
               "flood": dict(flood_res.summary) if flood_res is not None else None,
               "dam": BR.dam_to_dict(dam),
+              **({"boann_ran_on": device} if device else {}),
               "dam_xy": [float(s["dam_xy"][0]), float(s["dam_xy"][1])],
               "work_crs": wkt,
               "inflow_point": {"xy": [float(s["inflow_xy"][0]), float(s["inflow_xy"][1])]},
