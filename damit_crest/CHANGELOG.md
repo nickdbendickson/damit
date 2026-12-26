@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-25 (engine 2026.12.25: bends in the routed flood)
+## 2026-12-25 (engine 2026.12.25: bends in the routed flood, empty receptor lists)
 
 - **The routed flood follows a valley round its bends (fix).** Distance down the traced channel was the farthest point
   reached along the dam's bearing, which stands still where the valley runs sideways or doubles back. No sections were
@@ -12,6 +12,12 @@
   outflow peak, and more or other 911 points inside the footprint. ND00199 on its 30 m test terrain: channel 11.1 to
   14.6 km, 5,893 to 6,289 ac flooded, outflow 19,789 to 18,607 cfs. A straight valley stays within 0.2 ft and 0.05 hr.
   The bathtub outline's extent and depths do not change. A batch line is re-aimed 4 km down the channel itself.
+- **An empty receptor list is no longer a clean Low (fix).** With no structure, road or railroad on the list the Screen
+  step is held at "Review (no structures or roads listed)", also after a finished 911 lookup and for an imported run.
+  The desk has no control to add a road by hand, so the Screen step stays open for such a dam; the QGIS classification
+  looks roads and rail up itself.
+- **Low and Medium say when roads were not checked.** A list with structures but no road or railroad keeps its class, and
+  the reasons now say roads and railroads were not checked and could raise it.
 - **Saved terrain layers ask to be rebuilt** (the engine version is part of their fingerprint). The accuracy envelope
   has not been re-scored for this change (`docs/accuracy-envelope.md`).
 
