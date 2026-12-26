@@ -1356,7 +1356,7 @@ Suggests a dam hazard class from EXISTING depth / velocity rasters and receptor 
 | `SOURCE_LABEL` | Source of the rasters, for the depth-velocity chart title (e.g. DSS-WISE; empty = Runner for a 'Depth (Max).tif', Screener for a 'Screening Depth (Max).tif', else the depth raster's file name) | string | - | optional |
 | `OUTPUT` | Output folder | folderDestination | - | - |
 
-Outputs: `OUTPUT`, `CLASS`, `ORDINAL`, `REPORT`, `GPKG`
+Outputs: `OUTPUT`, `CLASS`, `ORDINAL`, `INCOMPLETE`, `TM11_INCOMPLETE`, `REPORT`, `GPKG`
 
 ### `damit:reviewhabitable` - Review habitable structures (engineer sign-off)
 
