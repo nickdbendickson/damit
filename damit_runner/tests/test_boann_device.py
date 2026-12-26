@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_device.py (DWR_Plugins aa06b279). The test bodies are DamSafety's; import paths changed. DamIT has no Runner popup and no command-line config, so those two are left out; the run tool's setting is tested in real QGIS (tests/test_qgis_integration.py)."""
+"""DamIT port of DamSafety Runner tests/test_boann_device.py (DWR_Plugins 192880f0). The test bodies are DamSafety's; import paths changed. DamIT has no Runner popup and no command-line config, so those two are left out; the run tool's setting is tested in real QGIS (tests/test_qgis_integration.py)."""
 """The device a Boann run uses, told truly (Boann 14.19.0 and later run ACC, FV1, FV2, DG2 and
 sub-grid FV on an Intel Arc by default on Windows).
 
@@ -565,7 +565,7 @@ def boann_monte_carlo_keys_name_version_device_and_solver():
 
 @test
 def boann_estimate_times_its_test_flood_in_the_precision_asked():
-    """DamIT Runner 0.37.0: calibrate() passes the precision on, and its rate serves only that one."""
+    """calibrate() passes the precision on, and one that cannot run says why."""
     d = tempfile.mkdtemp(prefix="ndbr_prec_")
     seen = []
 
@@ -576,10 +576,15 @@ def boann_estimate_times_its_test_flood_in_the_precision_asked():
         with _env("cpu"), mock.patch.object(mf, "run_par", solver), \
                 mock.patch.dict(lf.RATES, clear=True):
             assert lf.calibrate(lf.GPU_EXE, os.path.join(d, "a"), boann_precision="double")
-            assert lf.known_rate(lf.GPU_EXE) is None
-            assert lf.known_rate(lf.GPU_EXE, "double") and not lf.known_rate(lf.GPU_EXE, "single")
             assert lf.calibrate(lf.GPU_EXE, os.path.join(d, "b"))
-            assert lf.known_rate(lf.GPU_EXE) and lf.known_rate(lf.GPU_EXE, "auto")
+            os.environ[VAR] = "cpu32"
+            try:
+                lf.calibrate(lf.GPU_EXE, os.path.join(d, "c"), boann_precision="double")
+            except lf.ModelError as e:
+                assert "cpu32" in str(e), e
+            else:
+                raise AssertionError("no error")
+            assert lf.calibrate(os.path.join(d, "no_lisflood"), os.path.join(d, "e")) is None
         assert seen == ["double", "not passed"], seen
     finally:
         shutil.rmtree(d, True)
@@ -587,16 +592,18 @@ def boann_estimate_times_its_test_flood_in_the_precision_asked():
 
 @test
 def boann_fv1_check_of_a_lisflood_study_is_not_reused_in_another_precision():
-    """DamIT Runner 0.37.0: the FV1 check of a Monte Carlo study is a Boann run on any study engine."""
+    """The FV1 check of a Monte Carlo study is a Boann run on any study engine. The keys of a study
+    with no precision, and of a Boann study, which holds it already, do not move."""
     from damit_runner.core import probabilistic as pm
     from damit_runner.tests.dwr_synthetic import SyntheticTerrain, npy_writer
     d = tempfile.mkdtemp(prefix="ndbr_prec_")
 
-    def study(prec):
-        logs, st = [], _settings(lisflood_exe=sys.executable, products=False, max_iterations=1)
+    def study(prec, exe=sys.executable):
+        logs, st = [], _settings(lisflood_exe=exe, products=False, max_iterations=1)
         st.boann_precision = prec
         with _boann_models(PLAN_CPU):
-            r = pm.run_probabilistic(_dam(), (0.0, 0.0), st, SyntheticTerrain(), npy_writer, d, n=3,
+            r = pm.run_probabilistic(_dam(), (0.0, 0.0), st, SyntheticTerrain(), npy_writer,
+                                     os.path.join(d, "B" if exe == lf.GPU_EXE else "L"), n=3,
                                      seed=7, eap_bands=True, fv1_check=True, log=logs.append)
         assert r.resumed in (0, 3), r.resumed
         return r.resumed, any("reusing the finished FV1 run" in m for m in logs), r.eap_fv1_error
@@ -609,6 +616,20 @@ def boann_fv1_check_of_a_lisflood_study_is_not_reused_in_another_precision():
             os.environ[PVAR] = "quad"
             resumed, reused, why = study(None)
             assert (resumed, reused) == (3, False) and "quad" in why, why
+            os.environ.pop(PVAR)
+            # the keys as Runner 0.36.0 wrote them
+            parts, real = [], wf._hash
+
+            def spy(*a):
+                if len(a) == 3 and isinstance(a[2], dict) and "fv1_check" in a[2]:
+                    parts.append(a[2])
+                return real(*a)
+            with mock.patch.object(wf, "_hash", spy):
+                study("double", lf.GPU_EXE)
+                study(None)
+                os.environ[VAR] = "no such device"
+                study(None)
+            assert [sorted(p) for p in parts] == [["engine", "fv1_check"]] * 3, parts
     finally:
         shutil.rmtree(d, True)
 

@@ -171,6 +171,31 @@ class Integration(unittest.TestCase):
                     self.assertEqual(st.boann_precision, want, (tool, i))
                     self.assertEqual(W.engine_key(st).get("boann_precision"), want, (tool, i))
 
+    def test_estimate_times_its_test_flood_in_the_precision(self):
+        # Runner 0.37.1 (DamSafety Runner 3.189.2): damit_run:estimate passes the run's precision to the test flood
+        # and, when Boann cannot run, its reason.
+        import types
+        from qgis.core import QgsProcessingContext, QgsProcessingException, QgsProcessingFeedback
+        from damit_runner.algorithms import engine as E
+        from damit_runner.core import lisflood as LF
+        from damit_runner.core import workflow as W
+        seen = []
+
+        def timed(exe, workdir, threads=0, boann_precision=None, **k):
+            seen.append((exe, threads, boann_precision))
+            raise LF.ModelError("Boann's own words")
+        a = QgsApplication.processingRegistry().algorithmById("damit_run:estimate").create()
+        for prec in (None, "single", "double"):
+            st = types.SimpleNamespace(lisflood_exe=LF.GPU_DG2_EXE, threads=3, boann_precision=prec)
+            with mock.patch.object(LF, "calibrate", timed), \
+                    mock.patch.object(W, "preview", lambda *x, **k: {"breach_occurs": True}), \
+                    mock.patch.object(E.EstimateAlgorithm, "prepare",
+                                      lambda *x: (None, st, None, None, None, None, "")):
+                with self.assertRaises(QgsProcessingException) as cm:
+                    a.processAlgorithm({}, QgsProcessingContext(), QgsProcessingFeedback())
+            self.assertIn("Boann's own words", str(cm.exception))
+        self.assertEqual(seen, [(LF.GPU_DG2_EXE, 3, p) for p in (None, "single", "double")])
+
     def test_runner_batch_can_hand_dams_to_workers(self):
         # Runner 0.6.0 (DamSafety Runner 3.20.0): damit_run:batch runs several dams at the same time, each in a
         # qgis_process worker. The children are doubles here: nothing is started.
