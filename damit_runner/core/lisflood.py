@@ -2495,16 +2495,22 @@ def check_lisflood(exe, workdir, solver=SOLVER_ACC, sgc=False):
 RATES = {}       # audit P2: calibrate() rates of this session, by executable path
 
 
-def known_rate(exe):
+def _rate_key(exe, precision=None):
+    """The key of RATES: the executable's path, with the precision a Boann run asks for."""
+    path = os.path.abspath(str(exe))
+    return (path, precision) if precision in ("single", "double") else path
+
+
+def known_rate(exe, precision=None):
     """The calibrate() rate measured in this session for `exe` (cell-seconds per wall second),
     or None. workflow.run_dam uses it for the automatic wall-clock limit when the run settings
     carry no lisflood_rate (the Estimate tool or the wizard ran the test flood)."""
     if not exe:
         return None
-    return RATES.get(os.path.abspath(str(exe)))
+    return RATES.get(_rate_key(exe, precision))
 
 
-def calibrate(exe, workdir, threads=0, cell_m=10.0, sim_s=1800.0):
+def calibrate(exe, workdir, threads=0, cell_m=10.0, sim_s=1800.0, boann_precision=None):
     """Time a synthetic breach flood to measure this computer's LISFLOOD-FP
     speed. Returns cell-seconds of simulation per wall second at `cell_m`
     (steps scale with 1/cell size), or None when it could not run."""
@@ -2517,7 +2523,7 @@ def calibrate(exe, workdir, threads=0, cell_m=10.0, sim_s=1800.0):
     dem = Grid(z[::-1], 0.0, nr * cell_m, cell_m)
     hy = Hydrograph(np.array([0.0, 600.0, sim_s]), np.array([300.0, 300.0, 0.0]), "calibration")
     st = LisfloodSettings(exe, threads=threads, arrival_depth_m=0.3, sim_time_s=sim_s,
-                          massint_s=300.0)
+                          massint_s=300.0, boann_precision=boann_precision)
     try:
         par = write_inputs(workdir, dem, (40.0, nr * cell_m / 2 + 5), hy, st)
         t0 = time.time()
@@ -2527,5 +2533,5 @@ def calibrate(exe, workdir, threads=0, cell_m=10.0, sim_s=1800.0):
         return None
     rate = nr * nc * sim_s / max(dt, 1e-3)
     if exe:
-        RATES[os.path.abspath(str(exe))] = rate
+        RATES[_rate_key(exe, boann_precision)] = rate
     return rate

@@ -4262,7 +4262,8 @@ def _run_dam_once(dam, dam_xy, st, terrain_src, writer, out_folder, inflow_xy=No
                 allow_unpatched=getattr(st, "allow_unpatched", False),
                 limit_slopes=getattr(st, "lisflood_limit_slopes", True),
                 max_wall_s=getattr(st, "max_wall_s", 0.0) or 0.0,          # audit P2
-                rate=getattr(st, "lisflood_rate", None) or lfmod.known_rate(st.lisflood_exe),
+                rate=getattr(st, "lisflood_rate", None) or lfmod.known_rate(
+                    st.lisflood_exe, getattr(st, "boann_precision", None)),
                 sgc=chans,
                 terrain_breach=tb_spec,
                 culverts=cv_links,

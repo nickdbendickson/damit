@@ -564,6 +564,56 @@ def boann_monte_carlo_keys_name_version_device_and_solver():
 
 
 @test
+def boann_estimate_times_its_test_flood_in_the_precision_asked():
+    """DamIT Runner 0.37.0: calibrate() passes the precision on, and its rate serves only that one."""
+    d = tempfile.mkdtemp(prefix="ndbr_prec_")
+    seen = []
+
+    def solver(par, backend=None, **kw):
+        seen.append(kw.get("precision", "not passed"))
+        return dict(CPU_STATS)
+    try:
+        with _env("cpu"), mock.patch.object(mf, "run_par", solver), \
+                mock.patch.dict(lf.RATES, clear=True):
+            assert lf.calibrate(lf.GPU_EXE, os.path.join(d, "a"), boann_precision="double")
+            assert lf.known_rate(lf.GPU_EXE) is None
+            assert lf.known_rate(lf.GPU_EXE, "double") and not lf.known_rate(lf.GPU_EXE, "single")
+            assert lf.calibrate(lf.GPU_EXE, os.path.join(d, "b"))
+            assert lf.known_rate(lf.GPU_EXE) and lf.known_rate(lf.GPU_EXE, "auto")
+        assert seen == ["double", "not passed"], seen
+    finally:
+        shutil.rmtree(d, True)
+
+
+@test
+def boann_fv1_check_of_a_lisflood_study_is_not_reused_in_another_precision():
+    """DamIT Runner 0.37.0: the FV1 check of a Monte Carlo study is a Boann run on any study engine."""
+    from damit_runner.core import probabilistic as pm
+    from damit_runner.tests.dwr_synthetic import SyntheticTerrain, npy_writer
+    d = tempfile.mkdtemp(prefix="ndbr_prec_")
+
+    def study(prec):
+        logs, st = [], _settings(lisflood_exe=sys.executable, products=False, max_iterations=1)
+        st.boann_precision = prec
+        with _boann_models(PLAN_CPU):
+            r = pm.run_probabilistic(_dam(), (0.0, 0.0), st, SyntheticTerrain(), npy_writer, d, n=3,
+                                     seed=7, eap_bands=True, fv1_check=True, log=logs.append)
+        assert r.resumed in (0, 3), r.resumed
+        return r.resumed, any("reusing the finished FV1 run" in m for m in logs), r.eap_fv1_error
+    try:
+        with _env("cpu"):
+            assert study(None)[:2] == (0, False)
+            assert study(None)[:2] == (3, True)
+            assert study("double")[:2] == (3, False)        # LISFLOOD-FP's runs stay, the check does not
+            assert study("double")[:2] == (3, True)
+            os.environ[PVAR] = "quad"
+            resumed, reused, why = study(None)
+            assert (resumed, reused) == (3, False) and "quad" in why, why
+    finally:
+        shutil.rmtree(d, True)
+
+
+@test
 def boann_monte_carlo_study_stops_when_the_gpu_fails():
     """A failed GPU is not a failed sample: the study stops and goes on from there when run again.
     Any other model error still leaves one run out."""

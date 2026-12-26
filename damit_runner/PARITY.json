@@ -193,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "149914fa2097c092797e33e346beec9a3a004338ef0042982f3ad8d3953e43e2",
+   "diff": "ecd49ed6da185e54f4de765fdcea204cab2e9eb61257380db094b364dd19a4ae",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806)."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). damit_run:estimate times its test flood in the Boann precision asked for; DamSafety aa06b279 does not yet."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -470,9 +470,9 @@
    "note": "NoData sampling uses compat and DamIT's true-hole / WSE-minus-ground rule on coarse grids."
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
+   "diff": "74bff43ec53ef528c9217a12a548439b9e1678dd136175d6851c436a6e79258b",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "DamIT names, vendored Boann at damit_runner/boann, compat keep-awake, and the LISFLOOD-FP log is checked against the engine version pin."
+   "note": "DamIT names, vendored Boann at damit_runner/boann, compat keep-awake, and the LISFLOOD-FP log is checked against the engine version pin. The timing flood (calibrate) and its session rate take the Boann precision; DamSafety aa06b279 (Runner 3.189.0) does not yet."
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -496,9 +496,9 @@
    "note": "DamIT: numpy _label4 instead of metalterrain.audit._label4 and a vendored-from header; same labels up to numbering."
   },
   "damit_runner/core/probabilistic.py": {
-   "diff": "1a097aef10bea53007314c5ff0eb7b597a116e04fa53a81b4e359228f6bc8512",
+   "diff": "19a2b250ebc232527684b3775e306452920c74197174af61c951772814e0924d",
    "from": "DamSafety_Runner/core/probabilistic.py",
-   "note": "Run-file format ids and the tool name are DamIT, not ndbreach."
+   "note": "Run-file format ids and the tool name are DamIT, not ndbreach. The FV1 check's key holds the Boann precision when one is chosen; DamSafety aa06b279 does not yet."
   },
   "damit_runner/core/products.py": {
    "diff": "e30962c2e392c65e79345b52ccb2408c2eda1c81fcf3debc317f237b7ac27769",
@@ -632,9 +632,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "9106ae044efbbe846c6a26408f1edb51b275c0dd513e5f609ae446fbee3b7bed",
+   "diff": "59b6cd4b8819818241e9468f7f72cb473cd0cec0c0d31b9b088ce65995aab4d0",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written."
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written. The session rate is looked up for the run's Boann precision; DamSafety aa06b279 does not yet."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
