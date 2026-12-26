@@ -302,6 +302,9 @@ def simulate(p, hydro_t_s, hydro_q_cms, site, wkt, log=print, cancel=None, engin
     mass = out.get("mass") if out else None
     if mass and abs(mass.get("error_pct", 0.0)) > 0.5:
         notes.append("mass balance error {:.2f}%".format(mass["error_pct"]))
+    device = (getattr(eng, "info", None) or {}).get("device")
+    if device:                                      # 0.37.0: Boann only
+        notes.append("Boann ran on {}".format(device))
     arrive = np.where(out["arrive_h"] == NODATA, np.nan, out["arrive_h"])
     return {"status": "partial" if timed_out else "ok", "grid": grid, "cell_m": cell, "sim_s": sim_s,
             "depth": np.where(valid, out["depth"], np.nan), "vel": np.where(valid, out["vel"], np.nan),

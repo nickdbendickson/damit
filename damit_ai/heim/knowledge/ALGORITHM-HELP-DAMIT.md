@@ -487,6 +487,7 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
+| `BOANN_PRECISION` | Boann precision (the Boann engines only) | enum | 0 | advanced; options: 0=Automatic (as before); 1=Single (32-bit); 2=Double (64-bit) |
 | `ANUGA_PYTHON` | ANUGA Python interpreter (a path; a symlink is resolved to the real file). Empty = provider setting or auto-detected | string | - | optional; advanced |
 | `KEEP_FILES` | Keep the model input and output files | boolean | True | advanced |
 | `PRODUCTS` | Write the flood products and the HTML report | boolean | True | advanced |
@@ -657,6 +658,7 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
+| `BOANN_PRECISION` | Boann precision (the Boann engines only) | enum | 0 | advanced; options: 0=Automatic (as before); 1=Single (32-bit); 2=Double (64-bit) |
 | `ANUGA_PYTHON` | ANUGA Python interpreter (a path; a symlink is resolved to the real file). Empty = provider setting or auto-detected | string | - | optional; advanced |
 | `KEEP_FILES` | Keep the model input and output files | boolean | True | advanced |
 | `PRODUCTS` | Write the flood products and the HTML report | boolean | True | advanced |
@@ -921,6 +923,7 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
+| `BOANN_PRECISION` | Boann precision (the Boann engines only) | enum | 0 | advanced; options: 0=Automatic (as before); 1=Single (32-bit); 2=Double (64-bit) |
 | `ANUGA_PYTHON` | ANUGA Python interpreter (a path; a symlink is resolved to the real file). Empty = provider setting or auto-detected | string | - | optional; advanced |
 | `KEEP_FILES` | Keep the model input and output files | boolean | True | advanced |
 | `PRODUCTS` | Write the flood products and the HTML report | boolean | True | advanced |
@@ -1284,6 +1287,7 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `CFL` | Courant number for the flood solver (empty = each engine's stable default: 0.6 ACC, sub-grid channels and sub-grid local inertial, 0.45 shock-capturing, 1/3 discontinuous Galerkin). Lower = more robust and slower; the engine caps it at its own stability limit. | number | - | optional; advanced |
 | `THETA` | Momentum weighting theta for the local-inertial solver (ACC / sub-grid channels; empty = 1.0, LISFLOOD-FP's default). 0.7 adds the de Almeida et al. 2012 numerical diffusion that steadies a flashy inflow. Ignored by the shock-capturing and Galerkin solvers. | number | - | optional; advanced |
 | `SUBGRID_R` | Sub-grid coarsening factor r (the 'Boann, sub-grid finite volume' and 'Boann, sub-grid local inertial' engines only): the run uses cells r x the DEM resolution, keeping each cell's r x r DEM sub-cells, so it is r*r cheaper and still writes a full-resolution map. Empty = 4; 1 to 8. Ignored by the other engines. | number | - | optional; advanced |
+| `BOANN_PRECISION` | Boann precision (the Boann engines only) | enum | 0 | advanced; options: 0=Automatic (as before); 1=Single (32-bit); 2=Double (64-bit) |
 | `ANUGA_PYTHON` | ANUGA Python interpreter (a path; a symlink is resolved to the real file). Empty = provider setting or auto-detected | string | - | optional; advanced |
 | `KEEP_FILES` | Keep the model input and output files | boolean | True | advanced |
 | `PRODUCTS` | Write the flood products and the HTML report | boolean | True | advanced |

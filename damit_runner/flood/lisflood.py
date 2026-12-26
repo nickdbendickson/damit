@@ -273,7 +273,7 @@ def launch(argv, cwd, log_path, wall_s, env=None, cancel=None, what="model"):
 
 def run(workdir, par, exe, max_wall_s=0.0, threads=0, cancel=None, log=None):
     """Run the .par: the built-in engine in this process or LISFLOOD-FP as a program. Returns
-    {'engine', 'wall_s', 'wall_limit_s', 'unpatched'}."""
+    {'engine', 'wall_s', 'wall_limit_s', 'unpatched'}, and for Boann 'device': what it ran on, with the precision."""
     limit = wall_limit_s(max_wall_s)
     t0 = time.time()
     if is_builtin(exe):
@@ -302,6 +302,7 @@ def run(workdir, par, exe, max_wall_s=0.0, threads=0, cancel=None, log=None):
         return {"engine": BL.NAME, "wall_s": time.time() - t0, "wall_limit_s": limit, "unpatched": False}
     if is_gpu(exe):
         from ..core import metalflood as MF
+        from ..core.metalflood.backends import BackendError
         lines = []
 
         def say_g(m):
@@ -316,17 +317,21 @@ def run(workdir, par, exe, max_wall_s=0.0, threads=0, cancel=None, log=None):
 
         backend = os.environ.get("DAMIT_MF_BACKEND") or os.environ.get("DAMSAFETY_MF_BACKEND") or "auto"
         try:
-            MF.run_par(par, cancel=stop_g, log=say_g, backend=backend)
+            # 0.37.0: the precision is DAMSAFETY_MF_PRECISION (single or double; Boann reads it itself)
+            stats = MF.run_par(par, cancel=stop_g, log=say_g, backend=backend)
+            device = "{}, {}".format(stats["device"], stats["precision"])
+            say_g("Boann ran on {}.".format(device))
         except MF.Cancelled:
             if time.time() - t0 > limit:
                 raise WallLimit("the GPU engine hit its wall-clock limit of {:.1f} h".format(limit / 3600.0))
             raise ModelError("GPU engine cancelled")
-        except MF.EngineError as e:
+        except (MF.EngineError, BackendError) as e:
             raise ModelError("GPU engine: {}".format(e))
         finally:
             with open(os.path.join(workdir, "lisflood.log"), "w", encoding="utf-8") as f:
                 f.write(MF.NAME + "\n" + "\n".join(lines) + "\n")
-        return {"engine": MF.NAME, "wall_s": time.time() - t0, "wall_limit_s": limit, "unpatched": False}
+        return {"engine": MF.NAME, "wall_s": time.time() - t0, "wall_limit_s": limit, "unpatched": False,
+                "device": device}
     env = dict(os.environ)
     if threads:
         env["OMP_NUM_THREADS"] = str(int(threads))

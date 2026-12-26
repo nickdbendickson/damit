@@ -46,9 +46,27 @@ Where it runs: the Mac's Metal GPU when there is one, else the CPU build of the 
 Runner 3.43.0 the CPU build uses every core (OpenMP; `DAMSAFETY_MF_THREADS` sets the count,
 `DAMSAFETY_MF_OPENMP=0` forces one core) and release zips ship it prebuilt for Linux, Windows and
 macOS, so no compiler is needed; multi-core and one-core give the same numbers bit for bit.
-`DAMSAFETY_MF_BACKEND=metal|cpu` forces one backend. The GPU and CPU builds give the same numbers
+`DAMSAFETY_MF_BACKEND=metal|opencl|cpu` forces one backend. The GPU and CPU builds give the same numbers
 (tests, and on real Apple GPUs in CI). Speed-ups seen on an M2 Pro GPU: about 18-30x over
 LISFLOOD-FP on the CPU. Metal kernels are limited to 31 buffers, which shapes the FV2/DG2 layouts.
+
+### Single or double precision
+
+DamIT Runner 0.37.0 can choose the numbers Boann computes in: **`BOANN_PRECISION`**, an advanced field of
+`damit_run:batch`, `:sensitivity`, `:cascade` and `:estimate` (0 Automatic, the default; 1 Single; 2 Double), or the
+environment variable **`DAMSAFETY_MF_PRECISION=single|double`**, set before QGIS starts. `damit_run:rundam` and the
+Screener have no such field and follow the variable. The field wins over the variable.
+
+- **Automatic** is what each solver always ran in: double (float64) for ACC, quadtree ACC and sub-grid local
+  inertial (NIT) on the CPU, single (float32) for everything else.
+- **Single** is right for most flood maps. **Double** is for a small inflow or light rain on deep water, for a
+  volume balance that must close, and for checking whether a result depends on rounding.
+- **Cost of double:** about nothing on the CPU. On an Intel Arc (1.1 million cells) ACC took 1.25 times as long,
+  FV1 1.7, FV2 3.6 and DG2 3.7.
+- An Apple GPU has no double precision: a double run goes to the CPU, and `DAMSAFETY_MF_BACKEND=metal` with
+  double stops with a message.
+- The log and the report name the precision used ("Boann ran on ..."). A run in another precision starts over
+  instead of resuming.
 
 ## Run controls
 

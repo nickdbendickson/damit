@@ -37,6 +37,8 @@ from damit_runner.boann.grid import flow as mt_flow          # noqa: E402
 SPECS = (be.FV_SPEC, be.FV2_SPEC, be.DG2_SPEC, be.FVQ_SPEC, sfb.SUBFV_SPEC,
          nib.NIT_SPEC, nib.NIT_SPEC_F32, nit_t.flow_spec(), a9b.ACC9_SPEC,
          a9b.ACC9_GPU_SPEC, a9b.ACCQ_SPEC, a9b.ACCQ_GPU_SPEC, mt_fill.SPEC, mt_flow.SPEC, mt_flow.SPEC8)
+# Boann 16.1.0: the finite-volume solvers in double precision (the others have theirs above)
+SPECS += tuple(be.double_spec(s) for s in (be.FV_SPEC, be.FV2_SPEC, be.DG2_SPEC, be.FVQ_SPEC, sfb.SUBFV_SPEC))
 
 
 def main(argv=None):
