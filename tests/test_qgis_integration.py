@@ -152,13 +152,16 @@ class Integration(unittest.TestCase):
         # key; Automatic, the default, sets nothing, so a plain run is as before.
         from qgis.core import QgsProcessingContext
         from damit_runner.algorithms import engine as E
+        from damit_runner.core import lisflood as LF
         from damit_runner.core import workflow as W
         for tool in ("batch", "cascade", "estimate", "sensitivity"):
             a = QgsApplication.processingRegistry().algorithmById("damit_run:" + tool).create()
             d = a.parameterDefinition("BOANN_PRECISION")
             self.assertIsNotNone(d, tool)
             self.assertEqual((d.defaultValue(), len(d.options())), (0, 3), tool)
-            with mock.patch.dict(os.environ, {"DAMSAFETY_MF_BACKEND": "cpu"}):
+            # the device is given: where there are no prebuilt libraries, boann_plan would try the compiler
+            with mock.patch.dict(os.environ, {"DAMSAFETY_MF_BACKEND": "cpu"}), \
+                    mock.patch.object(LF, "boann_plan", lambda *x, **k: ("cpu", "the CPU build")):
                 os.environ.pop("DAMSAFETY_MF_PRECISION", None)
                 for i, want in ((None, None), (0, None), (1, "single"), (2, "double")):
                     p = {"FLOOD_ENGINE": E.FLOOD_ENGINES.index("gpu-fv")}
