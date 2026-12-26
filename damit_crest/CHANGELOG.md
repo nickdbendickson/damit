@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-25 (engine 2026.12.25: bends in the routed flood)
+
+- **The routed flood follows a valley round its bends (fix).** Distance down the traced channel was the farthest point
+  reached along the dam's bearing, which stands still where the valley runs sideways or doubles back. No sections were
+  cut there, almost no water was laid down, and the flood reached the ground below the bend early. It is now the length
+  of the channel itself, with the terrain grid's stair-steps averaged out (`outline.ts` `channelDistances`). Section
+  spacing, routing, arrival times and the footprint follow from it, and so do the channel length and pit distances the
+  desk quotes.
+- **What moves.** Dams on bending valleys: a longer channel, water in the sideways reaches, later arrival, a lower
+  outflow peak, and more or other 911 points inside the footprint. ND00199 on its 30 m test terrain: channel 11.1 to
+  14.6 km, 5,893 to 6,289 ac flooded, outflow 19,789 to 18,607 cfs. A straight valley stays within 0.2 ft and 0.05 hr.
+  The bathtub outline's extent and depths do not change. A batch line is re-aimed 4 km down the channel itself.
+- **Saved terrain layers ask to be rebuilt** (the engine version is part of their fingerprint). The accuracy envelope
+  has not been re-scored for this change (`docs/accuracy-envelope.md`).
+
 ## 2026-12-13 (rail trains per day default)
 
 - **Rail trains per day.** DamIT Hazard 0.9.0 ships a default lookup (BNSF KO subdivision = 15 trains a day, PierreD's

@@ -28,7 +28,7 @@ const TIE_BAND = 100;
 /** A routed breach peak past this multiple of the Froehlich (1995) check gets a note (see analyze). */
 export const BREACH_CHECK_RATIO = 1.5;
 
-export const ENGINE_VERSION = "crest-desk-engine 2026.12.01";
+export const ENGINE_VERSION = "crest-desk-engine 2026.12.25";
 
 export const STEPS = [
   { id: "setup", label: "Guided setup" },
