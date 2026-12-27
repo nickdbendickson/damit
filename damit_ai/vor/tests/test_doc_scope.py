@@ -11,8 +11,6 @@ is deterministic. Both the numpy path and the pure-python fallback are exercised
 """
 import importlib.util
 import os
-import sqlite3
-import sys
 import tempfile
 import unittest
 from array import array

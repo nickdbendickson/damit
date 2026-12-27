@@ -11,7 +11,6 @@ import importlib.util
 import io
 import os
 import shutil
-import sqlite3
 import tempfile
 import time
 import unittest
