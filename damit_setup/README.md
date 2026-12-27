@@ -7,7 +7,8 @@ Depends on DamIT Core and DamIT Catalog; no DamSafety plugin and no North Dakota
    recognizes by file / folder name: dams (`dams`, `nid`, `inventory` …, required), terrain (`dem`,
    `dtm`, `terrain`, `lidar`, `3dep` rasters), structures (`nsi`, `building`, `footprint`, `microsoft`,
    `overture`, `usa_structures`), roads and railroads, including the folders DamIT Data writes
-   (`<STATE>/nsi`, `microsoft_footprints`, `osm`, `usa_structures`).
+   (`<STATE>/nsi`, `microsoft_footprints`, `osm`, `usa_structures`). The tiles of DamIT Runner's terrain
+   download cache (`terrain/<service>_<cell>m/t_<ix>_<iy>.tif`) are not taken for terrain (0.3.1).
 2. **Work folder** – where DamIT Screener / Runner runs go; refused inside the data folder.
 3. **State** and **Preset** – choosing a state proposes the DamIT Catalog preset with that ID (ND, NE, NY,
    VA, TX, ID, CO, RI, AZ, CA, AK, AL, NC); other states pick an agency preset (FEMA333, USBR / USBR_TM11,

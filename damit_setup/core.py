@@ -28,13 +28,19 @@ SLOTS = (
 )
 SETTING_FOR_SLOT = {"dams": "dams_layer", "terrain": "terrain", "structures": "structures_layer",
                     "roads": "roads_layer", "rail": "rail_layer"}
+# 0.3.1: DamIT Runner's terrain tile cache (from Runner 0.37.3 its crest burn downloads USGS 3DEP 1 m into
+# <data folder>/terrain/<service>_<cell>m/t_<ix>_<iy>.tif). One 2 km tile of a download cache is not the
+# suite's DEM, and neither is a scratch file an interrupted read left beside the tiles
+# (t_<ix>_<iy>.tif.<...>.part.q00.tif, crestburn_<n>.vrt). Matched on the lower-case relative path.
+TILE_CACHE_RX = re.compile(r"(^|/)[^/]+_[0-9p]+m/(t_-?[0-9]+_-?[0-9]+\.tif|crestburn_[0-9]+\.vrt$)")
 SCREEN_SETTINGS = "damit_screen_settings.json"
 TARGETS = (plugins.HANDOFF_TARGETS["preflight"], plugins.HANDOFF_TARGETS["runchain"],
            plugins.HANDOFF_TARGETS["rundam"])
 
 
 def scan(folder):
-    """{slot: [paths, best first]} and notes. Read-only; skips hidden folders and .part files."""
+    """{slot: [paths, best first]} and notes. Read-only; skips hidden folders, .part files and the tiles of
+    DamIT Runner's terrain download cache (TILE_CACHE_RX; they do not count towards MAX_FILES either)."""
     found = {s[0]: [] for s in SLOTS}
     notes = []
     if not folder or not os.path.isdir(folder):
@@ -47,15 +53,17 @@ def scan(folder):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and not d.endswith(".gdb")) \
             if depth < MAX_DEPTH else []
         for f in sorted(files):
+            low = f.lower()
+            rel = (os.path.join(rel_base, f) if rel_base != "." else f).lower().replace(os.sep, "/")
+            if TILE_CACHE_RX.search(rel):
+                continue
             count += 1
             if count > MAX_FILES:
                 notes.append("Stopped after {} files; pick a smaller folder.".format(MAX_FILES))
                 return found, notes
-            low = f.lower()
             if low.startswith(".") or low.startswith(".part_"):
                 continue
             ext = os.path.splitext(low)[1]
-            rel = (os.path.join(rel_base, f) if rel_base != "." else f).lower().replace(os.sep, "/")
             for slot, rx, exts, _what, _req in SLOTS:
                 if ext in exts and re.search(rx, rel):
                     found[slot].append(os.path.join(base, f))

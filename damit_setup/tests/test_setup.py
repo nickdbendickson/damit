@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
@@ -53,6 +54,36 @@ class SetupCore(unittest.TestCase):
         self.assertTrue(found["rail"][0].endswith("rail_lines.shp"))
         lines = core.scan_lines(found)
         self.assertTrue(all(s == "ok" for s, _, _ in lines))
+
+    def test_scan_leaves_the_runner_tile_cache_out(self):
+        # 0.3.1: from DamIT Runner 0.37.3 the crest burn downloads USGS 3DEP 1 m as 2 km tiles into
+        # <data folder>/terrain/usgs_3dep_image_1m. 'terrain' and '3dep' are in their path, so the scan listed them
+        # as terrain, and a tile came first when the user's DEM lay as deep with a longer path, or deeper, or
+        # there was none: fill_settings then saved one tile as the suite's 'terrain'.
+        data = os.path.join(self.tmp, "with_cache")
+        cache = os.path.join(data, "terrain", "usgs_3dep_image_1m")
+        tiles = [touch(cache, "t_-115_1333.tif"), touch(cache, "t_-114_1333.tif"), touch(cache, "t_7_12.tif"),
+                 # what an interrupted read can leave beside the tiles
+                 touch(cache, "t_-115_1334.tif.4242_77.part.q00.tif"), touch(cache, "crestburn_7234366586.vrt"),
+                 touch(data, "terrain", "wcs_dem_0p5m", "t_0_0.tif")]         # another service, a 0.5 m cell
+        touch(data, "inventory", "nid_dams.gpkg")
+        found, notes = core.scan(data)
+        self.assertEqual((found["terrain"], notes), ([], []))                 # tiles only: no terrain, not a tile
+        self.assertEqual(core.scan_lines(found)[1], ("missing", "terrain", "terrain (DEM): not found - optional"))
+        written = core.fill_settings(data, os.path.join(self.tmp, "work"), found)
+        self.assertNotIn("terrain", written)
+        self.assertFalse(settings.get("terrain"))
+        # the user's own DEM is found wherever it lies, also in a folder named like a cache
+        deep = touch(data, "ND", "usgs", "ned", "dem_10m.tif")
+        own = touch(data, "terrain", "county_1m", "county_1m.tif")
+        found, _ = core.scan(data)
+        self.assertEqual(found["terrain"], [own, deep])
+        for t in tiles:
+            self.assertNotIn(t, found["terrain"])
+        # the tiles do not use up the scan's file limit
+        with mock.patch.object(core, "MAX_FILES", 3):                         # nid_dams.gpkg and the two DEMs
+            found, notes = core.scan(data)
+        self.assertEqual((found["terrain"], notes), ([own, deep], []))
 
     def test_problem_order(self):
         found, _ = core.scan(self.data)

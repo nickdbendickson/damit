@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Start here for the DamIT plugins: choose the suite data folder and work folder, check that DamIT Core, DamIT Catalog and the other DamIT plugins are installed, fill empty settings from the folder, and continue in DamIT Screener (damit_screen:preflight) with the folder handed over.
 about=One window (Plugins > DamIT > Start here...). Scans the suite data folder for dams, terrain, structures / footprints, roads and railroads (any jurisdiction; no North Dakota pack is required, and DamIT Data's download folders are recognized), lists the DamIT plugins and their versions, proposes the DamIT Catalog preset for the chosen state (or leave it for an agency preset or custom mode), saves the choices in the DamIT suite settings without overwriting values already set, and writes damit_screen_settings.json in the work folder. Continue opens DamIT Screener's preflight with the work folder, dams, terrain, receptors, preset and the settings file filled in. Hand-off targets are damit_screen:preflight / :runchain and damit_run:rundam only; nddam / ndbreach ids are refused.
-version=0.3.0
+version=0.3.1
 author=PierreD
 email=322661428+nickdbendickson@users.noreply.github.com
 repository=https://github.com/nickdbendickson/damit
@@ -19,5 +19,6 @@ experimental=True
 deprecated=False
 hasProcessingProvider=no
 plugin_dependencies=DamIT Core,DamIT Catalog
-changelog=0.3.0 - (2026-11-30) the suite check shows one more line when DamIT Runner is installed: its vendored Boann engine copy against BOANN.lock (damit_runner.compat.boann_check, DamIT Runner 0.17.0), intact with the Boann version, or the problems and Reinstall DamIT Runner. core.runner_selfcheck_line.
+changelog=0.3.1 - (2026-12-27) the folder scan leaves the tiles of DamIT Runner's terrain download cache out. From DamIT Runner 0.37.3 the crest burn downloads USGS 3DEP 1 m as 2 km tiles into <data folder>/terrain/usgs_3dep_image_1m. The scan took them for terrain, because 'terrain' and '3dep' are in their path, and listed one first when the folder held no other DEM, or when your own DEM lay deeper or as deep with a longer path. 'Continue in DamIT Screener' then handed that one tile on as the terrain, and Save put it into an empty 'terrain' setting. Files named t_<number>_<number>.tif in a folder named <service>_<cell>m, and the scratch files an interrupted download can leave beside them, are no longer listed and no longer count towards the 20,000 file limit. Your own DEM is found as before, also in a folder with such a name. A 'terrain' setting that already holds a tile is not changed (Save fills only empty settings): clear it in the suite settings, then Check folder and Save again. Test: damit_setup/tests/test_setup.py.
+    0.3.0 - (2026-11-30) the suite check shows one more line when DamIT Runner is installed: its vendored Boann engine copy against BOANN.lock (damit_runner.compat.boann_check, DamIT Runner 0.17.0), intact with the Boann version, or the problems and Reinstall DamIT Runner. core.runner_selfcheck_line.
     0.1.0 - first release: Start here window, folder scan, suite check, settings fill, hand-off to damit_screen:preflight.
