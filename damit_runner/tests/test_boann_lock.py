@@ -10,7 +10,8 @@ boann-lock job (scripts/boann_sync.py --check --dwr).
 - the engine "executables" point into the vendored copy, and a pre-0.11.0 core/metalflood path
   still resolves;
 - damit_runner/damsuite holds only the redirect the vendored condition.py needs;
-- LISFLOOD-FP stays the default engine and Bieger 2015 the default channel curve."""
+- LISFLOOD-FP stays the default engine and Bieger 2015 the default channel curve;
+- Boann's proprietary license notice ships beside the vendored copy."""
 import importlib
 import json
 import os
@@ -87,6 +88,18 @@ class BoannLock(unittest.TestCase):
         from damit_runner.core import sgc
         self.assertEqual(sgc.DEFAULT_CURVE, sgc.BIEGER_2015_US)
         self.assertEqual(sgc.SGC_CURVES["nd_usgs_2026"], sgc.ND_USGS_2026)
+
+    def test_boann_license_notice_ships_with_the_copy(self):
+        notice = os.path.join(ROOT, "damit_runner", "BOANN_LICENSE.txt")
+        self.assertTrue(os.path.isfile(notice), notice)
+        with open(notice, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("damit_runner/boann/", text)
+        self.assertIn("NOT covered by the GNU General Public License", text)
+        with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as fh:
+            license_text = fh.read()
+        self.assertIn("damit_runner/BOANN_LICENSE.txt", license_text)
+        self.assertIn("damit_runner/boann/", license_text)
 
 
 if __name__ == "__main__":
