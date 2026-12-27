@@ -196,6 +196,81 @@ class Integration(unittest.TestCase):
             self.assertIn("Boann's own words", str(cm.exception))
         self.assertEqual(seen, [(LF.GPU_DG2_EXE, 3, p) for p in (None, "single", "double")])
 
+    def test_crest_burn_gets_damits_data_folder(self):
+        # Runner 0.37.3: run_settings asked compat.suitedata for data_folder(), which DamIT's stand-in for
+        # DamSafety's damsuite.suitedata never had; the AttributeError was swallowed and crest_burn_data_folder
+        # stayed "" in every run, so the burn never reached <data folder>/dem or the 3DEP 1 m download. It is
+        # DamIT Core's data_folder setting, else DAMIT_DATA_FOLDER, and "" when neither is set.
+        from qgis.core import QgsProcessingContext
+        from damit_runner.core import lisflood as LF
+        settings = os.path.join(self.tmp, "crest_burn_settings.json")
+        in_setting, in_env = os.path.join(self.tmp, "data_setting"), os.path.join(self.tmp, "data_env")
+        for tool in ("batch", "cascade", "estimate", "sensitivity"):
+            a = QgsApplication.processingRegistry().algorithmById("damit_run:" + tool).create()
+            self.assertIsNotNone(a.parameterDefinition("CREST_BURN"), tool)
+            for setting, env, want in (("", "", ""), ("", in_env, in_env), (in_setting, "", in_setting),
+                                       (in_setting, in_env, in_setting)):
+                with open(settings, "w", encoding="utf-8") as fh:
+                    json.dump({"data_folder": setting} if setting else {}, fh)
+                # DAMIT_SETTINGS: DamIT Core reads this file, not the QGIS profile's settings
+                with mock.patch.dict(os.environ, {"DAMIT_SETTINGS": settings, "DAMIT_DATA_FOLDER": env}), \
+                        mock.patch.object(LF, "boann_plan", lambda *x, **k: ("cpu", "the CPU build")):
+                    if not env:
+                        os.environ.pop("DAMIT_DATA_FOLDER", None)
+                    st = a.run_settings({}, QgsProcessingContext(), need_models=False)
+                self.assertTrue(st.crest_burn, tool)                    # on by default
+                self.assertEqual(st.crest_burn_data_folder, want, (tool, setting, env))
+
+    def test_crest_burn_sources_in_the_data_folder(self):
+        # Runner 0.37.3: with the data folder the burn reaches its last two sources (core/crestburn.py
+        # pick_source). A DEM of 2 m or finer in <data folder>/dem is the source; a coarser one is passed over
+        # for USGS 3DEP 1 m. Picking a source downloads nothing.
+        import numpy as np
+        from osgeo import gdal, osr
+        from damit_runner.core import crestburn as CB
+
+        def dem(folder, name, px):
+            os.makedirs(os.path.join(folder, "dem"))
+            path = os.path.join(folder, "dem", name)
+            ds = gdal.GetDriverByName("GTiff").Create(path, 20, 20, 1, gdal.GDT_Float32)
+            ds.SetGeoTransform((500000.0, px, 0, 5200000.0, 0, -px))
+            srs = osr.SpatialReference()
+            srs.ImportFromEPSG(26914)
+            ds.SetProjection(srs.ExportToWkt())
+            band = ds.GetRasterBand(1)
+            z = np.full((20, 20), 300.0, dtype=np.float32)
+            z[10, :] = 302.0                                    # a 1 m high crest along one row
+            band.WriteArray(z)
+            band.SetNoDataValue(-9999)
+            band.SetUnitType("m")
+            ds = None
+            return path
+
+        class Run10m:                                           # the run's DEM: 10 m pixels, too coarse
+            z_to_m = 1.0
+            src_cell_m = 10.0
+
+        def no_network(url, timeout=60):
+            raise AssertionError("a test asked the network for " + url)
+        fine_folder, coarse_folder = os.path.join(self.tmp, "cb_fine"), os.path.join(self.tmp, "cb_coarse")
+        one = dem(fine_folder, "one_metre.tif", 1.0)
+        dem(coarse_folder, "ten_metre.tif", 10.0)
+        src, note = CB.pick_source("", Run10m(), "EPSG:26914", data_folder=fine_folder, http_get=no_network)
+        self.assertIsInstance(src, CB.FineSource)
+        self.assertEqual(src.path, one)
+        self.assertEqual(note, "{} ({})".format(CB.SRC_SUITE_DEM, one))
+        got = src.max_grid((500000.0, 5199980.0, 500020.0, 5200000.0), 10.0, (2, 2))
+        self.assertTrue(np.allclose(got[1], 302.0) and np.allclose(got[0], 300.0), got)   # each cell's highest 1 m
+        src, note = CB.pick_source("", Run10m(), "EPSG:26914", data_folder=coarse_folder, http_get=no_network)
+        self.assertIsInstance(src, CB.ThreeDepSource)
+        self.assertEqual((note, src.data_folder), (CB.SRC_3DEP, coarse_folder))
+        self.assertEqual(sorted(os.listdir(coarse_folder)), ["dem"])                      # nothing written yet
+        # the download switched off, or no data folder: no source, and the reason
+        for kw in (dict(data_folder=coarse_folder, allow_download=False), dict(data_folder="")):
+            src, note = CB.pick_source("", Run10m(), "EPSG:26914", http_get=no_network, **kw)
+            self.assertIsNone(src, kw)
+            self.assertTrue(note.startswith("no 1 m terrain: "), note)
+
     def test_runner_batch_can_hand_dams_to_workers(self):
         # Runner 0.6.0 (DamSafety Runner 3.20.0): damit_run:batch runs several dams at the same time, each in a
         # qgis_process worker. The children are doubles here: nothing is started.

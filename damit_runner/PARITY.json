@@ -193,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "149914fa2097c092797e33e346beec9a3a004338ef0042982f3ad8d3953e43e2",
+   "diff": "d8c92498b5cba1ce89eaa5565c3fd8abc340f0289ca0a7056bae63fcff69d79f",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806)."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). The crest burn's data folder is compat.suite_config.data_folder() (DamIT Core's data_folder setting, else DAMIT_DATA_FOLDER; DamIT Runner 0.37.3): compat.suitedata, DamIT's stand-in for damsuite.suitedata, has no data_folder()."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",

@@ -1582,8 +1582,11 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             st.grid_refine = self.parameterAsBool(parameters, "GRID_REFINE", context)
             st.grid_check_cell_m = g("GRID_CHECK_CELL") or 0.0
             try:
-                from ..compat import suitedata as _SD
-                st.crest_burn_data_folder = _SD.data_folder() or ""
+                # DamIT: the data folder is DamIT Core's 'data_folder' setting, else DAMIT_DATA_FOLDER
+                # (compat.suite_config). compat.suitedata has no data_folder(), so until 0.37.3 this
+                # stayed "" and the burn never reached <data folder>/dem or the 3DEP 1 m download.
+                from ..compat import suite_config as _SC
+                st.crest_burn_data_folder = _SC.data_folder() or ""
             except Exception:                                    # noqa - the burn says why
                 pass
         if self.parameterDefinition("DAM_POINT_CHECK") is not None and \
