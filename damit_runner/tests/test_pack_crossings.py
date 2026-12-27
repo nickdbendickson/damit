@@ -1,12 +1,12 @@
 """DamIT Runner 0.37.2: the pack-crossings switch can do nothing in DamIT; CULVERT_INVENTORY does the work.
 
 DamSafety's Runner takes SARP / USGS stream crossing points from its offline pack
-(core/culvert_guess.py pack_crossing_files, switch CULVERT_PACK_CROSSINGS). DamIT Runner cannot look up
-a pack's layers: compat.suitedata has neither active_pack nor pack_file. So pack_crossing_files() finds
-no file whatever the environment names, and the switch is hidden (tests/test_qgis_integration.py checks
-that half in QGIS). The points still reach a run when CULVERT_INVENTORY names their GeoPackages:
-read_inventory_gpkg reads a SARP or a USGS point as a crossing point, which tags a road-crossing guess
-or becomes a crossing of its own.
+(core/culvert_guess.py pack_crossing_files, switch CULVERT_PACK_CROSSINGS). DamIT Runner has no lookup
+of a pack's layers by name: compat.suitedata has neither active_pack nor pack_file. So
+pack_crossing_files() finds no file whatever the environment names, and the switch is hidden
+(tests/test_qgis_integration.py checks that half in QGIS). The points still reach a run when
+CULVERT_INVENTORY names their GeoPackages: read_inventory_gpkg reads a SARP or a USGS point as a crossing
+point, which tags a road-crossing guess or becomes a crossing of its own.
 
 Pure Python (sqlite3, json, tempfile); numpy only through the crossing finder. No QGIS, no GDAL."""
 import importlib
@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from unittest import mock
@@ -36,13 +37,34 @@ def _pack(folder):
     return folder
 
 
-def _points_gpkg(path, layer, fields, rows):
+def _points_gpkg(path, layer, fields, rows, spatial_index=False):
     w = G.GpkgWriter(path)
-    lyr = w.layer(layer, "POINT", fields, G.EPSG_4326)
+    lyr = w.layer(layer, "POINT", fields, G.EPSG_4326, spatial_index=spatial_index)
     for x, y, attrs in rows:
         lyr.add({"type": "Point", "coordinates": [x, y]}, attrs)
     w.close()
     return path
+
+
+def _has_rtree():
+    """Whether this Python's SQLite can make an R*Tree table, the spatial index of a GeoPackage."""
+    con = sqlite3.connect(":memory:")
+    try:
+        con.execute("CREATE VIRTUAL TABLE t USING rtree(id, minx, maxx, miny, maxy)")
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
+
+
+def _index_tables(path):
+    con = sqlite3.connect(path)
+    try:
+        return sorted(r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'rtree!_%!_geom' ESCAPE '!'"))
+    finally:
+        con.close()
 
 
 class PackCrossings(unittest.TestCase):
@@ -89,29 +111,51 @@ class PackCrossings(unittest.TestCase):
         self.assertEqual(set(asked), {pack})
         self.assertEqual([os.path.basename(p) for p in got], [n + ".gpkg" for n in cg.PACK_CROSSINGS])
 
-    def test_crossing_geopackages_named_in_the_inventory_are_read_as_crossing_points(self):
+    def _crossing_files(self, spatial_index=False):
+        """A SARP and a USGS crossing GeoPackage with the field names of the real ones; one SARP point lies
+        outside the search square."""
+        folder = os.path.join(self.tmp, "indexed" if spatial_index else "plain")
+        os.makedirs(folder)
         sarp = _points_gpkg(
-            os.path.join(self.tmp, "ABI_small_barriers_surveyed.gpkg"), "ABI_small_barriers_surveyed",
+            os.path.join(folder, "ABI_small_barriers_surveyed.gpkg"), "ABI_small_barriers_surveyed",
             [("SARPID", "text"), ("CrossingType", "text"), ("Removed", "text"), ("Road", "text"),
              ("River", "text"), ("YearSurveyed", "int")],
             [(-97.30, 46.90, {"SARPID": "sm1", "CrossingType": "Culvert", "Removed": "no", "Road": "Cass 10",
                               "River": "Maple River", "YearSurveyed": 2019}),
              (-97.31, 46.90, {"SARPID": "sm2", "CrossingType": "Bridge", "Removed": "no"}),
-             (-99.00, 46.90, {"SARPID": "far", "CrossingType": "Culvert", "Removed": "no"})])
+             (-99.00, 46.90, {"SARPID": "far", "CrossingType": "Culvert", "Removed": "no"})], spatial_index)
         usgs = _points_gpkg(
-            os.path.join(self.tmp, "USGS_stream_crossings.gpkg"), "USGS_stream_crossings",
+            os.path.join(folder, "USGS_stream_crossings.gpkg"), "USGS_stream_crossings",
             [("stream_crossing_id", "text"), ("crossing_type", "text"), ("tiger2020_feature_names", "text")],
             [(-97.32, 46.90, {"stream_crossing_id": "u1", "crossing_type": "tiger2020 road",
-                              "tiger2020_feature_names": "County Rd 26"})])
+                              "tiger2020_feature_names": "County Rd 26"})], spatial_index)
+        return sarp, usgs
+
+    def _read(self, sarp, usgs):
         box = lambda srs: (-97.5, 46.8, -97.2, 47.0)                # noqa: E731 - the search square
         recs = cg.read_inventory_gpkg(sarp, None, box) + cg.read_inventory_gpkg(usgs, None, box)
         self.assertEqual(sorted((r["source"], r["id"], r["kind"], r["crossing_type"]) for r in recs),
                          [("SARP", "sm1", "crossing", "culvert"), ("SARP", "sm2", "crossing", "bridge"),
                           ("USGS", "u1", "crossing", "unknown")])
+        return recs
+
+    def test_crossing_geopackages_named_in_the_inventory_are_read_as_crossing_points(self):
+        sarp, usgs = self._crossing_files()
+        self.assertEqual(_index_tables(sarp) + _index_tables(usgs), [])
+        recs = self._read(sarp, usgs)
         for r in recs:                                             # they place and type; never a size
             self.assertEqual((r["span_ft"], r["rise_ft"], r["barrels"], r["shape"]), (None,) * 4, r["id"])
         self.assertEqual(cg.split_crossings(recs), ([], recs))
         self.assertEqual([b["source"] for b in cg.bridge_crossings(recs)], ["SARP sm2"])
+
+    @unittest.skipUnless(_has_rtree(), "this Python's SQLite has no R*Tree module")
+    def test_crossing_geopackages_with_a_spatial_index_are_read_the_same(self):
+        # the crossing GeoPackages of a DamSafety pack carry an R*Tree index, and the reader then takes the
+        # points of the search square from the index instead of going through every row
+        sarp, usgs = self._crossing_files(spatial_index=True)
+        self.assertEqual(_index_tables(sarp), ["rtree_ABI_small_barriers_surveyed_geom"])
+        self.assertEqual(_index_tables(usgs), ["rtree_USGS_stream_crossings_geom"])
+        self._read(sarp, usgs)
 
     def test_those_points_tag_a_guess_and_add_a_crossing(self):
         # what workflow does with them: one point sits on a road-crossing guess, one where no road crosses

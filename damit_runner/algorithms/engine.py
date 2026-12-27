@@ -835,12 +835,12 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                    "separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; "
                    "NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type "
                    "crossings but carry no size)", advanced=True)
-        # DamIT: hidden (Runner 0.37.2). DamIT Runner cannot look up an offline pack's layers
-        # (compat.suitedata has no active_pack / pack_file), so culvert_guess.pack_crossing_files()
-        # finds no file and this switch can do nothing. It stays defined, with its default, so that
-        # a script or a saved model that passes it still runs, and it keeps its meaning if DamIT
-        # gets that lookup. SARP / USGS crossing GeoPackages named in CULVERT_INVENTORY are read
-        # as before.
+        # DamIT: hidden (Runner 0.37.2). DamIT Runner has no lookup of an offline pack's layers by
+        # name (compat.suitedata has no active_pack / pack_file), so
+        # culvert_guess.pack_crossing_files() finds no file and this switch can do nothing. It
+        # stays defined, with its default, so that a script or a saved model that passes it still
+        # runs, and it keeps its meaning if DamIT gets that lookup. SARP / USGS crossing
+        # GeoPackages named in CULVERT_INVENTORY are read as before.
         self._bool("CULVERT_PACK_CROSSINGS", "Culvert guesses: use the pack's SARP / USGS "
                    "stream crossings", True, advanced=True, hidden=True,
                    help="3.138.0: the pack's ABI_small_barriers_surveyed, "

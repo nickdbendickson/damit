@@ -197,15 +197,19 @@ class Integration(unittest.TestCase):
         self.assertEqual(seen, [(LF.GPU_DG2_EXE, 3, p) for p in (None, "single", "double")])
 
     def test_pack_crossings_switch_is_hidden_and_still_taken(self):
-        # Runner 0.37.2: CULVERT_PACK_CROSSINGS can do nothing in DamIT (the Runner cannot look up an offline pack's
-        # layers), so no dialog and no help shows it. It stays defined, on by default, and a run that passes it is
-        # taken. The crossing GeoPackages CULVERT_INVENTORY names are what a DamIT run reads.
+        # Runner 0.37.2: CULVERT_PACK_CROSSINGS can do nothing in DamIT (the Runner has no lookup of an offline
+        # pack's crossing layers), so no dialog and no help shows it. It stays defined, on by default, and a run
+        # that passes it is taken. The crossing GeoPackages CULVERT_INVENTORY names are what a DamIT run reads.
         from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProcessingContext
         from damit_runner import qgis_compat as QC
         from damit_runner.compat import suitegpkg as G
         from damit_runner.core import workflow as W
+        from damit_runner.tests import synth
         folder = os.path.join(self.tmp, "crossings")
         os.makedirs(folder, exist_ok=True)
+        dem = os.path.join(folder, "dem.tif")
+        synth.make_dem(dem, nx=40, ny=40, dam_row=20)
+        dams = self._dams()
         files = []
         for name, fields, attrs in (
                 ("ABI_small_barriers_surveyed", [("SARPID", "text"), ("CrossingType", "text"), ("Removed", "text")],
@@ -227,11 +231,18 @@ class Integration(unittest.TestCase):
             self.assertIs(d.defaultValue(), True, tool)
             hidden = [p.name() for p in a.parameterDefinitions() if bool(p.flags() & QC.FLAG_HIDDEN)]
             self.assertEqual(hidden, ["CULVERT_PACK_CROSSINGS"], tool)       # this switch and nothing else
+            # the values each tool cannot run without, so that QGIS's own check of a whole dictionary can pass
+            need = {"DEM": dem, "DAMS_FOLDER": folder}
+            need.update({"DAMS": dams} if a.parameterDefinition("DAMS") is not None else {"DAM_ID": "ND00009"})
+            self.assertFalse(a.checkParameterValues({"CULVERT_PACK_CROSSINGS": True}, ctx)[0], tool)
             for given, want in ((None, True), (True, True), (False, False)):
                 p = {"CULVERT_INVENTORY": ";;".join(files)}
                 if given is not None:
                     p["CULVERT_PACK_CROSSINGS"] = given
                     self.assertTrue(d.checkValueIsAcceptable(given), (tool, given))
+                # what processing.run and qgis_process run ask before they start the tool
+                ok, why = a.checkParameterValues(dict(need, **p), ctx)
+                self.assertTrue(ok, (tool, given, why))
                 self.assertEqual(a.parameterAsBool(p, "CULVERT_PACK_CROSSINGS", ctx), want, (tool, given))
                 st = W.RunSettings()
                 notes = a.apply_features(st, p, ctx, work, (at.x(), at.y()))

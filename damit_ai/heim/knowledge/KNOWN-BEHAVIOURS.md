@@ -105,7 +105,8 @@ the model can be asked directly, with nothing looked up (`heim-chat --bare`, or 
   is reported as `dv_peak_ft2s`.
 - **Real tool names only:** `damit_screen:handoff`, `damit_run:rundam`, `damit:classify` (and `damit_lite:classify`).
   The automatic 10 m refine is switched off with `--GRID_REFINE=0`. There is no `damit_runner`, no `--no-refine` and
-  no `damit_screener_handoff`. See `ALGORITHM-HELP-DAMIT.md` (generated from the code) for every id and parameter.
+  no `damit_screener_handoff`. See `ALGORITHM-HELP-DAMIT.md` (generated from the code) for every id and parameter
+  (a hidden parameter is left out: see Processing-provider gotchas).
 
 ## Known behaviours / bugs (durable)
 

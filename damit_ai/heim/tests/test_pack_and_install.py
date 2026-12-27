@@ -137,6 +137,14 @@ class TestAlgorithmHelp(StrictCase):
         self.assertNotIn("CULVERT_PACK_CROSSINGS", t)
         self.assertEqual(t.count("| `CULVERT_INVENTORY` |"), 4)       # batch, cascade, estimate, sensitivity
         self.assertIn('"CULVERT_PACK_CROSSINGS"', read(REPO, "damit_runner", "algorithms", "engine.py"))
+        # the page says "a switch that is not on this page does not exist": its first lines name the one kind
+        # left out, and the page they point to names the switch and what to use instead
+        self.assertIn("A hidden parameter is not listed here", t.split("\n## ", 1)[0])
+        kb = read(HEIM, "knowledge", "KNOWN-BEHAVIOURS.md")
+        self.assertIn("## Processing-provider gotchas", kb)
+        gotchas = kb.split("## Processing-provider gotchas", 1)[1]
+        self.assertIn("`CULVERT_PACK_CROSSINGS`", gotchas)
+        self.assertIn("`CULVERT_INVENTORY`", gotchas)
 
     @unittest.skipUnless(HAVE_QGIS, "QGIS Python bindings (the CI qgis job)")
     def test_the_dump_leaves_a_hidden_parameter_out(self):
@@ -158,6 +166,7 @@ class TestAlgorithmHelp(StrictCase):
         page = DH.render([{"provider_id": "p", "provider_name": "P", "package": "pkg", "algorithms": [d]}])
         self.assertIn("| `SHOWN` |", page)
         self.assertNotIn("KEPT_FOR_OLD_SCRIPTS", page)
+        self.assertIn("A hidden parameter is not listed here", page)
 
 
 class TestInstallers(StrictCase):
