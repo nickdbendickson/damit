@@ -230,6 +230,14 @@ hand-offs are optional). Keys are the package short names (`ndhazard`, `ndbreach
 - `qgis_process list` omits `FlagHideFromToolbox` algorithms (the DWR selftests,
   `nddam:runchain`), so a tool missing from `list` is not missing — check it with
   `qgis_process help <id>`.
+- A hidden parameter is not in a tool's dialog, in `qgis_process help` or in
+  `ALGORITHM-HELP-DAMIT.md`, but `qgis_process run` still takes a value for it. DamIT Runner
+  0.37.2 hides `CULVERT_PACK_CROSSINGS` (`damit_run:batch`, `sensitivity`, `cascade`,
+  `estimate`): DamIT Runner cannot read crossing points from an offline pack (that lookup is
+  DamSafety's), so the switch does nothing there, on or off. To use SARP / USGS stream
+  crossing points in a DamIT run, name their GeoPackages in `CULVERT_INVENTORY` (separated by
+  `;;`). `damchain` checks option names against `qgis_process help`, so it refuses the hidden
+  name.
 - The Runner resolves ANUGA by: `ANUGA_PYTHON` parameter > saved Processing setting
   (`NDBREACH_ANUGA_PYTHON`) > autodetect. Autodetect matches `*anuga*` envs alphabetically,
   so an old `anuga` env without gmsh beats `ndanuga`; pass the parameter or set the

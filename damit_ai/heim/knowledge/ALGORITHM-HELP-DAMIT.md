@@ -385,7 +385,6 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
 | `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
-| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
 | `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
 | `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
 | `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
@@ -556,7 +555,6 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
 | `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
-| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
 | `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
 | `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
 | `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
@@ -821,7 +819,6 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
 | `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
-| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
 | `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
 | `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
 | `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |
@@ -1185,7 +1182,6 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `S_DEFAULT_HEIGHT_FT` | Structures: rise when there is no rise field (ft; starting value 4 is the engineer's, a screening value you choose) | number | 4 | advanced |
 | `S_INVERT_TOL_FT` | Structures: inventory invert tolerance to the LiDAR bed (ft; YOUR value) | number | 3 | advanced |
 | `CULVERT_INVENTORY` | Culvert guesses: inventory GeoPackages that size them, separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type crossings but carry no size) | string | - | optional; advanced |
-| `CULVERT_PACK_CROSSINGS` | Culvert guesses: use the pack's SARP / USGS stream crossings | boolean | True | advanced |
 | `CULVERT_XING_TAG` | Crossing points: tag road-crossing guesses | boolean | True | advanced |
 | `CULVERT_XING_ADD` | Crossing points: add crossings where no road line crosses | boolean | True | advanced |
 | `CULVERT_XING_MINOR_TAG` | Crossing points on trails / private roads: tag guesses | boolean | True | advanced |

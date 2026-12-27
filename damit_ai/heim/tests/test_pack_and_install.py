@@ -130,6 +130,35 @@ class TestAlgorithmHelp(StrictCase):
                             "--out", self.HELP], capture_output=True, text=True, env=env, cwd=REPO)
         self.assertEqual(r.returncode, 0, r.stderr[-800:] + "\nrun: python3 damit_ai/heim/tools/dump_damit_algorithm_help.py")
 
+    def test_the_hidden_runner_switch_is_not_on_the_page(self):
+        """DamIT Runner 0.37.2 hides CULVERT_PACK_CROSSINGS, which can do nothing in DamIT. The page leaves a hidden
+        parameter out, as `qgis_process help` does; the Runner still defines it, next to CULVERT_INVENTORY."""
+        t = read(self.HELP)
+        self.assertNotIn("CULVERT_PACK_CROSSINGS", t)
+        self.assertEqual(t.count("| `CULVERT_INVENTORY` |"), 4)       # batch, cascade, estimate, sensitivity
+        self.assertIn('"CULVERT_PACK_CROSSINGS"', read(REPO, "damit_runner", "algorithms", "engine.py"))
+
+    @unittest.skipUnless(HAVE_QGIS, "QGIS Python bindings (the CI qgis job)")
+    def test_the_dump_leaves_a_hidden_parameter_out(self):
+        from qgis.core import QgsProcessingParameterBoolean, QgsProcessingParameterDefinition as PD
+        import dump_damit_algorithm_help as DH
+        shown = QgsProcessingParameterBoolean("SHOWN", "a switch a dialog shows", True)
+        hidden = QgsProcessingParameterBoolean("KEPT_FOR_OLD_SCRIPTS", "a switch no dialog shows", True)
+        hidden.setFlags(hidden.flags() | PD.FlagHidden)
+
+        class Tool(object):
+            parameterDefinitions = staticmethod(lambda: [shown, hidden])
+            outputDefinitions = staticmethod(lambda: [])
+            name = staticmethod(lambda: "tool")
+            displayName = staticmethod(lambda: "A tool")
+            group = staticmethod(lambda: "Group")
+            shortHelpString = staticmethod(lambda: "")
+        d = DH.describe(Tool())
+        self.assertEqual([p["name"] for p in d["params"]], ["SHOWN"])
+        page = DH.render([{"provider_id": "p", "provider_name": "P", "package": "pkg", "algorithms": [d]}])
+        self.assertIn("| `SHOWN` |", page)
+        self.assertNotIn("KEPT_FOR_OLD_SCRIPTS", page)
+
 
 class TestInstallers(StrictCase):
     def test_new_tools_exist_and_are_copied_by_every_installer(self):
