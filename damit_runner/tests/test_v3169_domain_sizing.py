@@ -69,7 +69,7 @@ def v3169_a_size_the_user_gave_is_never_replaced():
     s = workflow.RunSettings()
     assert s.initial_length_auto is False and s.half_width_auto is False
     assert s.proportional_growth is True
-    assert s.breach_site == "midcrest"
+    assert s.breach_site == "main"
 
 
 @test
@@ -142,7 +142,8 @@ def v3169_new_settings_stay_out_of_the_run_key_at_their_defaults():
     from damit_runner.core import workflow
     st = workflow.RunSettings()
     assert all(k in st.as_dict() for k in _DOMAIN_KEYS), "the report still lists them"
-    assert "breach_site" not in st.as_dict()
+    assert "breach_site" not in workflow.RunSettings(breach_site="midcrest").as_dict()
+    assert st.as_dict()["breach_site"] == "main"
     key = workflow.key_settings(st)
     assert not [k for k in _DOMAIN_KEYS if k in key], key
     old = workflow.RunSettings()

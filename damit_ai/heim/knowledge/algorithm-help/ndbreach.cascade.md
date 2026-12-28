@@ -487,7 +487,7 @@ CREST_BURN: Crest burn: keep road and rail embankments (on by default)
 		- field:FIELD_NAME to use a data defined value taken from the FIELD_NAME field
 		- expression:SOME EXPRESSION to use a data defined value calculated using a custom QGIS expression
 CREST_BURN_DEM: Crest burn: 1 m DEM or VRT (optional) (optional)
-	Empty = the provider setting, else the run's DEM when 2 m or finer, else the suite data folder's DEM, else USGS 3DEP 1 m downloaded into the terrain cache.
+	Empty = the provider setting, else the run's DEM when 2 m or finer, else the suite data folder's DEM (USGS 3DEP 1 m for the road cells it does not cover), else USGS 3DEP 1 m downloaded into the terrain cache.
 	Argument type:	file
 	Acceptable values:
 		- Path to a file

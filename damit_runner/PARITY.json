@@ -142,9 +142,9 @@
    "from": "DamSafety_Finder/core/water.py"
   },
   "damit_finder/finder.py": {
-   "diff": "bbbb16183f371bacc87401dc37d2e5a8ed93e235bbbddc4dba9f2fc48e1f3cc4",
+   "diff": "c12aef19cb8a0e72037d6df1e3cc62c788f2608108bdb3494ec7221be4c5bdef",
    "from": "DamSafety_Finder/finder.py",
-   "note": "XML is read with the stdlib parser; DamIT does not import DamSafety Core's safe_xml."
+   "note": "XML is read with the stdlib parser; DamIT does not import DamSafety Core's safe_xml. Finder VERSION is 0.8.0 (DamSafety Finder metadata 0.8.0; its finder.py still says 0.7.4)."
   },
   "damit_finder/plugin.py": {
    "diff": "74061eb6c9abb0f89fa8887458f9de0d13188f867f0d0ff5fda8049a55b6d3fb",
@@ -193,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "33c61e456e1611eeab3508c9fc50de99ef9b6f6ccb873abeca1e27b163209a49",
+   "diff": "cb156e50a2f992e89a527d74b7646c8acb2454deeaa3c7b5a870478090c80ca5",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). CULVERT_PACK_CROSSINGS is hidden (Runner 0.38.1; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). Runner 3.192.0 DWR inventory crest for a blank top of dam is not ported (dwr_lines stays unported). CULVERT_PACK_CROSSINGS is hidden (Runner 0.38.1; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -286,9 +286,9 @@
    "from": "DamSafety_Runner/core/cascade.py"
   },
   "damit_runner/core/chain.py": {
-   "diff": "082177ea6d0e3264400002ea3d94bff75460592829c0a6d420d7ad0e3fc0d730",
+   "diff": "cbf2e4141cd90a2c2766881e1981cda6a5b0a985461bd0f1329b97fad4e774c6",
    "from": "DamSafety_Runner/core/chain.py",
-   "note": "F19: classify stage retargeted to damit:classify / damit_screen settings"
+   "note": "F19: classify stage retargeted to damit:classify / damit_screen settings. DamIT chain default HEC_MODE is skip."
   },
   "damit_runner/core/ckpt_sign.py": {
    "diff": "1a7825762893179ee92eb1e130d3bade9ccf9e3024ab9cead7b6c83d53e2155a",
@@ -302,6 +302,11 @@
   "damit_runner/core/consequences.py": {
    "diff": "",
    "from": "DamSafety_Runner/core/consequences.py"
+  },
+  "damit_runner/core/crest_snap.py": {
+   "diff": "b0b1e128f9cd3b61ee5bfe8e67ae82d87fdcaceef702dccfb77547b8e78154cf",
+   "from": "DamSafety_Runner/core/crest_snap.py",
+   "note": "DamIT imports compat.midcrest, not damsuite.midcrest."
   },
   "damit_runner/core/crestburn.py": {
    "diff": "b3aac0b4119a0013dadb745b717e9a664d1b101a29807c2ebbb30b4a0f4e37dd",
@@ -632,9 +637,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "9106ae044efbbe846c6a26408f1edb51b275c0dd513e5f609ae446fbee3b7bed",
+   "diff": "11d35109721949f18c8bed4127b77d63a3ba3a3fab67fc97a7c03cbbaf393130",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written."
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289. Runner 3.192.0 snaps a DAM_LINES line to the crest ridge; DamIT has no dwr_lines pack line."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -642,9 +647,9 @@
    "note": "douglas_peucker is imported from flood.geom, not flood.terrain."
   },
   "damit_runner/wizard_logic.py": {
-   "diff": "7a025f459e943dea7d46e7bc99e25b37de9351cbbd651a85253b131875837ff7",
+   "diff": "3a93e0c28cbe5a63338ee63a7c533834b11314fac94caaa42d621a7da9c03b82",
    "from": "DamSafety_Runner/wizard_logic.py",
-   "note": "LISFLOOD-FP is the default engine and shock-capturing is index 3; 10 m starting cell; no ND rule or offline pack wording; adds download_cell_m; the model page checks the engine that was chosen, and the Final run sends the FV1 index. build_rundam_params still uses the parameter names of DamSafety's run tool."
+   "note": "LISFLOOD-FP is the default engine and shock-capturing is index 3; 10 m starting cell; no ND rule or offline pack wording; adds download_cell_m; the model page checks the engine that was chosen, and the Final run sends the FV1 index. build_rundam_params still uses the parameter names of DamSafety's run tool. elev_datum_from_inventory reads compat.vdatum."
   },
   "damit_screener/core/pack_terrain.py": {
    "diff": "e7567b3228724940b0c4b43d0cd0cfba40d8506eace5c571e0ed5d155da9795e",
@@ -660,5 +665,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "192880f02afdad58652ea861371e4e619d3b8493"
+ "synced_to": "93bd62598c26f3623c232d86edecf43a15b53ef3"
 }

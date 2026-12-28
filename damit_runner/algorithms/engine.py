@@ -876,15 +876,20 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                   "within (m; also drops a guess this close to a STRUCTURES line; starting value "
                   "75 is the engineer's, a screening value you choose)", 75.0, minimum=1.0,
                   advanced=True)
-        self._bool("CULVERT_BURN_MATCHED", "Culvert guesses: cut matched ones into the DEM",
-                   False, advanced=True,
-                   help="Cut the inventory-matched culvert guesses into the DEM at the inventory "
-                   "size. Saved as a default in the Settings window (Dam tab).")
-        self._bool("CULVERT_BURN_GUESSES", "Culvert guesses: cut unmatched ones into the DEM", True,
+        self._bool("CULVERT_BURN_MATCHED", "Culvert inventory: cut matched NBI / NDDOT into the DEM",
+                   True, advanced=True,
+                   help="Cut inventory-matched culverts into the DEM at the inventory size "
+                   "(NBI / NDDOT). On by default since 3.191.0. Saved as a default in the "
+                   "Settings window (Dam tab).")
+        self._bool("CULVERT_BURN_GUESSES", "Culvert guesses: cut unmatched ones into the DEM", False,
                    advanced=True,
-                   help="Cut the unmatched culvert guesses into the DEM as guessed, unverified "
-                   "1.2 x 0.9 m boxes (off = list them only). Saved as a default in the "
-                   "Settings window (Dam tab), so it is kept when the dialog is reopened.")
+                   help="Cut unmatched culvert guesses into the DEM as guessed, unverified "
+                   "1.2 x 0.9 m boxes (off = list them only). Off by default since 3.191.0. "
+                   "Saved as a default in the Settings window (Dam tab).")
+        self._bool("RAISE_CREST", "Raise dam crest cells to the top of dam in the model grid",
+                   False, advanced=True,
+                   help="Raise model cells along the dam line to the top of dam. Off by default "
+                   "since 3.191.0 (crest fix: zero cells raised when crest burn is off).")
         # v3.4.0: building footprints as obstructions (polygons in the structures layer)
         self.addParameter(set_advanced(QgsProcessingParameterEnum(
             "BUILDINGS", "Buildings: how polygon footprints in the structures layer enter the "
@@ -1003,7 +1008,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         self._file("CREST_BURN_DEM", "Crest burn: 1 m DEM or VRT (optional)", advanced=True)
         _set_help(self.parameterDefinition("CREST_BURN_DEM"), (
                 "Empty = the provider setting, else the run's DEM when 2 m or finer, else the "
-                "suite data folder's DEM, else USGS 3DEP 1 m downloaded into the terrain cache."))
+                "suite data folder's DEM (USGS 3DEP 1 m for the road cells it does not cover), else "
+                "USGS 3DEP 1 m downloaded into the terrain cache."))
         self._bool("GRID_REFINE", "Finer grid automatically on over-spread (on by default)",
                    True, advanced=True, help=(
                        "When a run coarser than 10 m floods a wide, shallow area (at least "
@@ -1637,6 +1643,9 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             st.elev_datum = ELEV_DATUMS[min(len(ELEV_DATUMS) - 1, max(0, self.parameterAsEnum(
                 parameters, "ELEV_DATUM", context)))][0]
         self._cfl_workbook_warning(st, feedback)
+        # 3.191.0: RAISE_CREST before prepare() logs the dam line (default off)
+        if self.parameterDefinition("RAISE_CREST") is not None:
+            st.raise_crest = self.parameterAsBool(parameters, "RAISE_CREST", context)
         self._inputs = {}
         st.input_files = self._inputs        # filled as the inputs are read; see _record
         return st
@@ -1906,6 +1915,51 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         st.receptors = rec if len(rec) else None
         st.road_lines = road_lines
         st.rail_lines = rail_lines
+        # 3.191.0: Boann breaklines. Receptor roads stay consequence inputs. When no
+        # breakline layer was given, load the offline pack's NG911 / county roads / NARN
+        # rail (Absaraka: breaklines on without a hand-picked layer). A missing QGIS
+        # layer class (the stub suite) leaves breaklines empty and does not fail the run.
+        if not getattr(st, "boann_breaklines", None):
+            st.boann_breaklines = []
+        if not st.boann_breaklines:
+            try:
+                from ..core.culvert_guess import pack_breakline_files
+                paths = pack_breakline_files()
+            except Exception:
+                paths = []
+            if paths:
+                try:
+                    from qgis.core import QgsVectorLayer
+                except Exception:
+                    QgsVectorLayer = None
+                    notes.append("Pack breaklines not loaded: QGIS vector layers are not available")
+                if QgsVectorLayer is not None:
+                    named = []
+                    n = 0
+                    for path in paths:
+                        try:
+                            lyr = QgsVectorLayer(
+                                path, os.path.splitext(os.path.basename(path))[0], "ogr")
+                            ok = bool(lyr.isValid())
+                        except Exception:
+                            ok = False
+                            lyr = None
+                        if not ok:
+                            notes.append("Pack breaklines {} not opened".format(
+                                os.path.basename(path)))
+                            continue
+                        a, b = tf(lyr)
+                        ln = qio.lines(lyr, a, b, center_xy, radius)
+                        for x in ln:
+                            n += 1
+                            named.append((os.path.splitext(os.path.basename(path))[0] +
+                                          " {}".format(n), x[0]))
+                        notes.append("Pack breaklines {}: {} line(s) within the search".format(
+                            os.path.basename(path), len(ln)))
+                    st.boann_breaklines = named
+                    if named:
+                        notes.append("Boann breaklines: {} line(s)".format(len(named)))
+                        self._record("Boann breaklines (pack)", str(len(named)))
         self._receptor_gate = None
         psrc = self.parameterAsSource(parameters, "RECEPTOR_POINTS", context)
         if psrc is not None and _source_has_features(psrc):
@@ -1925,7 +1979,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                    if self.parameterDefinition("CULVERT_MATCH_M") is not None else 75.0) or 75.0
         burn_matched = bool(self.parameterDefinition("CULVERT_BURN_MATCHED") is not None and
                             self.parameterAsBool(parameters, "CULVERT_BURN_MATCHED", context))
-        burn_guesses = bool(self.parameterDefinition("CULVERT_BURN_GUESSES") is None or
+        # 3.191.0: default off; when the parameter is absent keep RunSettings default (False)
+        burn_guesses = bool(self.parameterDefinition("CULVERT_BURN_GUESSES") is not None and
                             self.parameterAsBool(parameters, "CULVERT_BURN_GUESSES", context))
         inventory = []
 
@@ -1948,11 +2003,21 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             q = ct.transformBoundingBox(r)
             return (q.xMinimum(), q.yMinimum(), q.xMaximum(), q.yMaximum())
 
-        for path in str(parameters.get("CULVERT_INVENTORY") or "").split(";;"):
+        named = [p.strip().split("|", 1)[0] for p in
+                 str(parameters.get("CULVERT_INVENTORY") or "").split(";;") if p.strip()]
+        # 3.191.0: when the engineer leaves CULVERT_INVENTORY blank, size guesses from the
+        # offline pack's NBI / NDDOT inventories (Absaraka: real spans, not 1.2 x 0.9 guesses).
+        from ..core.culvert_guess import (read_inventory_gpkg, pack_crossing_files,
+                                         pack_inventory_files)
+        inv_paths = list(named)
+        pack_inv = []
+        if not inv_paths:
+            pack_inv = [p for p in pack_inventory_files() if p not in inv_paths]
+            inv_paths.extend(pack_inv)
+        for path in inv_paths:
             path = path.strip().split("|", 1)[0]
             if not path:
                 continue
-            from ..core.culvert_guess import read_inventory_gpkg
             try:
                 recs = read_inventory_gpkg(path, _mk, _bb)
             except Exception as e:                               # noqa
@@ -1961,21 +2026,19 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             recs = [r for r in recs if math.hypot(r["x"] - center_xy[0],
                                                   r["y"] - center_xy[1]) <= radius]
             inventory.extend(recs)
-            notes.append("Culvert inventory {}: {} record(s) within the search ({} culverts{})".format(
-                os.path.basename(path), len(recs), sum(r["kind"] == "culvert" for r in recs),
+            tag = " (offline pack)" if path in pack_inv else ""
+            notes.append("Culvert inventory {}{}: {} record(s) within the search ({} culverts{})".format(
+                os.path.basename(path), tag, len(recs),
+                sum(r["kind"] == "culvert" for r in recs),
                 ", {} crossing points".format(sum(r["kind"] == "crossing" for r in recs))
                 if any(r["kind"] == "crossing" for r in recs) else ""))
         # 3.138.0: the offline pack's SARP / USGS crossing points (culvert_guess.crossing_record)
         use_pack = bool(self.parameterDefinition("CULVERT_PACK_CROSSINGS") is None or
                         self.parameterAsBool(parameters, "CULVERT_PACK_CROSSINGS", context))
-        named = [p.strip().split("|", 1)[0] for p in
-                 str(parameters.get("CULVERT_INVENTORY") or "").split(";;") if p.strip()]
         pack_x = []
         if use_pack:
-            from ..core.culvert_guess import pack_crossing_files
-            pack_x = [p for p in pack_crossing_files() if p not in named]
+            pack_x = [p for p in pack_crossing_files() if p not in inv_paths]
         for path in pack_x:
-            from ..core.culvert_guess import read_inventory_gpkg
             try:
                 recs = read_inventory_gpkg(path, _mk, _bb)
             except Exception as e:                               # noqa
@@ -1986,7 +2049,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             inventory.extend(recs)
             notes.append("Crossing points {} (offline pack): {} within the search".format(
                 os.path.basename(path), len(recs)))
-        self._record("Culvert inventory", parameters.get("CULVERT_INVENTORY") or "")
+        self._record("Culvert inventory",
+                     parameters.get("CULVERT_INVENTORY") or ";;".join(pack_inv) or "")
         self._record("Culvert crossing points (pack)", ";;".join(pack_x))
         # structures
         src = self.parameterAsSource(parameters, "STRUCTURES", context)
@@ -2095,6 +2159,9 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         st.culvert_match_m = match_m
         st.culvert_burn_matched = burn_matched
         st.culvert_burn_guesses = burn_guesses
+        # 3.191.0: RAISE_CREST (default off)
+        if self.parameterDefinition("RAISE_CREST") is not None:
+            st.raise_crest = self.parameterAsBool(parameters, "RAISE_CREST", context)
         for key, attr in (("CULVERT_XING_TAG", "culvert_xing_tag"),       # 3.138.0
                           ("CULVERT_XING_ADD", "culvert_xing_add"),
                           ("CULVERT_XING_MINOR_TAG", "culvert_xing_minor_tag"),
@@ -2527,8 +2594,17 @@ class RunDamAlgorithm(_Base):
             dam_xy = QgsPointXY(snapped[0], snapped[1])
             dam.crest_line_xy = line
             feedback.pushInfo(note)
-            feedback.pushInfo("Dam line will be raised to the inventory crest ({} vertices).".format(
-                0 if not line else len(line)))
+            # 3.191.0: only say "raised" when RAISE_CREST is on (Nick crest fix: the line is
+            # still used for mid-crest / toe inflow with raise off; the old wording made a
+            # raise-off run look like it would burn the dam line to the inventory crest).
+            nvert = 0 if not line else len(line)
+            if getattr(st, "raise_crest", False):
+                feedback.pushInfo(
+                    "Dam line will be raised to the inventory crest ({} vertices).".format(nvert))
+            else:
+                feedback.pushInfo(
+                    "Dam line used for mid-crest and toe inflow ({} vertices); "
+                    "crest raise is off (RAISE_CREST).".format(nvert))
         info = self.__dict__.setdefault("_rec_info", {})
         info["point"] = self.point_info(pt, dem.crs(), work, (dam_xy.x(), dam_xy.y()), context)
         for n in info.get("read") or []:
@@ -3042,6 +3118,9 @@ class BatchAlgorithm(_Base):
         if used:
             feedback.pushInfo("Fields matched by name: " + "; ".join(
                 "{} -> {}".format(k, fld[k]) for k in used))
+        note = data_conventions.normal_area_note(names, fld)              # 3.190.0
+        if note:
+            feedback.pushInfo(note)
         return fld
 
     # -- 3.20.0: several dams at the same time (core/batch_workers.py) ------------------
@@ -3197,16 +3276,10 @@ class BatchAlgorithm(_Base):
 
         def val(feat, key):
             name = fld.get(key)
-            if name:
-                return qio.num(feat[name])
-            if key == "F_AREA":
-                for cand in ("max_pool_area", "max_pool_a", "normal_area", "normal_are",
-                             "SURFACE_AREA", "surface_area"):
-                    if cand in feat.fields().names():
-                        got = qio.num(feat[cand])
-                        if got:
-                            return got
-            return None
+            if not name:
+                return None
+            v = qio.num(feat[name])
+            return (v or None) if key == "F_AREA" else v     # the 0 ac: not recorded
 
         def run_one(i, feat, dam_id, folder, row, fb):
             """One dam in this session; True when the run was cancelled. 3.20.0: the body of
@@ -3471,6 +3544,13 @@ class CascadeAlgorithm(_Base):
         auto, _how = data_conventions.suggest_fields(names)
         fld = {k: (self._str(parameters, k, context) or auto.get(k, ""))
                for k, _d, _n in BATCH_FIELD_KEYS}
+        used = [k for k in fld if fld[k] and not self._str(parameters, k, context)]
+        if used:                                     # 3.190.0: as the batch says it
+            feedback.pushInfo("Fields matched by name: " + "; ".join(
+                "{} -> {}".format(k, fld[k]) for k in used))
+        note = data_conventions.normal_area_note(names, fld)
+        if note:
+            feedback.pushInfo(note)
         order = self._str(parameters, "F_ORDER", context)
         feats = list(src_layer.getFeatures())
         if order:
@@ -3493,7 +3573,7 @@ class CascadeAlgorithm(_Base):
             dam = brmod.DamData(
                 dam_id=dam_id, dam_height_ft=val(f, "F_HEIGHT"),
                 storage_top_acft=val(f, "F_STORAGE"), top_of_dam_ft=val(f, "F_TOP"),
-                surface_area_top_ac=val(f, "F_AREA"), pmf_max_wse_ft=val(f, "F_PMF"),
+                surface_area_top_ac=val(f, "F_AREA") or None, pmf_max_wse_ft=val(f, "F_PMF"),
                 breach_bottom_ft=val(f, "F_BOTTOM"), crest_width_ft=val(f, "F_CREST"),
                 us_slope_h=val(f, "F_US"), ds_slope_h=val(f, "F_DS"),
                 crest_length_ft=val(f, "F_LENGTH"),

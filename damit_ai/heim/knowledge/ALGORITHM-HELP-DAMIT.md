@@ -392,8 +392,9 @@ For the flood scenario put each dam's inputs in <Dams folder>/<Dam ID>/inputs/: 
 | `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
 | `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
-| `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
-| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_MATCHED` | Culvert inventory: cut matched NBI / NDDOT into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | False | advanced |
+| `RAISE_CREST` | Raise dam crest cells to the top of dam in the model grid | boolean | False | advanced |
 | `BUILDINGS` | Buildings: how polygon footprints in the structures layer enter the model (point structures are ignored for this: bare terrain there) | enum | 0 | advanced; options: 0=Not represented (bare terrain); 1=Raise the DEM at building footprints (flat-topped block); 2=Roughness: Manning's n at building footprints |
 | `BUILDING_RAISE_FT` | Buildings: raise the DEM inside each footprint by (ft above the highest ground inside it; starting value 10 is the engineer's, a screening value you choose) | number | 10 | advanced |
 | `BUILDING_N` | Buildings: Manning's n inside each footprint (starting value 0.15 is the engineer's, a screening value you choose) | number | 0.15 | advanced |
@@ -562,8 +563,9 @@ Dams are ordered upstream first by the order field (or the layer order).
 | `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
 | `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
-| `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
-| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_MATCHED` | Culvert inventory: cut matched NBI / NDDOT into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | False | advanced |
+| `RAISE_CREST` | Raise dam crest cells to the top of dam in the model grid | boolean | False | advanced |
 | `BUILDINGS` | Buildings: how polygon footprints in the structures layer enter the model (point structures are ignored for this: bare terrain there) | enum | 0 | advanced; options: 0=Not represented (bare terrain); 1=Raise the DEM at building footprints (flat-topped block); 2=Roughness: Manning's n at building footprints |
 | `BUILDING_RAISE_FT` | Buildings: raise the DEM inside each footprint by (ft above the highest ground inside it; starting value 10 is the engineer's, a screening value you choose) | number | 10 | advanced |
 | `BUILDING_N` | Buildings: Manning's n inside each footprint (starting value 0.15 is the engineer's, a screening value you choose) | number | 0.15 | advanced |
@@ -826,8 +828,9 @@ Sets up the dam as 'Run breach model for one dam' would (breach hydrograph, infl
 | `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
 | `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
-| `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
-| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_MATCHED` | Culvert inventory: cut matched NBI / NDDOT into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | False | advanced |
+| `RAISE_CREST` | Raise dam crest cells to the top of dam in the model grid | boolean | False | advanced |
 | `BUILDINGS` | Buildings: how polygon footprints in the structures layer enter the model (point structures are ignored for this: bare terrain there) | enum | 0 | advanced; options: 0=Not represented (bare terrain); 1=Raise the DEM at building footprints (flat-topped block); 2=Roughness: Manning's n at building footprints |
 | `BUILDING_RAISE_FT` | Buildings: raise the DEM inside each footprint by (ft above the highest ground inside it; starting value 10 is the engineer's, a screening value you choose) | number | 10 | advanced |
 | `BUILDING_N` | Buildings: Manning's n inside each footprint (starting value 0.15 is the engineer's, a screening value you choose) | number | 0.15 | advanced |
@@ -1189,8 +1192,9 @@ Cell-size convergence check (v3.4.0, on by default): the base case runs again at
 | `CULVERT_XING_MODEL` | Crossing points: model added crossings as culverts | boolean | True | advanced |
 | `CULVERT_CUT` | Culvert guesses: allow cutting them into the DEM | boolean | True | advanced |
 | `CULVERT_MATCH_M` | Culvert guesses: take the size of an inventory culvert within (m; also drops a guess this close to a STRUCTURES line; starting value 75 is the engineer's, a screening value you choose) | number | 75 | advanced |
-| `CULVERT_BURN_MATCHED` | Culvert guesses: cut matched ones into the DEM | boolean | False | advanced |
-| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_MATCHED` | Culvert inventory: cut matched NBI / NDDOT into the DEM | boolean | True | advanced |
+| `CULVERT_BURN_GUESSES` | Culvert guesses: cut unmatched ones into the DEM | boolean | False | advanced |
+| `RAISE_CREST` | Raise dam crest cells to the top of dam in the model grid | boolean | False | advanced |
 | `BUILDINGS` | Buildings: how polygon footprints in the structures layer enter the model (point structures are ignored for this: bare terrain there) | enum | 0 | advanced; options: 0=Not represented (bare terrain); 1=Raise the DEM at building footprints (flat-topped block); 2=Roughness: Manning's n at building footprints |
 | `BUILDING_RAISE_FT` | Buildings: raise the DEM inside each footprint by (ft above the highest ground inside it; starting value 10 is the engineer's, a screening value you choose) | number | 10 | advanced |
 | `BUILDING_N` | Buildings: Manning's n inside each footprint (starting value 0.15 is the engineer's, a screening value you choose) | number | 0.15 | advanced |
