@@ -197,7 +197,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(seen, [(LF.GPU_DG2_EXE, 3, p) for p in (None, "single", "double")])
 
     def test_pack_crossings_switch_is_hidden_and_still_taken(self):
-        # Runner 0.37.2: CULVERT_PACK_CROSSINGS can do nothing in DamIT (the Runner has no lookup of an offline
+        # Runner 0.38.1: CULVERT_PACK_CROSSINGS can do nothing in DamIT (the Runner has no lookup of an offline
         # pack's crossing layers), so no dialog and no help shows it. It stays defined, on by default, and a run
         # that passes it is taken. The crossing GeoPackages CULVERT_INVENTORY names are what a DamIT run reads.
         from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProcessingContext

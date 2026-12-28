@@ -835,7 +835,7 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                    "separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; "
                    "NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type "
                    "crossings but carry no size)", advanced=True)
-        # DamIT: hidden (Runner 0.37.2). DamIT Runner has no lookup of an offline pack's layers by
+        # DamIT: hidden (Runner 0.38.1). DamIT Runner has no lookup of an offline pack's layers by
         # name (compat.suitedata has no active_pack / pack_file), so
         # culvert_guess.pack_crossing_files() finds no file and this switch can do nothing. It
         # stays defined, with its default, so that a script or a saved model that passes it still

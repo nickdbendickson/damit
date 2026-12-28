@@ -131,7 +131,7 @@ class TestAlgorithmHelp(StrictCase):
         self.assertEqual(r.returncode, 0, r.stderr[-800:] + "\nrun: python3 damit_ai/heim/tools/dump_damit_algorithm_help.py")
 
     def test_the_hidden_runner_switch_is_not_on_the_page(self):
-        """DamIT Runner 0.37.2 hides CULVERT_PACK_CROSSINGS, which can do nothing in DamIT. The page leaves a hidden
+        """DamIT Runner 0.38.1 hides CULVERT_PACK_CROSSINGS, which can do nothing in DamIT. The page leaves a hidden
         parameter out, as `qgis_process help` does; the Runner still defines it, next to CULVERT_INVENTORY."""
         t = read(self.HELP)
         self.assertNotIn("CULVERT_PACK_CROSSINGS", t)

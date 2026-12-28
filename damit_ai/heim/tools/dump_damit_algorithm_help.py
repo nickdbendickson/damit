@@ -14,7 +14,7 @@ never drift from the code. One short process, a few seconds, one thread.
 Needs the QGIS Python bindings (the plugin conda env, or the qgis/qgis CI container).
 Without them it prints how to run it and exits 2: it never guesses ids.
 
-1.0.1: a hidden parameter is left off the page, as `qgis_process help` leaves it out (DamIT Runner 0.37.2
+1.0.1: a hidden parameter is left off the page, as `qgis_process help` leaves it out (DamIT Runner 0.38.1
 hides CULVERT_PACK_CROSSINGS, which can do nothing in DamIT), and the page's first lines say so.
 """
 import argparse

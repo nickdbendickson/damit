@@ -1,4 +1,4 @@
-"""DamIT Runner 0.37.2: the pack-crossings switch can do nothing in DamIT; CULVERT_INVENTORY does the work.
+"""DamIT Runner 0.38.1: the pack-crossings switch can do nothing in DamIT; CULVERT_INVENTORY does the work.
 
 DamSafety's Runner takes SARP / USGS stream crossing points from its offline pack
 (core/culvert_guess.py pack_crossing_files, switch CULVERT_PACK_CROSSINGS). DamIT Runner has no lookup
@@ -74,7 +74,7 @@ class PackCrossings(unittest.TestCase):
 
     def test_damit_has_no_pack_lookup(self):
         # the day DamIT gets one, the switch can work: show it again (algorithms/engine.py) and correct
-        # the 0.37.2 notes
+        # the 0.38.1 notes
         for name in ("active_pack", "pack_file"):
             self.assertFalse(hasattr(SD, name), "compat.suitedata now has {}".format(name))
 
@@ -87,7 +87,7 @@ class PackCrossings(unittest.TestCase):
             self.assertEqual(cg.pack_crossing_files(), [])
 
     def test_the_module_asked_for_the_pack_folder_has_that_function(self):
-        # until 0.37.2 it was compat.suitegpkg, which has no pack_folder_of (DamSafety: damsuite.gpkgpack);
+        # until 0.38.1 it was compat.suitegpkg, which has no pack_folder_of (DamSafety: damsuite.gpkgpack);
         # the AttributeError was swallowed
         m = re.search(r"from \.\.compat import (\w+) as GP\b", inspect.getsource(cg.pack_crossing_files))
         self.assertIsNotNone(m, "pack_crossing_files no longer imports a module as GP")

@@ -233,7 +233,7 @@ hand-offs are optional). Keys are the package short names (`ndhazard`, `ndbreach
   `qgis_process help <id>`.
 - A hidden parameter is not in a tool's dialog, in `qgis_process help` or in
   `ALGORITHM-HELP-DAMIT.md`, but `qgis_process run` still takes a value for it. DamIT Runner
-  0.37.2 hides `CULVERT_PACK_CROSSINGS` (`damit_run:batch`, `sensitivity`, `cascade`,
+  0.38.1 hides `CULVERT_PACK_CROSSINGS` (`damit_run:batch`, `sensitivity`, `cascade`,
   `estimate`): DamIT Runner cannot read crossing points from an offline pack (that lookup is
   DamSafety's), so the switch does nothing there, on or off. To use SARP / USGS stream
   crossing points in a DamIT run, name their GeoPackages in `CULVERT_INVENTORY` (separated by

@@ -193,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "02ac9dd44bd39543e44b94b6cd33dbc183649dafe3364dda5c52c521d222f35d",
+   "diff": "33c61e456e1611eeab3508c9fc50de99ef9b6f6ccb873abeca1e27b163209a49",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). CULVERT_PACK_CROSSINGS is hidden (Runner 0.37.2; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). CULVERT_PACK_CROSSINGS is hidden (Runner 0.38.1; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -311,7 +311,7 @@
   "damit_runner/core/culvert_guess.py": {
    "diff": "d7eeb5a4c680e758e594b81d2fe10e710e9e4727a11dfe1cf0b5bc8b31aec50a",
    "from": "DamSafety_Runner/core/culvert_guess.py",
-   "note": "compat imports, culvert_text instead of the ND DOT text module, and inventory points are NID rather than DWR. pack_crossing_files takes pack_folder_of from compat.gpkgpack, DamIT's copy of damsuite.gpkgpack (Runner 0.37.2; it named compat.suitegpkg, which has no such function)."
+   "note": "compat imports, culvert_text instead of the ND DOT text module, and inventory points are NID rather than DWR. pack_crossing_files takes pack_folder_of from compat.gpkgpack, DamIT's copy of damsuite.gpkgpack (Runner 0.38.1; it named compat.suitegpkg, which has no such function)."
   },
   "damit_runner/core/culvert_precheck.py": {
    "diff": "d1e4fd82ad2e40fe15572081e03680d89921cc6aba4adf4df253db50817105f4",
