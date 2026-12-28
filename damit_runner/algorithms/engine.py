@@ -995,7 +995,8 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
         self._file("CREST_BURN_DEM", "Crest burn: 1 m DEM or VRT (optional)", advanced=True)
         _set_help(self.parameterDefinition("CREST_BURN_DEM"), (
                 "Empty = the provider setting, else the run's DEM when 2 m or finer, else the "
-                "suite data folder's DEM, else USGS 3DEP 1 m downloaded into the terrain cache."))
+                "suite data folder's DEM (USGS 3DEP 1 m for the road cells it does not cover), else "
+                "USGS 3DEP 1 m downloaded into the terrain cache."))
         self._bool("GRID_REFINE", "Finer grid automatically on over-spread (on by default)",
                    True, advanced=True, help=(
                        "When a run coarser than 10 m floods a wide, shallow area (at least "
@@ -1583,7 +1584,7 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             st.grid_check_cell_m = g("GRID_CHECK_CELL") or 0.0
             try:
                 # DamIT: the data folder is DamIT Core's 'data_folder' setting, else DAMIT_DATA_FOLDER
-                # (compat.suite_config). compat.suitedata has no data_folder(), so until 0.37.3 this
+                # (compat.suite_config). compat.suitedata has no data_folder(), so until 0.38.2 this
                 # stayed "" and the burn never reached <data folder>/dem or the 3DEP 1 m download.
                 from ..compat import suite_config as _SC
                 st.crest_burn_data_folder = _SC.data_folder() or ""

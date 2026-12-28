@@ -197,7 +197,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(seen, [(LF.GPU_DG2_EXE, 3, p) for p in (None, "single", "double")])
 
     def test_crest_burn_gets_damits_data_folder(self):
-        # Runner 0.37.3: run_settings asked compat.suitedata for data_folder(), which DamIT's stand-in for
+        # Runner 0.38.2: run_settings asked compat.suitedata for data_folder(), which DamIT's stand-in for
         # DamSafety's damsuite.suitedata never had; the AttributeError was swallowed and crest_burn_data_folder
         # stayed "" in every run, so the burn never reached <data folder>/dem or the 3DEP 1 m download. It is
         # DamIT Core's data_folder setting, else DAMIT_DATA_FOLDER, and "" when neither is set.
@@ -222,9 +222,9 @@ class Integration(unittest.TestCase):
                 self.assertEqual(st.crest_burn_data_folder, want, (tool, setting, env))
 
     def test_crest_burn_sources_in_the_data_folder(self):
-        # Runner 0.37.3: with the data folder the burn reaches its last two sources (core/crestburn.py
-        # pick_source). A DEM of 2 m or finer in <data folder>/dem is the source; a coarser one is passed over
-        # for USGS 3DEP 1 m. Picking a source downloads nothing.
+        # Runner 0.38.2: with the data folder the burn reaches its last two sources (core/crestburn.py
+        # pick_source). A DEM of 2 m or finer in <data folder>/dem is the source, with USGS 3DEP 1 m behind it
+        # for the cells it does not cover; a coarser one is passed over for 3DEP. Picking a source downloads nothing.
         import numpy as np
         from osgeo import gdal, osr
         from damit_runner.core import crestburn as CB
@@ -259,6 +259,11 @@ class Integration(unittest.TestCase):
         self.assertIsInstance(src, CB.FineSource)
         self.assertEqual(src.path, one)
         self.assertEqual(note, "{} ({})".format(CB.SRC_SUITE_DEM, one))
+        self.assertIsInstance(src.fallback, CB.ThreeDepSource)
+        self.assertEqual(src.fallback.data_folder, fine_folder)
+        off, _note = CB.pick_source("", Run10m(), "EPSG:26914", data_folder=fine_folder, allow_download=False,
+                                    http_get=no_network)
+        self.assertEqual((off.path, off.fallback), (one, None))                           # downloads switched off
         got = src.max_grid((500000.0, 5199980.0, 500020.0, 5200000.0), 10.0, (2, 2))
         self.assertTrue(np.allclose(got[1], 302.0) and np.allclose(got[0], 300.0), got)   # each cell's highest 1 m
         src, note = CB.pick_source("", Run10m(), "EPSG:26914", data_folder=coarse_folder, http_get=no_network)

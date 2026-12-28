@@ -193,9 +193,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "d8c92498b5cba1ce89eaa5565c3fd8abc340f0289ca0a7056bae63fcff69d79f",
+   "diff": "ee37de83be54d791493f0a6c5ae498863caa6c25fc6c0fc856deef0e71d9718b",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). The crest burn's data folder is compat.suite_config.data_folder() (DamIT Core's data_folder setting, else DAMIT_DATA_FOLDER; DamIT Runner 0.37.3): compat.suitedata, DamIT's stand-in for damsuite.suitedata, has no data_folder()."
+   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). The crest burn's data folder is compat.suite_config.data_folder() (DamIT Core's data_folder setting, else DAMIT_DATA_FOLDER; DamIT Runner 0.38.2): compat.suitedata, DamIT's stand-in for damsuite.suitedata, has no data_folder()."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -304,9 +304,9 @@
    "from": "DamSafety_Runner/core/consequences.py"
   },
   "damit_runner/core/crestburn.py": {
-   "diff": "b3aac0b4119a0013dadb745b717e9a664d1b101a29807c2ebbb30b4a0f4e37dd",
+   "diff": "c8be394d50010244dd5829dbb24c075e53e33d1ffa21b6f027b2ee567b844bb3",
    "from": "DamSafety_Runner/core/crestburn.py",
-   "note": "Services, suite data and the terrain cache are imported from compat."
+   "note": "Services, suite data and the terrain cache are imported from compat. DamSafety Runner 3.195.0 (the crest burn a report states is the one its flood ran on; 3DEP fills what a local 1 m DEM lacks) is ported ahead of the synced commit."
   },
   "damit_runner/core/culvert_guess.py": {
    "diff": "747ffa53ff7fe399aac6e7b024f1f04b6dbc3a36b49d22ddd3c47d5da967b6d0",
@@ -632,9 +632,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "9106ae044efbbe846c6a26408f1edb51b275c0dd513e5f609ae446fbee3b7bed",
+   "diff": "9752ad7e9fb1bf471bd3b4413fac4c7a9ad66d4d5dca4b658532db93e8756de1",
    "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written."
+   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289: the culvert inverts are reconciled under this dam's region (vdatum_run.region_record), not the thread's last setting. Boann 15 checkpoint keys name the device (#806); the report row Dam line from dwr_lines is still not written. The crest burn of DamSafety Runner 3.195.0 is ported ahead of the synced commit."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",

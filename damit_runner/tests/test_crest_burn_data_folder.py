@@ -1,4 +1,4 @@
-"""DamIT Runner 0.37.3: the crest burn gets DamIT's data folder.
+"""DamIT Runner 0.38.2: the crest burn gets DamIT's data folder.
 
 The fault. algorithms/engine.py asked compat.suitedata for data_folder(), a function DamIT's stand-in for
 DamSafety's damsuite.suitedata never had. The AttributeError was swallowed, so RunSettings.crest_burn_data_folder
@@ -16,7 +16,8 @@ Here, without QGIS and without GDAL:
     waiting 10 + 30 + 60 s in every read that asks for them (every model pass adds a read, and every run of a
     sensitivity study waits again);
   * the run key, which does not name the data folder, and what Resume then does with a flood that was made
-    without the burn (before 0.37.3, or while the tiles could not be downloaded).
+    without the burn (before 0.38.2, or while the tiles could not be downloaded): it is loaded, and the report
+    says that it has no raised roads. test_crest_burn_flood_ground.py has the rest of that (DamSafety's tests).
 
 No test touches the network: the download is a function that fails, and the waits are recorded, not slept.
 
@@ -137,7 +138,7 @@ class EngineLine(unittest.TestCase):
                     if (a.asname or a.name) == name:
                         module = a.name
         self.assertIsNotNone(module, "{} is not imported from ..compat in the crest-burn block".format(name))
-        # the fault until 0.37.3 (in the tools since they first loaded, 0.4.1): compat.suitedata.data_folder()
+        # the fault until 0.38.2 (in the tools since they first loaded, 0.4.1): compat.suitedata.data_folder()
         # did not exist
         self.assertIn(fn, _top_level_names(_compat_file(module)),
                       "damit_runner/compat/{}.py has no {}(): the call raises AttributeError, the except "
@@ -251,21 +252,21 @@ class PickSource(unittest.TestCase):
         self.assertTrue(st.crest_burn and st.crest_burn_download)
         self.assertEqual(st.crest_burn_data_folder, "")
         st.road_lines = ROAD
-        # no data folder: every DamIT run until 0.37.3, and still a run with no data folder set
-        rep, warns, logs = {}, [], []
-        self.assertIsNone(wf._crest_burn_setup(st, _Flat(), None, rep, warns, logs.append, None))
-        self.assertFalse(rep["crest_burn"]["applied"])
-        self.assertEqual(len(warns), 1)
-        self.assertTrue(warns[0].startswith("Crest burn is on but was not applied: no 1 m terrain"), warns[0])
+        # no data folder: every DamIT run until 0.38.2, and still a run with no data folder set. The report and
+        # its warning are written at the end of the run (test_with_no_data_folder_the_run_is_as_before)
+        rep, logs = {}, []
+        burner = wf._crest_burn_setup(st, _Flat(), None, rep, logs.append, None)
+        self.assertIsNone(burner.fine)
+        self.assertTrue(burner.why.startswith("no 1 m terrain"), burner.why)
+        self.assertEqual(rep["crest_burn"]["source"], burner.why)
         # with it the burn is set up on USGS 3DEP 1 m
         st.crest_burn_data_folder = self.data
-        rep, warns = {}, []
-        burner = wf._crest_burn_setup(st, _Flat(), None, rep, warns, logs.append, None)
+        rep = {}
+        burner = wf._crest_burn_setup(st, _Flat(), None, rep, logs.append, None)
         self.assertIsInstance(burner, cb.CrestBurnTerrain)
         self.assertIsInstance(burner.fine, cb.ThreeDepSource)
         self.assertEqual(burner.fine.data_folder, self.data)
-        self.assertEqual((rep["crest_burn"]["applied"], rep["crest_burn"]["source"]), (True, cb.SRC_3DEP))
-        self.assertEqual(warns, [])
+        self.assertEqual(rep["crest_burn"]["source"], cb.SRC_3DEP)
 
 
 @unittest.skipUnless(HAVE, "numpy needed")
@@ -327,15 +328,16 @@ class Offline(unittest.TestCase):
         self.assertEqual(self.waits, [10.0, 30.0, 60.0])
         self.assertEqual(len(t.errors), 1)
         self.assertTrue(t.errors[0].startswith("TerrainError: "), t.errors[0])
-        self.assertEqual(t.stats, {})
-        self.assertEqual([m for m in logs if m.startswith("Crest burn skipped for this read: TerrainError: ")],
-                         ["Crest burn skipped for this read: " + t.errors[0]])
+        st = t.stats[10.0]
+        self.assertEqual((st["raised"], st["fine_missing"]), (0, st["needed"]))
+        said = "Crest burn: the 1 m ground could not be read: "
+        self.assertEqual([m for m in logs if m.startswith(said)], [said + t.errors[0]])
         # the failure is not remembered: the same read asks and waits again (said once in the log)
         g = t.read((0.0, 0.0, 400.0, 400.0), 10.0)
         self.assertTrue((g.data == 100.0).all())
         self.assertEqual(self.waits, [10.0, 30.0, 60.0] * 2)
         self.assertEqual(len(t.errors), 1)
-        self.assertEqual(len([m for m in logs if m.startswith("Crest burn skipped for this read")]), 1)
+        self.assertEqual(len([m for m in logs if m.startswith(said)]), 1)
         # a read finer than the burn's smallest cell (4 m) asks for nothing
         t.read((0.0, 195.0, 12.0, 216.0), 3.0)
         self.assertEqual(len(self.waits), 6)
@@ -374,39 +376,39 @@ class Offline(unittest.TestCase):
         self.assertTrue(rep.get("run_finished"))
         self.assertEqual(len(models), 1)                    # the flood model ran
         entry = rep["crest_burn"]
-        self.assertEqual((entry["on"], entry["source"], entry["by_cell_m"]), (True, cb.SRC_3DEP, {}))
+        self.assertEqual((entry["on"], entry["applied"], entry["source"]), (True, False, cb.SRC_3DEP))
+        self.assertEqual(entry["cells_without_1m_ground"], entry["cells_checked"])
         self.assertEqual((entry["tiles_downloaded"], entry["tiles_cached"]), (0, 0))
         self.assertEqual(len(entry["errors"]), 1)
         self.assertNotIn("raised_cells", entry)
-        self.assertNotIn("crest_burn", rep["summary"])
+        self.assertTrue(rep["summary"]["crest_burn"].startswith("not applied: TerrainError: "), rep["summary"])
         mine = [w for w in res.warnings if "rest burn" in w]
         self.assertEqual(len(mine), 1, mine)
-        self.assertTrue(mine[0].startswith("Crest burn: the 1 m terrain could not be read for part of the model "
-                                           "(TerrainError: "), mine[0])
-        self.assertTrue(mine[0].endswith("those roads keep the averaged DEM."), mine[0])
+        self.assertTrue(mine[0].startswith("Crest burn is on but was not applied: TerrainError: "), mine[0])
+        self.assertIn("Resume off", mine[0])
         self.assertIn("could not be downloaded", mine[0])
         self.assertIn("Crest burn: 1 road / rail line(s); 1 m crests from " + cb.SRC_3DEP, logs)
         # every read that asks for the 1 m ground waits 10 + 30 + 60 s before it gives up: one read per model
-        # pass and two more, so three reads and 300 s here (the waits are recorded, not slept)
-        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * (len(models) + 2))
-        self.assertEqual(sum(self.waits), 300.0)
+        # pass and one before them, so two reads and 200 s here (the waits are recorded, not slept)
+        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * (len(models) + 1))
+        self.assertEqual(sum(self.waits), 200.0)
         self.assertEqual(self._cache_files(), [])
 
     def test_every_model_pass_adds_a_read_and_100_s(self):
         _res, rep, models, _logs = self._run(self.data, max_iterations=2)
         self.assertTrue(rep.get("run_finished"))
         self.assertEqual(len(models), 2)                    # the domain of the synthetic valley grows once
-        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * (len(models) + 2))
-        self.assertEqual(sum(self.waits), 400.0)
+        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * (len(models) + 1))
+        self.assertEqual(sum(self.waits), 300.0)
 
     def test_every_run_of_a_sensitivity_study_waits_again(self):
         # a failed download is not remembered from one run to the next: every run of the study sets its own
-        # burn up and waits its 300 s (one-pass runs here; two cases are enough to show it, the study's own
+        # burn up and waits its 200 s (one-pass runs here; two cases are enough to show it, the study's own
         # list is longer)
         res, _rep, models, _logs = self._run(self.data, study=True)
         self.assertEqual(len(models), 3)                    # the base run and two cases
         self.assertIsNotNone(res.base.final_si)
-        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * 3 * len(models))
+        self.assertEqual(self.waits, [10.0, 30.0, 60.0] * 2 * len(models))
         self.assertEqual(self._cache_files(), [])
 
     def test_with_no_data_folder_the_run_is_as_before(self):
@@ -445,8 +447,8 @@ class _Raised:
 class RunKey(unittest.TestCase):
     """core/workflow.py key_settings leaves the data folder out of a run's key (DamSafety Runner 3.15.0: it
     "only says where the same 1 m ground comes from"). In DamIT the folder was never there, so a checkpoint made
-    before 0.37.3 with the burn on holds a flood without the burn, under the key a run with the burn has. So
-    does a checkpoint made from 0.37.3 on by a run whose 1 m tiles could not be downloaded."""
+    before 0.38.2 with the burn on holds a flood without the burn, under the key a run with the burn has. So
+    does a checkpoint made from 0.38.2 on by a run whose 1 m tiles could not be downloaded."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="damit_cb_key_")
@@ -487,63 +489,60 @@ class RunKey(unittest.TestCase):
         with open(res.report_json, encoding="utf-8") as fh:
             return json.load(fh), models, logs
 
-    def test_resume_reuses_a_flood_made_without_the_burn_and_a_plain_run_does_not(self):
+    def _no_burn(self, rep, why):
+        """The report says that the flood has no raised roads, once, and how to get them."""
+        self.assertIs(rep["crest_burn"]["applied"], False)
+        self.assertNotIn("raised_cells", rep["crest_burn"])
+        self.assertTrue(rep["summary"]["crest_burn"].startswith("not applied: "), rep["summary"])
+        mine = [w for w in rep["warnings"] if "rest burn" in w]
+        self.assertEqual(len(mine), 1, mine)
+        self.assertTrue(mine[0].startswith("Crest burn is on but was not applied: "), mine[0])
+        self.assertIn(why, mine[0])
+        self.assertIn("Resume off", mine[0])
+
+    def test_resume_says_that_a_flood_made_without_the_burn_has_none(self):
         from damit_runner.core import workflow as wf
         fine = _Raised()
-        # before 0.37.3: the burn on, no data folder, so no 1 m source
+        # before 0.38.2: the burn on, no data folder, so no 1 m source
         rep, models, _logs = self._run("", True, fine)
         self.assertEqual((len(models), fine.calls), (1, 0))
-        self.assertFalse(rep["crest_burn"]["applied"])
+        self._no_burn(rep, "no 1 m terrain")
         self.assertTrue(wf.run_finished(os.path.join(self.tmp, "T1")))      # what damit_run:batch skips by default
-        # the same dam again with the data folder and Resume on: the earlier flood is loaded, no model runs
-        rep, models, logs = self._run(self.tmp, True, fine)
-        self.assertEqual(models, [])
-        self.assertTrue(any(m.startswith("Resuming from the checkpoint") for m in logs), logs[:30])
-        self.assertTrue(any(m.startswith("Results loaded from the checkpoint") for m in logs), logs[:30])
-        # the report of the resumed run counts raised cells, although the flood it loaded has none; the
-        # warning of the run that made the flood is still carried
-        self.assertTrue(rep["crest_burn"]["applied"])
-        self.assertGreater(rep["crest_burn"]["raised_cells"], 0)
-        self.assertIn("road / rail cells raised", rep["summary"]["crest_burn"])
-        self.assertTrue(any(w.startswith("Crest burn is on but was not applied") for w in rep["warnings"]))
+        # the same dam again with the data folder and Resume on: the earlier flood is loaded, no model runs, and
+        # the report still says what that flood ran on (0.37.x counted raised cells here)
+        for _again in range(2):
+            rep, models, logs = self._run(self.tmp, True, fine)
+            self.assertEqual(models, [])
+            self.assertTrue(any(m.startswith("Resuming from the checkpoint") for m in logs), logs[:30])
+            self.assertTrue(any(m.startswith("Results loaded from the checkpoint") for m in logs), logs[:30])
+            self._no_burn(rep, "no 1 m terrain")
+            self.assertEqual(fine.calls, 0)
         # ... and without Resume (the default) the dam is run again, on the burned ground
-        calls = fine.calls
-        rep, models, logs = self._run(self.tmp, False, fine)
+        rep, models, _logs = self._run(self.tmp, False, fine)
         self.assertEqual(len(models), 1)
-        self.assertGreater(fine.calls, calls)
+        self.assertGreater(fine.calls, 0)
         self.assertTrue(rep["crest_burn"]["applied"])
         self.assertGreater(rep["crest_burn"]["raised_cells"], 0)
         self.assertFalse(any("was not applied" in w for w in rep["warnings"]))
 
     def test_resume_after_a_run_that_could_not_read_the_1_m_ground(self):
-        # New with 0.37.3, and DamSafety's behaviour (core/workflow.py): a run whose 1 m tiles could not be
-        # downloaded finishes without the burn and leaves a checkpoint under the same key. Resume loads that
-        # flood later, and the report then counts raised cells with no warning left. The changelog tells the
-        # user to run such a dam again with Resume off and the batch's skip of finished dams off. A fix belongs
-        # in DamSafety's workflow.py first.
-        from damit_runner.core import workflow as wf
+        # a run whose 1 m tiles could not be downloaded finishes without the burn and leaves a checkpoint under
+        # the key a run with the burn has
         fine = _Raised()
         fine.down = True
         rep, models, _logs = self._run(self.tmp, False, fine)
         self.assertEqual(len(models), 1)                    # the flood, on the DEM as it is
-        self.assertNotIn("raised_cells", rep["crest_burn"])
-        self.assertNotIn("crest_burn", rep["summary"])
-        mine = [w for w in rep["warnings"] if "rest burn" in w]
-        self.assertEqual(len(mine), 1, mine)
-        self.assertTrue(mine[0].startswith("Crest burn: the 1 m terrain could not be read for part of the model"))
-        self.assertTrue(wf.run_finished(os.path.join(self.tmp, "T1")))      # the batch skips it from now on
+        self._no_burn(rep, "cannot be downloaded (test)")
         fine.down = False                                   # the tiles can be downloaded again
         rep, models, logs = self._run(self.tmp, True, fine)
         self.assertEqual(models, [])                        # Resume: no flood model runs
         self.assertTrue(any(m.startswith("Results loaded from the checkpoint") for m in logs), logs[:30])
-        self.assertGreater(rep["crest_burn"]["raised_cells"], 0)
-        self.assertIn("road / rail cells raised", rep["summary"]["crest_burn"])
-        self.assertNotIn("errors", rep["crest_burn"])
-        self.assertEqual([w for w in rep["warnings"] if "rest burn" in w], [])
+        self._no_burn(rep, "cannot be downloaded (test)")
         # Resume off: the flood is made again, on the burned ground
         rep, models, _logs = self._run(self.tmp, False, fine)
         self.assertEqual(len(models), 1)
         self.assertGreater(rep["crest_burn"]["raised_cells"], 0)
+        self.assertEqual([w for w in rep["warnings"] if "rest burn" in w], [])
 
 
 if __name__ == "__main__":

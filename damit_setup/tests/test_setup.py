@@ -56,7 +56,7 @@ class SetupCore(unittest.TestCase):
         self.assertTrue(all(s == "ok" for s, _, _ in lines))
 
     def test_scan_leaves_the_runner_tile_cache_out(self):
-        # 0.3.1: from DamIT Runner 0.37.3 the crest burn downloads USGS 3DEP 1 m as 2 km tiles into
+        # 0.3.1: from DamIT Runner 0.38.2 the crest burn downloads USGS 3DEP 1 m as 2 km tiles into
         # <data folder>/terrain/usgs_3dep_image_1m. 'terrain' and '3dep' are in their path, so the scan listed them
         # as terrain, and a tile came first when the user's DEM lay as deep with a longer path, or deeper, or
         # there was none: fill_settings then saved one tile as the suite's 'terrain'.
