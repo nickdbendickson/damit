@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dump_damit_algorithm_help.py 1.0.0 - write the REAL DamIT Processing algorithm ids and parameters to
+"""dump_damit_algorithm_help.py 1.0.1 - write the REAL DamIT Processing algorithm ids and parameters to
 heim/knowledge/ALGORITHM-HELP-DAMIT.md, so Heim cites ids that exist (damit_run:rundam, damit:classify,
 damit_screen:handoff ...) instead of inventing damit_runner / --no-refine.
 
@@ -13,6 +13,9 @@ never drift from the code. One short process, a few seconds, one thread.
 
 Needs the QGIS Python bindings (the plugin conda env, or the qgis/qgis CI container).
 Without them it prints how to run it and exits 2: it never guesses ids.
+
+1.0.1: a hidden parameter is left off the page, as `qgis_process help` leaves it out (DamIT Runner 0.38.1
+hides CULVERT_PACK_CROSSINGS, which can do nothing in DamIT), and the page's first lines say so.
 """
 import argparse
 import importlib
@@ -20,7 +23,7 @@ import os
 import sys
 import tempfile
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 OUT = os.path.join(HERE, "..", "knowledge", "ALGORITHM-HELP-DAMIT.md")
@@ -63,11 +66,15 @@ def _enum_options(d):
 
 
 def describe(alg):
-    """One algorithm as a dict from its QGIS definition."""
+    """One algorithm as a dict from its QGIS definition. A hidden parameter is left out, as
+    `qgis_process help` and processing.algorithmHelp leave it out: no dialog shows it, and it is
+    kept only so that a script or a saved model that passes it still runs."""
     from qgis.core import QgsProcessingParameterDefinition as PD
     params = []
     for d in alg.parameterDefinitions():
         fl = d.flags()
+        if bool(fl & PD.FlagHidden):
+            continue
         params.append({
             "name": d.name(), "label": d.description(), "type": d.type(), "default": _default(d),
             "optional": bool(fl & PD.FlagOptional), "advanced": bool(fl & PD.FlagAdvanced),
@@ -108,7 +115,9 @@ def render(data):
          "the REAL algorithm ids and parameter names. A tool or switch that is not on this page does not exist: "
          "never invent one (`damit_runner`, `--no-refine` and `damit_screener_handoff` do not exist). "
          "Run one with `qgis_process run <id> --PARAM=value`; an enum parameter takes the 0-based index of its "
-         "option; a boolean takes 1 or 0 (e.g. `--GRID_REFINE=0`)._", ""]
+         "option; a boolean takes 1 or 0 (e.g. `--GRID_REFINE=0`). A hidden parameter is not listed here, as "
+         "`qgis_process help` does not list it: a tool keeps one only so that an old script still runs (see "
+         "'Processing-provider gotchas' in KNOWN-BEHAVIOURS.md)._", ""]
     ids = [("%s:%s" % (p["provider_id"], a["name"])) for p in data for a in p["algorithms"]]
     L += ["Algorithm ids: " + ", ".join("`%s`" % i for i in ids), ""]
     for p in data:

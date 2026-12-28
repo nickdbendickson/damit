@@ -21,7 +21,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
 
 from . import qgis_io as qio
 from ..qgis_compat import (NUM_DOUBLE, NUM_INT, FILE_FILE, FILE_FOLDER, SOURCE_POINT, SOURCE_LINE,
-                           SOURCE_POLYGON, FIELD_NUMERIC, FIELD_ANY, set_advanced)
+                           SOURCE_POLYGON, FIELD_NUMERIC, FIELD_ANY, set_advanced, set_hidden)
 from ..core import (workflow, breach as brmod, flood as floodmod, impacts as impmod,
                    structures as structmod, conditioning as condmod, data_conventions, handoff,
                    sensitivity as sensmod, cascade as cascmod, estimate as estmod,
@@ -605,12 +605,14 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
             set_advanced(p)
         self.addParameter(p)
 
-    def _bool(self, name, desc, default=False, advanced=False, help=None):
+    def _bool(self, name, desc, default=False, advanced=False, help=None, hidden=False):
         p = QgsProcessingParameterBoolean(name, desc, default)
         if help:
             _set_help(p, help)
         if advanced:
             set_advanced(p)
+        if hidden:                                  # DamIT: defined and accepted, shown nowhere
+            set_hidden(p)
         self.addParameter(p)
 
     def _file(self, name, desc, ext=None, folder=False, optional=True, advanced=False):
@@ -833,8 +835,14 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                    "separated by ;; (NDDOT bridge inventory, NDDOT Center Line Pipes, NTAD NBI; "
                    "NBI item 43B = 19 is a culvert; SARP / USGS stream crossings place and type "
                    "crossings but carry no size)", advanced=True)
+        # DamIT: hidden (Runner 0.38.1). DamIT Runner has no lookup of an offline pack's layers by
+        # name (compat.suitedata has no active_pack / pack_file), so
+        # culvert_guess.pack_crossing_files() finds no file and this switch can do nothing. It
+        # stays defined, with its default, so that a script or a saved model that passes it still
+        # runs, and it keeps its meaning if DamIT gets that lookup. SARP / USGS crossing
+        # GeoPackages named in CULVERT_INVENTORY are read as before.
         self._bool("CULVERT_PACK_CROSSINGS", "Culvert guesses: use the pack's SARP / USGS "
-                   "stream crossings", True, advanced=True,
+                   "stream crossings", True, advanced=True, hidden=True,
                    help="3.138.0: the pack's ABI_small_barriers_surveyed, "
                    "ABI_road_crossings_unsurveyed and USGS_stream_crossings points. A point near "
                    "a road-crossing guess tags it with its type; a point on the flow path with no "

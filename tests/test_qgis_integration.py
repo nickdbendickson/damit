@@ -276,6 +276,69 @@ class Integration(unittest.TestCase):
             self.assertIsNone(src, kw)
             self.assertTrue(note.startswith("no 1 m terrain: "), note)
 
+    def test_pack_crossings_switch_is_hidden_and_still_taken(self):
+        # Runner 0.38.1: CULVERT_PACK_CROSSINGS can do nothing in DamIT (the Runner has no lookup of an offline
+        # pack's crossing layers), so no dialog and no help shows it. It stays defined, on by default, and a run
+        # that passes it is taken. The crossing GeoPackages CULVERT_INVENTORY names are what a DamIT run reads.
+        from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProcessingContext
+        from damit_runner import qgis_compat as QC
+        from damit_runner.compat import suitegpkg as G
+        from damit_runner.core import workflow as W
+        from damit_runner.tests import synth
+        folder = os.path.join(self.tmp, "crossings")
+        os.makedirs(folder, exist_ok=True)
+        dem = os.path.join(folder, "dem.tif")
+        synth.make_dem(dem, nx=40, ny=40, dam_row=20)
+        dams = self._dams()
+        files = []
+        for name, fields, attrs in (
+                ("ABI_small_barriers_surveyed", [("SARPID", "text"), ("CrossingType", "text"), ("Removed", "text")],
+                 {"SARPID": "sm1", "CrossingType": "Bridge", "Removed": "no"}),
+                ("USGS_stream_crossings", [("stream_crossing_id", "text"), ("crossing_type", "text")],
+                 {"stream_crossing_id": "u1", "crossing_type": "culvert"})):
+            w = G.GpkgWriter(os.path.join(folder, name + ".gpkg"))
+            w.layer(name, "POINT", fields, G.EPSG_4326).add(
+                {"type": "Point", "coordinates": [-97.30, 46.90]}, attrs)
+            files.append(w.close())
+        ctx = QgsProcessingContext()
+        work = QgsCoordinateReferenceSystem("EPSG:26914")
+        at = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), work,
+                                    ctx.transformContext()).transform(QgsPointXY(-97.30, 46.90))
+        for tool in ("batch", "cascade", "estimate", "sensitivity"):
+            a = QgsApplication.processingRegistry().algorithmById("damit_run:" + tool).create()
+            d = a.parameterDefinition("CULVERT_PACK_CROSSINGS")
+            self.assertIsNotNone(d, tool)
+            self.assertIs(d.defaultValue(), True, tool)
+            hidden = [p.name() for p in a.parameterDefinitions() if bool(p.flags() & QC.FLAG_HIDDEN)]
+            self.assertEqual(hidden, ["CULVERT_PACK_CROSSINGS"], tool)       # this switch and nothing else
+            # the values each tool cannot run without, so that QGIS's own check of a whole dictionary can pass
+            need = {"DEM": dem, "DAMS_FOLDER": folder}
+            need.update({"DAMS": dams} if a.parameterDefinition("DAMS") is not None else {"DAM_ID": "ND00009"})
+            self.assertFalse(a.checkParameterValues({"CULVERT_PACK_CROSSINGS": True}, ctx)[0], tool)
+            for given, want in ((None, True), (True, True), (False, False)):
+                p = {"CULVERT_INVENTORY": ";;".join(files)}
+                if given is not None:
+                    p["CULVERT_PACK_CROSSINGS"] = given
+                    self.assertTrue(d.checkValueIsAcceptable(given), (tool, given))
+                # what processing.run and qgis_process run ask before they start the tool
+                ok, why = a.checkParameterValues(dict(need, **p), ctx)
+                self.assertTrue(ok, (tool, given, why))
+                self.assertEqual(a.parameterAsBool(p, "CULVERT_PACK_CROSSINGS", ctx), want, (tool, given))
+                st = W.RunSettings()
+                notes = a.apply_features(st, p, ctx, work, (at.x(), at.y()))
+                self.assertEqual(sorted((r["source"], r["id"], r["kind"], r["crossing_type"])
+                                        for r in st.culvert_inventory),
+                                 [("SARP", "sm1", "crossing", "bridge"), ("USGS", "u1", "crossing", "culvert")],
+                                 (tool, given))
+                # on or off, no pack file is found, read or recorded
+                self.assertEqual([n for n in notes if "offline pack" in n], [], (tool, given))
+                self.assertNotIn("Culvert crossing points (pack)", a.__dict__.get("_inputs", {}), (tool, given))
+        # a batch hands the switch on to its worker processes when the run passes it
+        a = QgsApplication.processingRegistry().algorithmById("damit_run:batch").create()
+        sent = a.worker_params({"DAMS": "/data/dams.gpkg|layername=dams", "LISFLOOD_EXE": sys.executable,
+                                "CULVERT_PACK_CROSSINGS": False}, ctx)
+        self.assertIs(sent["CULVERT_PACK_CROSSINGS"], False)
+
     def test_runner_batch_can_hand_dams_to_workers(self):
         # Runner 0.6.0 (DamSafety Runner 3.20.0): damit_run:batch runs several dams at the same time, each in a
         # qgis_process worker. The children are doubles here: nothing is started.

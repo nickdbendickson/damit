@@ -28,6 +28,8 @@ FILE_FOLDER = _first(lambda: Qgis.ProcessingFileParameterBehavior.Folder,
                      lambda: QgsProcessingParameterFile.Folder)
 FLAG_ADVANCED = _first(lambda: Qgis.ProcessingParameterFlag.Advanced,
                        lambda: QgsProcessingParameterDefinition.FlagAdvanced)
+FLAG_HIDDEN = _first(lambda: Qgis.ProcessingParameterFlag.Hidden,
+                     lambda: QgsProcessingParameterDefinition.FlagHidden)
 SOURCE_POINT = _first(lambda: Qgis.ProcessingSourceType.VectorPoint,
                       lambda: QgsProcessing.TypeVectorPoint)
 SOURCE_LINE = _first(lambda: Qgis.ProcessingSourceType.VectorLine,
@@ -46,6 +48,13 @@ ALG_NO_THREADING = _first(lambda: Qgis.ProcessingAlgorithmFlag.NoThreading,
 
 def set_advanced(param):
     param.setFlags(param.flags() | FLAG_ADVANCED)
+    return param
+
+
+def set_hidden(param):
+    """The parameter stays defined and takes a value a script or a saved model passes, but no
+    dialog, `qgis_process help` or processing.algorithmHelp shows it."""
+    param.setFlags(param.flags() | FLAG_HIDDEN)
     return param
 
 # message levels (QgsMessageLog, the message bar)
