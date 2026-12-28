@@ -632,7 +632,7 @@ def pack_crossing_files(environ=None):
         loc = os.path.abspath(os.path.expanduser(loc))
         if os.path.exists(loc):
             try:
-                from ..compat import suitegpkg as GP  # DamIT: no damsuite
+                from ..compat import gpkgpack as GP  # DamIT: no damsuite
                 loc = GP.pack_folder_of(loc) or loc
             except Exception:                             # noqa: BLE001
                 pass
