@@ -15,13 +15,21 @@ third-party software, models and data are in [`docs/THIRD-PARTY.md`](docs/THIRD-
 API when run, so that one file is **GPL-3.0-or-later**, not PolyForm. The rest of `damit_ai/` is PolyForm
 Noncommercial.
 
+**Exception inside `damit_runner/`:** `damit_runner/boann/` is the Boann flood engine and BoannGrid, a
+byte-for-byte copy of DamSafety Core's Boann (itself a copy of
+[nickdbendickson/boann](https://github.com/nickdbendickson/boann)). It is **proprietary**, not GPL.
+Its terms are in [`damit_runner/BOANN_LICENSE.txt`](damit_runner/BOANN_LICENSE.txt): all rights reserved,
+and no use, copying, modification or distribution without the copyright holder's written permission.
+The GPL applies to the Runner's own files; it does not apply to, and does not relicense, Boann. A
+DamIT Runner zip that carries that folder keeps those terms.
+
 ## What this means in practice
 
 - You can run, study, modify and redistribute the **plugins** freely, including commercially, but any
   distribution must stay open-source under the GPL (no closed-source forks). Because PierreD holds
   the copyright, he may additionally offer commercial licenses for them.
 - You may **not** use **Crest** or the **AI tools** for a commercial purpose without permission.
-- Every **bundled or downloaded third-party component** (LISFLOOD-FP, gmsh, QGIS, ANUGA, the Ollama models,
+- Every **bundled or downloaded third-party component** (Boann, LISFLOOD-FP, gmsh, QGIS, ANUGA, the Ollama models,
   npm/pip packages, data sources) keeps **its own license**. DamIT's licenses never override them. See
   [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
 
