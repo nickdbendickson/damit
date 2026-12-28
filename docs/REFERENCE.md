@@ -283,32 +283,36 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.38.0)
+### Boann in DamIT Runner (0.40.0)
 
-DamIT Runner 0.38.0 ([#307](https://github.com/nickdbendickson/damit/pull/307)) includes **Boann 16.1.4**,
-updated from 16.1.0. The folder `damit_runner/boann/` is an exact copy of `DamSafety_Core/boann/` in
+DamIT Runner 0.40.0 includes **Boann 16.2.0**, updated from 16.1.4. The folder `damit_runner/boann/`
+is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
-**What changed for the engineer since 16.1.0**
+**What changed for the engineer since 16.1.4**
 
-- **Results:** no flood result changes at Automatic precision. With Double precision, FV1, FV2, DG2 and
-  fvq now take a sudden step in inflow, rain or water level at the right time, as single precision
-  already did (16.1.3).
-- **Culverts:** Boann refuses a pipe culvert whose width differs from its height (16.1.1). The Runner
-  writes a pipe's height as its width, so the culverts it creates are unchanged. `boann prep` reads a
-  hand-edited culvert shape in any capitalization and stops on a word that is neither box nor pipe
-  (16.1.2).
-- **Parallel runs:** runs started together share one build of the CPU library (16.1.4). This fixes a
-  Windows failure, "could not replace the cached copy", in the first batch after an update on a
-  computer with a compiler and no prebuilt library.
-- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.1.0 starts over once,
+- **Results:** ACC and FV1 floods from the Runner do not move. FV2 moves at open edges: fast water
+  leaving down a steep slope no longer piles up behind the edge, and a breach within a few cells of
+  an open edge moves too. NIT moves in a storm where a coarse cell is partly no-data or past the
+  grid's edge (it took too much rain).
+- **Hand-written decks:** a water-level edge (HFIX, HVAR) lets water in no faster than the level's
+  own waves on FV1, DG2 and FV2; a supercritical flood wave must now be given as a discharge. An
+  empty `reservoirfile` pool passes its inflow and no more. An `ndepthfile` without a header keeps
+  its first class. A TOML `[solver]` switch set to 0 or false is off. `boann downscale` leaves ground
+  past the coarse grid dry. `_points.csv` and NetCDF give the water surface at a breach cut into the
+  terrain on the bed as cut.
+- **Speed:** the arrival, duration and recession maps and the velocities are worked out only where
+  they are needed. The files are the same. ACC and FV1 runs are faster on a GPU.
+- **New solver `fv2h`:** FV2 with one sweep a step, on Boann's command line (`--solver fv2h`). The
+  Runner does not offer it as a Flood engine choice yet.
+- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.1.4 starts over once,
   because saved checkpoints and run keys include Boann's version.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
-  and `DAM_POINT_CHECK` stays `warn`.
+  `DAM_POINT_CHECK` stays `warn`, and `CULVERT_PACK_CROSSINGS` stays hidden.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`66a5e121`), and the SHA-256 of every copied file. These files
-match Boann tag `v16.1.4` (`45e708d`). Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`dd725b24`), and the SHA-256 of every copied file. These files
+match Boann commit `aa5485d7`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash

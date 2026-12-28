@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_culvert.py (DWR_Plugins 7fdd476d, Boann 16.1.1). The test bodies are DamSafety's; only import paths changed."""
+"""DamIT port of DamSafety Runner tests/test_boann_culvert.py (DWR_Plugins dd725b24, Boann 16.2.0). The test bodies are DamSafety's; only import paths changed."""
 """Boann culverts (damit_runner/boann/hydro/culvert.py + the culvert link in kernels_acc9.metal):
 the HDS-5 rating table against the direct solve, the culvert file reader, a closed box split by a
 wall that a culvert must level with no loss and that stays still at rest, a deck with an empty
@@ -357,6 +357,10 @@ def _run_dg2(par):
 def _run_fv2(par):
     return _run_fv(par, 2)
 
+def _run_fv2h(par):
+    from damit_runner.core.metalflood import engine_fv as ef
+    return ef.run_par(par, backend="cpu", log=_quiet, order=2, one_stage=True)
+
 def _sides(par):
     h = np.loadtxt(os.path.join(os.path.dirname(par), "res", "run-0001.wd"), skiprows=6)
     xc = np.arange(h.shape[1]) + 0.5
@@ -417,7 +421,7 @@ def boann_culvert_nit_and_fv1_empty_file_change_nothing():
     """NIT, FV1, FV2 and DG2: a deck with an empty culvert file runs bit for bit as the deck with
     none."""
     need_cpu_build()
-    for runner in (_run_nit, _run_fv, _run_fv2, _run_dg2):
+    for runner in (_run_nit, _run_fv, _run_fv2, _run_fv2h, _run_dg2):
         d = tempfile.mkdtemp(prefix="culv_")
         try:
             outs = []
@@ -610,7 +614,7 @@ def boann_culvert_blockage_raises_the_pool_to_the_blocked_hds5():
     for name, run, extra in (("acc", lambda p: e9.run_par(p, backend="cpu", log=_quiet),
                               ["theta 0.7"]),
                              ("fv1", lambda p: ef.run_par(p, backend="cpu", log=_quiet), []),
-                             ("fv2", _run_fv2, []), ("dg2", _run_dg2, [])):
+                             ("fv2", _run_fv2, []), ("fv2h", _run_fv2h, []), ("dg2", _run_dg2, [])):
         d = tempfile.mkdtemp(prefix="culvb_")
         try:
             _par, s, q, up, dn = _g1_blocked(d, run, 0.5, 0.0, extra)
@@ -631,7 +635,7 @@ def boann_culvert_blockage_not_triggered_changes_nothing():
     for name, run, extra in (("acc", lambda p: e9.run_par(p, backend="cpu", log=_quiet), []),
                              ("nit", lambda p: _run_nit(p), ["subgrid 2"]),
                              ("fv1", lambda p: ef.run_par(p, backend="cpu", log=_quiet), []),
-                             ("fv2", _run_fv2, []), ("dg2", _run_dg2, [])):
+                             ("fv2", _run_fv2, []), ("fv2h", _run_fv2h, []), ("dg2", _run_dg2, [])):
         d0, d1 = tempfile.mkdtemp(prefix="culv0_"), tempfile.mkdtemp(prefix="culv1_")
         try:
             p0 = cc.g1_channel(d0, 1.0, sim=300.0, extra=extra)
@@ -678,7 +682,7 @@ def boann_culvert_energy_blockage_raises_the_pool_to_the_blocked_hds5():
     for name, run, extra in (("acc", lambda p: e9.run_par(p, backend="cpu", log=_quiet),
                               ["theta 0.7"]),
                              ("fv1", lambda p: ef.run_par(p, backend="cpu", log=_quiet), []),
-                             ("fv2", _run_fv2, []), ("dg2", _run_dg2, [])):
+                             ("fv2", _run_fv2, []), ("fv2h", _run_fv2h, []), ("dg2", _run_dg2, [])):
         d = tempfile.mkdtemp(prefix="culve_")
         try:
             _par, s, q, up, dn = _g1_blocked(d, run, 0.5, 0.0,
