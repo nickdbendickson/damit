@@ -10,3 +10,4 @@ test_reservoir_us  # scipy in the U.S. reservoir bed check (flood/reservoir_us.p
 test_hecras_a3_fixes  # scipy.spatial.cKDTree in the HEC-RAS corner-cell merge (core/hecras_corners.py)
 test_v3166_hecras_bugbot_fixes  # scipy.spatial in the HEC-RAS corner-cell merge (core/hecras_corners.py)
 test_boannmesh_cvt  # scipy.spatial.cKDTree in the opt-in CVT computation points (core/boannmesh_cvt.py)
+test_trace_cancel  # scipy.ndimage in terrain.priority_flood (Runner 3.191.1 cancel during the fill)
