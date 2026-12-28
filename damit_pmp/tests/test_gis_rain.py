@@ -3,7 +3,6 @@
 Pure Python + (for the clip tests) GDAL and numpy; no QGIS and no network. A real NOAA download is
 checked only when DAMIT_NETWORK_TESTS=1 (the DWR-2801 cell of mw100yr24ha is 6342 = 6.342 in)."""
 import csv
-import io
 import json
 import os
 import shutil
