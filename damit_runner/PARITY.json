@@ -304,7 +304,7 @@
    "from": "DamSafety_Runner/core/consequences.py"
   },
   "damit_runner/core/crestburn.py": {
-   "diff": "c8be394d50010244dd5829dbb24c075e53e33d1ffa21b6f027b2ee567b844bb3",
+   "diff": "7fae7f7647febf7f707cd7c8de3f062bf6e4a4e468bc9d913448a9c540896188",
    "from": "DamSafety_Runner/core/crestburn.py",
    "note": "Services, suite data and the terrain cache are imported from compat. DamSafety Runner 3.195.0 (the crest burn a report states is the one its flood ran on; 3DEP fills what a local 1 m DEM lacks) is ported ahead of the synced commit."
   },
