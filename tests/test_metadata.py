@@ -7,8 +7,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGINS = {"damit_catalog": ("DamIT Catalog", "no", None, "0.2.1"),
            "damit_screener": ("DamIT Screener", "yes", "DamIT Catalog,DamIT Runner", "0.3.9"),
-"damit_runner": ("DamIT Runner", "yes", "DamIT Catalog", "0.39.0")}
->>>>>>> f49d2d4 (test(metadata): expect DamIT Runner 0.39.0 after Boann 16.1.6 sync)
+           "damit_runner": ("DamIT Runner", "yes", "DamIT Catalog", "0.39.0")}
 # DamIT Runner 0.3.0 carries the full ported flood engine, so these plugins MAY spawn processes directly
 # (LISFLOOD-FP, the ANUGA worker, HEC-RAS and Wine, ffmpeg, pandoc, conda, caffeinate). Two teeth stay:
 # never through a shell, and never the North Dakota breach/screening suite's processing ids. Optional
