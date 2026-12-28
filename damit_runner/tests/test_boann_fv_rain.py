@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_fv_rain.py (DWR_Plugins 18c1654c, Boann 16.0.0). The test bodies are DamSafety's; only import paths changed."""
+"""DamIT port of DamSafety Runner tests/test_boann_fv_rain.py (DWR_Plugins dd725b24, Boann 16.2.0). The test bodies are DamSafety's; only import paths changed."""
 """Boann 16.0.0: rain on deep water in the finite-volume solvers (FV1, FV2, DG2 and the quadtree FV1).
 
 They compute in float32 on every backend. Up to 15.0.0 a step's few micrometres of rain were rounded
@@ -39,6 +39,7 @@ def kernel_source(name):
 
 SOLVERS = {"fv": lambda p, **k: engine_fv.run_par(p, order=1, **k),
            "fv2": lambda p, **k: engine_fv.run_par(p, order=2, **k),
+           "fv2h": lambda p, **k: engine_fv.run_par(p, order=2, one_stage=True, **k),
            "dg2": lambda p, **k: engine_fv.run_par(p, order=3, **k),
            "fvq": lambda p, **k: engine_fvq.run_par(p, **k)}
 RAIN = "c\n2 seconds\n{0:g} 0\n{0:g} 1e6\n"
@@ -279,6 +280,7 @@ def boann_fv_rain_grids_are_there_only_when_it_rains():
     or two (FV2, DG2, whose second stage needs the step's start too)."""
     for lay, args, more in ((be.fv_buffer_layout, (20, 30, 1, 2, 9), 1),
                             (be.fv2_buffer_layout, (20, 30, 1, 2, 9), 2),
+                            (be.fv2h_buffer_layout, (20, 30, 1, 2, 9), 1),
                             (be.dg2_buffer_layout, (20, 30, 1, 2, 9), 2),
                             (be.fvq_buffer_layout, (600, 1300, 2400, 1, 2, 9), 1)):
         dry, wet = lay(*args), lay(*args, rain=True)
