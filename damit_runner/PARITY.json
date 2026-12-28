@@ -193,7 +193,7 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "4c438e5341b41b6ba0d531835d51e4b083cd9c5713052480f3db1efa57642215",
+   "diff": "cb156e50a2f992e89a527d74b7646c8acb2454deeaa3c7b5a870478090c80ca5",
    "from": "DamSafety_Runner/algorithms.py",
    "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). Runner 3.192.0 DWR inventory crest for a blank top of dam is not ported (dwr_lines stays unported). CULVERT_PACK_CROSSINGS is hidden (Runner 0.38.1; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
   },
@@ -665,5 +665,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "fa9b58aac790fc775fc960dca08d3727485d6085"
+ "synced_to": "93bd62598c26f3623c232d86edecf43a15b53ef3"
 }

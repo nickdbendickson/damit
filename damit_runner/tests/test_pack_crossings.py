@@ -89,7 +89,9 @@ class PackCrossings(unittest.TestCase):
     def test_the_module_asked_for_the_pack_folder_has_that_function(self):
         # until 0.38.1 it was compat.suitegpkg, which has no pack_folder_of (DamSafety: damsuite.gpkgpack);
         # the AttributeError was swallowed
-        m = re.search(r"from \.\.compat import (\w+) as GP\b", inspect.getsource(cg.pack_crossing_files))
+        # 3.191.0 moved the pack-folder lookup into _pack_roots, which pack_crossing_files calls.
+        src = inspect.getsource(cg.pack_crossing_files) + inspect.getsource(cg._pack_roots)
+        m = re.search(r"from \.\.compat import (\w+) as GP\b", src)
         self.assertIsNotNone(m, "pack_crossing_files no longer imports a module as GP")
         mod = importlib.import_module("damit_runner.compat." + m.group(1))
         self.assertTrue(callable(getattr(mod, "pack_folder_of", None)),
