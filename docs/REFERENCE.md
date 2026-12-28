@@ -283,7 +283,48 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
+### Boann in DamIT Runner (0.38.0)
+
+DamIT Runner 0.38.0 ([#307](https://github.com/nickdbendickson/damit/pull/307)) includes **Boann 16.1.4**,
+updated from 16.1.0. The folder `damit_runner/boann/` is an exact copy of `DamSafety_Core/boann/` in
+[DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
+
+**What changed for the engineer since 16.1.0**
+
+- **Results:** no flood result changes at Automatic precision. With Double precision, FV1, FV2, DG2 and
+  fvq now take a sudden step in inflow, rain or water level at the right time, as single precision
+  already did (16.1.3).
+- **Culverts:** Boann refuses a pipe culvert whose width differs from its height (16.1.1). The Runner
+  writes a pipe's height as its width, so the culverts it creates are unchanged. `boann prep` reads a
+  hand-edited culvert shape in any capitalization and stops on a word that is neither box nor pipe
+  (16.1.2).
+- **Parallel runs:** runs started together share one build of the CPU library (16.1.4). This fixes a
+  Windows failure, "could not replace the cached copy", in the first batch after an update on a
+  computer with a compiler and no prebuilt library.
+- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.1.0 starts over once,
+  because saved checkpoints and run keys include Boann's version.
+- **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
+  and `DAM_POINT_CHECK` stays `warn`.
+
+**Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
+the DWR_Plugins commit it was copied from (`66a5e121`), and the SHA-256 of every copied file. These files
+match Boann tag `v16.1.4` (`45e708d`). Do not edit the copied folder or the lock file by hand. Make an
+engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
+
+```bash
+python3 scripts/boann_sync.py --check                               # copied files match the lock
+python3 scripts/boann_sync.py --check --dwr /path/to/DWR_Plugins    # also match that DWR_Plugins checkout
+python3 scripts/boann_sync.py --dwr /path/to/DWR_Plugins            # copy and rewrite the lock
+```
+
+**License.** Boann is **proprietary** and is not covered by the GPL that applies to DamIT's own plugin
+code. The notice is [`damit_runner/BOANN_LICENSE.txt`](../damit_runner/BOANN_LICENSE.txt); the DamIT
+Runner zip carries it with the engine. See also [LICENSING.md](../LICENSING.md) and
+[THIRD-PARTY.md](THIRD-PARTY.md). The version history is the `changelog` field of
+[`damit_runner/metadata.txt`](../damit_runner/metadata.txt).
+
 ## Hand-off schema (`damit.handoff` v1)
+
 
 Written by `damit_screen:handoff` / `:runchain`, read by `damit_run:rundam`, and readable by DamIT Hazard next
 to a finished run. Defined in `damit_catalog/handoff.py`. Key fields:

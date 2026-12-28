@@ -40,7 +40,7 @@ DamSafety plugins and shares their engine.
 | **Setup** | Start here: folders, state, checks that everything is installed |
 | **Data** | Downloads national data (structures, roads, rail, bridges, facilities) |
 | **Screener** | Quick check of a dam and a fast screening flood |
-| **Runner** | Full breach flood with LISFLOOD-FP or ANUGA |
+| **Runner** | Full breach flood with LISFLOOD-FP (default), ANUGA or the included Boann engine |
 | **Hazard** / **Hazard Lite** | Suggested hazard class from the flood maps |
 | **Catalog** | Every state/agency rule as data, editable without a new release |
 | **PMP** | NOAA Atlas 14 rainfall tables and grids |
@@ -72,6 +72,13 @@ Hugging Face fallbacks are checked against a pinned SHA-256. No model weights ar
 [LISFLOOD-FP 8.3](https://zenodo.org/records/13121119) (University of Bristol, GPL-3.0; source from Zenodo, built or shipped as a binary),
 [ANUGA 4.1](https://github.com/anuga-community/anuga_core) (Geoscience Australia / ANU, Apache-2.0),
 [gmsh 4.15](https://gmsh.info) (GPL-2.0-or-later), [QGIS 3.34](https://qgis.org) (GPL-2.0-or-later), all from conda-forge.
+
+**Included with DamIT Runner:** DamIT Runner 0.38.0 carries its own copy of **Boann 16.1.4** in
+[`damit_runner/boann/`](damit_runner/boann/). The copy is pinned by
+[`damit_runner/BOANN.lock`](damit_runner/BOANN.lock). Boann is proprietary, not GPL; its notice is
+[`damit_runner/BOANN_LICENSE.txt`](damit_runner/BOANN_LICENSE.txt). See
+[Boann in DamIT Runner](docs/REFERENCE.md#boann-in-damit-runner-0380) for what changed and how the copy is updated.
+
 The **Finder score** is DamIT's own model (bagged boosted trees, written in this repository; no outside model or weights). A starter is shipped in `damit_finder/models/`: learned from North Dakota's dam list on USGS 1 m LiDAR and checked on Iowa pond dams (AUC 0.89). Relearn it from your own state's dam list with the score tool.
 
 **Data** (downloaded by you, not stored here): USACE NID and NSI, USGS 3DEP elevation and 3DHP streams,

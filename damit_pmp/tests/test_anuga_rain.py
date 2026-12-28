@@ -128,7 +128,6 @@ class Settings(unittest.TestCase):
 @unittest.skipUnless(HAVE, "numpy / scipy / GDAL not installed")
 class StreamRefinement(unittest.TestCase):
     def test_stream_lines_are_clipped_simplified_and_sized_for_the_mesher(self):      # 0.4.2
-        from damit_pmp import watershed as W
         from damit_pmp.runner_shared.grid import NODATA, Grid
         ny, nx, cell = 40, 60, 30.0
         rows, cols = np.indices((ny, nx))
