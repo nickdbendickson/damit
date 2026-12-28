@@ -309,6 +309,22 @@ class Offline(unittest.TestCase):
         self.assertEqual(self._cache_files(), [])           # no half tile, no VRT left behind
         self.assertEqual((src.fetched, src.cached), (0, 0))
 
+    def test_damit_setup_leaves_out_what_a_read_can_leave_behind(self):
+        # the scan's rule and the Runner's file name are in two plugins: the name is taken from a real call
+        from damit_runner.compat import terrain_cache as TC
+        from damit_setup import core as setup
+        asked = []
+
+        def get(box, cell, cdir, fetch, vrt, **_k):
+            asked.append(vrt)
+            raise TC.TerrainError("stopped")
+        with mock.patch.object(TC, "get", get), self.assertRaises(TC.TerrainError):
+            self._source(cancel=lambda: True).max_grid((0.0, 0.0, 2560.0, 2560.0), 10.0, (256, 256))
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0].endswith(".vrt"), asked)
+        open(asked[0], "w").close()
+        self.assertEqual(setup.scan(self.data)[0]["terrain"], [])
+
     def test_a_cancelled_run_does_not_wait(self):
         from damit_runner.compat import terrain_cache as TC
         src = self._source(cancel=lambda: True)

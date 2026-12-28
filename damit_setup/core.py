@@ -31,8 +31,8 @@ SETTING_FOR_SLOT = {"dams": "dams_layer", "terrain": "terrain", "structures": "s
 # 0.3.1: DamIT Runner's terrain tile cache (from Runner 0.38.2 its crest burn downloads USGS 3DEP 1 m into
 # <data folder>/terrain/<service>_<cell>m/t_<ix>_<iy>.tif). One 2 km tile of a download cache is not the
 # suite's DEM, and neither is a scratch file an interrupted read left beside the tiles
-# (t_<ix>_<iy>.tif.<...>.part.q00.tif, crestburn_<n>.vrt). Matched on the lower-case relative path.
-TILE_CACHE_RX = re.compile(r"(^|/)[^/]+_[0-9p]+m/(t_-?[0-9]+_-?[0-9]+\.tif|crestburn_[0-9]+\.vrt$)")
+# (t_<ix>_<iy>.tif.<...>.part.q00.tif, crestburn_<process>_<n>.vrt). Matched on the lower-case relative path.
+TILE_CACHE_RX = re.compile(r"(^|/)[^/]+_[0-9p]+m/(t_-?[0-9]+_-?[0-9]+\.tif|crestburn_[0-9_]+\.vrt$)")
 SCREEN_SETTINGS = "damit_screen_settings.json"
 TARGETS = (plugins.HANDOFF_TARGETS["preflight"], plugins.HANDOFF_TARGETS["runchain"],
            plugins.HANDOFF_TARGETS["rundam"])

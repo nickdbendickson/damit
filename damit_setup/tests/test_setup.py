@@ -64,7 +64,8 @@ class SetupCore(unittest.TestCase):
         cache = os.path.join(data, "terrain", "usgs_3dep_image_1m")
         tiles = [touch(cache, "t_-115_1333.tif"), touch(cache, "t_-114_1333.tif"), touch(cache, "t_7_12.tif"),
                  # what an interrupted read can leave beside the tiles
-                 touch(cache, "t_-115_1334.tif.4242_77.part.q00.tif"), touch(cache, "crestburn_7234366586.vrt"),
+                 touch(cache, "t_-115_1334.tif.4242_77.part.q00.tif"), touch(cache, "crestburn_4242_7234366586.vrt"),
+                 touch(cache, "crestburn_7234366586.vrt"),      # as an earlier Runner named it
                  touch(data, "terrain", "wcs_dem_0p5m", "t_0_0.tif")]         # another service, a 0.5 m cell
         touch(data, "inventory", "nid_dams.gpkg")
         found, notes = core.scan(data)
