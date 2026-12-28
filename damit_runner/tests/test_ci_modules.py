@@ -23,6 +23,7 @@ SCIPY = (
     "test_v3166_hecras_bugbot_fixes",
     "test_boannmesh_cvt",
     "test_trace_cancel",
+    "test_crest_burn_flood_ground",
 )
 
 
