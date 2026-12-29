@@ -283,36 +283,47 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.40.0)
+### Boann in DamIT Runner (0.41.0)
 
-DamIT Runner 0.40.0 includes **Boann 16.2.0**, updated from 16.1.4. The folder `damit_runner/boann/`
+DamIT Runner 0.41.0 includes **Boann 17.0.4**, updated from 16.2.0. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
-**What changed for the engineer since 16.1.4**
+**Boann runs to do again.** LISFLOOD-FP and ANUGA runs are not affected. These are:
 
-- **Results:** ACC and FV1 floods from the Runner do not move. FV2 moves at open edges: fast water
-  leaving down a steep slope no longer piles up behind the edge, and a breach within a few cells of
-  an open edge moves too. NIT moves in a storm where a coarse cell is partly no-data or past the
-  grid's edge (it took too much rain).
-- **Hand-written decks:** a water-level edge (HFIX, HVAR) lets water in no faster than the level's
-  own waves on FV1, DG2 and FV2; a supercritical flood wave must now be given as a discharge. An
-  empty `reservoirfile` pool passes its inflow and no more. An `ndepthfile` without a header keeps
-  its first class. A TOML `[solver]` switch set to 0 or false is off. `boann downscale` leaves ground
-  past the coarse grid dry. `_points.csv` and NetCDF give the water surface at a breach cut into the
-  terrain on the bed as cut.
-- **Speed:** the arrival, duration and recession maps and the velocities are worked out only where
-  they are needed. The files are the same. ACC and FV1 runs are faster on a GPU.
-- **New solver `fv2h`:** FV2 with one sweep a step, on Boann's command line (`--solver fv2h`). The
-  Runner does not offer it as a Flood engine choice yet.
-- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.1.4 starts over once,
+- **A breach cut into the terrain with a breakline across the notch** (a road, a railroad or the dam's
+  crest line), on ACC, quadtree ACC, FV1, FV2, DG2 or quadtree FV1. The line could stay shut in the
+  notch and hold the water back.
+- **Culverts so close together that their links draw from the same cells.** Together they could take
+  more water than the cells held, which made water or ended the flood early.
+- **Quadtree FV1 with a breach cut into the terrain, on a GPU with its own memory** (an AMD or NVIDIA
+  card). The breach never opened.
+- **NIT** where the grid is not a whole number of coarse cells or has no-data cells.
+- **A storm on FV1 or quadtree FV1 with run-on, return flow or soil recovery.** Part of the time was
+  left out of them.
+
+A flood can also move where a road breakline leaves the grid: a gap of one cell at the edge is closed.
+ACC, FV1, FV2 and DG2 floods outside these cases do not move.
+
+**Other changes since 16.2.0**
+
+- **Hand-written decks:** a FREE, HFIX or HVAR line opens only the edge cells it covers (one FREE cell
+  used to open the whole side on the FV solvers). A water level against dry or shallow ground no longer
+  floods the grid in one step on ACC, quadtree ACC and NIT. A rising level now comes in against a fast
+  outflow on FV1, FV2, `fv2h` and DG2. NIT's default arrival depth is 1 mm, as ACC's; the Runner
+  always writes the arrival depth, so its maps do not change. A `.par` is read as UTF-8 first.
+- **`boann ensemble`** checks every member's deck before the first run. **`boann prep`** and
+  `condition` read the height unit the DEM names and print the one they took. With GDAL 3.4 (QGIS 3.34
+  on Ubuntu 22.04), 17.0.4 no longer reads the cells of a metre DEM with heights in feet as feet.
+- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.2.0 starts over once,
   because saved checkpoints and run keys include Boann's version.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
-  `DAM_POINT_CHECK` stays `warn`, and `CULVERT_PACK_CROSSINGS` stays hidden.
+  `DAM_POINT_CHECK` stays `warn`, and `CULVERT_PACK_CROSSINGS` stays hidden. `fv2h` is still only on
+  Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`dd725b24`), and the SHA-256 of every copied file. These files
-match Boann commit `aa5485d7`. Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`f850f025`), and the SHA-256 of every copied file. These files
+match Boann commit `1fd4e8b6`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash
