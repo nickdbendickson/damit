@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_peak_dv.py (DWR_Plugins ba85d0b5, Boann 17.0.3), run by unittest through
+"""DamIT port of DamSafety Runner tests/test_boann_peak_dv.py (DWR_Plugins f850f025, Boann 17.0.4), run by unittest through
 damit_runner/tests/_dwr_registry.py. The test bodies are DamSafety's; only import paths changed."""
 """Boann 6.5.0 / Runner 3.99.0: peak depth x velocity (.maxDV).
 

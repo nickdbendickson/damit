@@ -322,7 +322,7 @@ ACC, FV1, FV2 and DG2 floods outside these cases do not move.
   Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`5b51117e`), and the SHA-256 of every copied file. These files
+the DWR_Plugins commit it was copied from (`f850f025`), and the SHA-256 of every copied file. These files
 match Boann commit `1fd4e8b6`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 

@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_review_outputs.py (DWR_Plugins 5b51117e, Boann 17.0.4). The test bodies are DamSafety's; only import paths changed. need_cpu_build is inlined: DamIT does not carry test_boann_accq.py."""
+"""DamIT port of DamSafety Runner tests/test_boann_review_outputs.py (DWR_Plugins f850f025, Boann 17.0.4). The test bodies are DamSafety's; only import paths changed. need_cpu_build is inlined: DamIT does not carry test_boann_accq.py."""
 """Regression tests for four findings of the 2026-12-24 review, on what Boann writes and conditions.
 
 - downscale (#5): pixels of the fine DEM outside the coarse grid are no data, not the edge cell's level;
