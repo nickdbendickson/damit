@@ -54,6 +54,7 @@ jobs:
           nice -n 19 python3 -m unittest -v damit_runner.tests.test_flood damit_runner.tests.test_followups \
             damit_screener.tests.test_engine2d \
             damit_runner.tests.test_rundam damit_runner.tests.test_runner_min_install \
+            damit_runner.tests.test_boann_review_outputs damit_runner.tests.test_boann_prep \
             damit_screener.tests.test_workflow tests.test_qgis_integration
 
   crest:

@@ -73,7 +73,7 @@ Hugging Face fallbacks are checked against a pinned SHA-256. No model weights ar
 [ANUGA 4.1](https://github.com/anuga-community/anuga_core) (Geoscience Australia / ANU, Apache-2.0),
 [gmsh 4.15](https://gmsh.info) (GPL-2.0-or-later), [QGIS 3.34](https://qgis.org) (GPL-2.0-or-later), all from conda-forge.
 
-**Included with DamIT Runner:** DamIT Runner 0.41.0 carries its own copy of **Boann 17.0.3** in
+**Included with DamIT Runner:** DamIT Runner 0.41.0 carries its own copy of **Boann 17.0.4** in
 [`damit_runner/boann/`](damit_runner/boann/). The copy is pinned by
 [`damit_runner/BOANN.lock`](damit_runner/BOANN.lock). Boann is proprietary, not GPL; its notice is
 [`damit_runner/BOANN_LICENSE.txt`](damit_runner/BOANN_LICENSE.txt). See

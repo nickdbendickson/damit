@@ -285,7 +285,7 @@ engineer review; R7 can take it higher). Other presets keep `judgment_class` nul
 
 ### Boann in DamIT Runner (0.41.0)
 
-DamIT Runner 0.41.0 includes **Boann 17.0.3**, updated from 16.2.0. The folder `damit_runner/boann/`
+DamIT Runner 0.41.0 includes **Boann 17.0.4**, updated from 16.2.0. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
@@ -313,7 +313,8 @@ ACC, FV1, FV2 and DG2 floods outside these cases do not move.
   outflow on FV1, FV2, `fv2h` and DG2. NIT's default arrival depth is 1 mm, as ACC's; the Runner
   always writes the arrival depth, so its maps do not change. A `.par` is read as UTF-8 first.
 - **`boann ensemble`** checks every member's deck before the first run. **`boann prep`** and
-  `condition` read the height unit the DEM names and print the one they took.
+  `condition` read the height unit the DEM names and print the one they took. With GDAL 3.4 (QGIS 3.34
+  on Ubuntu 22.04), 17.0.4 no longer reads the cells of a metre DEM with heights in feet as feet.
 - **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 16.2.0 starts over once,
   because saved checkpoints and run keys include Boann's version.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
@@ -321,8 +322,8 @@ ACC, FV1, FV2 and DG2 floods outside these cases do not move.
   Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`ba85d0b5`), and the SHA-256 of every copied file. These files
-match Boann commit `b3c8f024`. Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`5b51117e`), and the SHA-256 of every copied file. These files
+match Boann commit `1fd4e8b6`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash
