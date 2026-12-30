@@ -143,7 +143,7 @@ done
 # lockfile and vite/eslint config are build-time only.
 if [ -n "$DESK" ]; then
   mkdir -p "$OUT/damit_desk"
-  (cd "$DESK" && git ls-files app/desktop app/docs app/README.md bin damit_catalog README.md LICENSE.md) | while IFS= read -r f; do
+  (cd "$DESK" && git ls-files app/desktop app/docs app/README.md bin damit_catalog README.md LICENSE.md THIRD-PARTY-NOTICES.md) | while IFS= read -r f; do
     mkdir -p "$OUT/damit_desk/$(dirname "$f")"
     cp -p "$DESK/$f" "$OUT/damit_desk/$f" \
       || { echo "damit-desk/$f is tracked but missing from the worktree" >&2; exit 1; }

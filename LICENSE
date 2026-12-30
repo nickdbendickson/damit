@@ -21,6 +21,13 @@ DamIT is multi-licensed. There is no single license for this repository.
   LICENSES/PolyForm-Noncommercial-1.0.0.md. (Exception: the single file
   damit_ai/heim/tools/dump_damit_algorithm_help.py is GPL-3.0-or-later.)
 
+- The Crest engine core inside damit_crest (the files listed in
+  damit_crest/scripts/core-manifest.json) is the exception there. It is NOT
+  licensed under the PolyForm Noncommercial License. It is proprietary, under
+  the terms in damit_crest/ENGINE_CORE_LICENSE.txt: all rights reserved, and no
+  use, copying, modification or distribution without the copyright holder's
+  written permission.
+
 - Bundled or downloaded third-party software, models and data keep their own
   licenses (see docs/THIRD-PARTY.md).
 
