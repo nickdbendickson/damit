@@ -10,7 +10,23 @@ sampled at it.
 Attribute names are matched case-insensitively against ALIASES (first match wins); a value the
 engine needs and does not find stays None, and the method that needs it flags the gap.
 """
+import copy
 import re
+
+
+def copy_receptor(v):
+    """A copy of a receptor that a second classification may edit. Dicts, lists, tuples and sets are copied all
+    the way down. A value Python cannot copy is kept as it is: QGIS on PyQt5 reads a NULL attribute as a QVariant,
+    and copy.deepcopy refuses one ("cannot pickle 'QVariant' object"). Such values are never edited."""
+    if isinstance(v, dict):
+        return {k: copy_receptor(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, set)):
+        return type(v)(copy_receptor(x) for x in v)
+    try:
+        return copy.deepcopy(v)
+    except Exception:                                # noqa - a Qt value
+        return v
+
 
 ALIASES = {
     "type": ("type", "struct_type", "structure_type", "bldg_type", "occ_type", "category",

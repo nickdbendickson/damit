@@ -5,7 +5,7 @@ qgisMaximumVersion=4.99
 supportsQt6=True
 description=Suggested dam hazard class from existing flood rasters and receptor layers, by jurisdiction preset (FEMA 333, USBR, BIA, NRCS and 11 states) or by methods you pick. NID dams only: the dam record names the dam by its USACE National Inventory of Dams ID.
 about=One Processing tool (damit:classify) and a window. Reads maximum depth / velocity rasters (and optional DV, water surface, non-breach and arrival rasters) of a breach run made elsewhere - it does not run any model - and scores structures, roads, rail, facilities, lifelines and environmental features with the Appendix A methods of the US Dam Hazard Classification Corrected Edition (Nov 9, 2026). Every threshold, preset and label comes from the DamIT Catalog plugin (Appendix A as data; install it first). Output: the suggested class with its driving receptors and method IDs, a receptor layer styled by class and a run report with flags and citations. Informational, not a regulatory determination: the engineer of record and the regulating agency make the determination. Based on DamSafety Hazard's sampling and TM-11 charts.
-version=0.10.0
+version=0.10.1
 icon=icon.svg
 author=PierreD
 repository=https://github.com/nickdbendickson/damit
@@ -17,6 +17,8 @@ hasProcessingProvider=yes
 plugin_dependencies=DamIT Catalog
 tags=dam,hazard,classification,flood,dam safety,TM-11
 changelog=
+    0.10.1 - 2026-12-30
+      * The "The class rests on ..." checks and the review list's footprint comparison run in QGIS 3 again. They copied each receptor with copy.deepcopy, which refuses the QVariant that QGIS on PyQt5 gives for a NULL attribute, so a layer with one empty field turned the check into "lone_point_judgment skipped: TypeError: cannot pickle 'QVariant' object" in the report (found in a real damit:classify run from DamIT Desk, 2026-12-30). The copy keeps such a value as it is. No class changes: the checks are advisory.
     0.10.0 - 2026-12-25
       * A class made without a needed layer says INCOMPLETE, including the USBR / ACER TM-11 class (DWR_Plugins Hazard #807). TM-11 leaves railroads out. The Processing CLASS output and the JSON suggested_label stay the bare class word; INCOMPLETE and TM11_INCOMPLETE carry the mark. The lives in jeopardy and the class are a minimum. No class ordinal changes.
       * "The class rests on ..." checks (lone 911 points, velocity, 911 points with no USA Structures footprint) compare final classes, so a sole-access road (M8b) or a lifeline (M11a) that holds Medium is not reported as a drop to Low.

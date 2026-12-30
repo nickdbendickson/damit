@@ -180,3 +180,33 @@ def test_reviewed_rule_counts_the_reviewed_house():
                                 habitable_rule=core.RULE_REVIEWED)
     # the reviewed house holds the class without the lone 911 point
     assert "without them Low" not in (msg or ""), msg
+
+
+class _QtNull:
+    """Stands in for the QVariant that QGIS on PyQt5 gives for a NULL attribute: Python cannot copy one."""
+
+    def __reduce_ex__(self, protocol):
+        raise TypeError("cannot pickle 'QVariant' object")
+
+
+def test_a_null_attribute_from_qgis_does_not_skip_the_checks():
+    """0.10.1: the receptor copies used copy.deepcopy, which refuses a QVariant, so on QGIS 3 every check that
+    classifies a second time was reported as "skipped: TypeError: cannot pickle 'QVariant' object"."""
+    null = _QtNull()
+    lone = _lone()
+    lone["raw"] = {"ADDRESS": "1 Main St", "UNIT": null}
+    recs = [lone, home("dry", depth=0.0)]
+    res, cfg, runs = _run(recs)
+    items = J.apply(res, CAT, cfg, runs, charts=CHARTS)
+    assert not [i for i in items if "skipped" in i["message"]], items
+    assert any("The class rests on 1 911 address point(s)" in i["message"] for i in items), items
+    assert lone["raw"]["UNIT"] is null and runs[0]["receptors"][0] is lone
+
+
+def test_copy_receptor_copies_containers_and_keeps_what_cannot_be_copied():
+    null = _QtNull()
+    r = {"id": "a", "raw": {"X": null, "n": [1, {"k": (2, 3)}]}, "cells": [(1.0, 2.0)], "tags": {"t"}}
+    c = R.copy_receptor(r)
+    assert c == r and c is not r
+    assert c["raw"] is not r["raw"] and c["raw"]["n"][1] is not r["raw"]["n"][1] and c["cells"] is not r["cells"]
+    assert c["raw"]["X"] is null and c["tags"] == {"t"} and c["raw"]["n"][1]["k"] == (2, 3)

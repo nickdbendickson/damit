@@ -1,4 +1,4 @@
-# DamIT Hazard 0.10.0
+# DamIT Hazard 0.10.1
 
 A QGIS plugin (3.28 – 4.x, Qt5 and Qt6) that suggests a dam hazard class from existing flood
 rasters and receptor layers. It uses the methods, modifiers and jurisdiction presets in

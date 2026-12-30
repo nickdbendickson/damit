@@ -18,7 +18,7 @@ A structure an engineer already ruled on (habitable_review.json: reviewed_habita
 Nothing here changes the class: the list is advisory. The engineer rules with damit:reviewhabitable (habitable yes /
 no, occupancy, vintage), and the next classify reads that ruling.
 """
-import copy
+from .receptors import copy_receptor
 
 OFFSET_SEARCH_M = 30.0        # footprint looked for around a point that is not on one
 DEPTH_DIFF_FT = 1.0           # point vs footprint depth difference worth a look
@@ -96,14 +96,14 @@ def alt_runs(runs, flagged_ids):
         recs = []
         for r in run.get("receptors") or []:
             if r.get("id") in ids and r.get("footprint_alt"):
-                r2 = copy.deepcopy(r)
+                r2 = copy_receptor(r)
                 for k in HYD_KEYS:
                     if k in r2["footprint_alt"]:
                         r2[k] = r2["footprint_alt"][k]
                 recs.append(r2)
                 n += 1
             else:
-                recs.append(copy.deepcopy(r))
+                recs.append(copy_receptor(r))
         run2 = dict(run)
         run2["receptors"] = recs
         out.append(run2)
