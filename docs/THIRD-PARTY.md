@@ -35,6 +35,8 @@ published methods implemented in DamIT's own code and cited in each run report.
 
 ## DamIT Crest desktop app
 
+Crest's own code is PolyForm Noncommercial, except its engine core, which is proprietary
+([`damit_crest/ENGINE_CORE_LICENSE.txt`](../damit_crest/ENGINE_CORE_LICENSE.txt)). It is built with:
 pywebview (BSD-3-Clause), React (MIT), Leaflet (BSD-2-Clause), leaflet-draw (MIT), react-leaflet (Hippocratic-2.1),
 proj4js (MIT), geotiff.js (MIT), fflate (MIT), zustand (MIT), TanStack Table (MIT), lucide (ISC),
 html-to-image (MIT), Tailwind CSS (MIT), Vite (MIT), PyInstaller (GPL-2.0 with bootloader exception). Exact versions:

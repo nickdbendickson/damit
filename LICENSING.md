@@ -23,12 +23,21 @@ and no use, copying, modification or distribution without the copyright holder's
 The GPL applies to the Runner's own files; it does not apply to, and does not relicense, Boann. A
 DamIT Runner zip that carries that folder keeps those terms.
 
+**Exception inside `damit_crest/`:** the Crest engine core, the files listed in
+[`damit_crest/scripts/core-manifest.json`](damit_crest/scripts/core-manifest.json), is **proprietary**, not PolyForm. It
+is the same engine, byte for byte, as in the proprietary [DamIT Desk](https://github.com/nickdbendickson/damit-desk). Its
+terms are in [`damit_crest/ENGINE_CORE_LICENSE.txt`](damit_crest/ENGINE_CORE_LICENSE.txt): all rights reserved, and no use,
+copying, modification or distribution without the copyright holder's written permission. The rest of `damit_crest/` stays
+PolyForm Noncommercial. The app does not run without the engine core, so running or sharing a current copy of Crest needs
+that permission too. Copies published before this notice keep the PolyForm terms they came with.
+
 ## What this means in practice
 
 - You can run, study, modify and redistribute the **plugins** freely, including commercially, but any
   distribution must stay open-source under the GPL (no closed-source forks). Because PierreD holds
   the copyright, he may additionally offer commercial licenses for them.
-- You may **not** use **Crest** or the **AI tools** for a commercial purpose without permission.
+- You may **not** use the **AI tools**, or the parts of **Crest** outside its engine core, for a commercial purpose
+  without permission. The **Crest engine core** needs written permission for any use.
 - Every **bundled or downloaded third-party component** (Boann, LISFLOOD-FP, gmsh, QGIS, ANUGA, the Ollama models,
   npm/pip packages, data sources) keeps **its own license**. DamIT's licenses never override them. See
   [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md).
