@@ -211,6 +211,14 @@ def inflow_cells(dem, inflow_xy, line=None):
     return cells
 
 
+def nodata_edge_letters(data):
+    """The edges of the grid `data` (row 0 at the top) whose every cell is NoData (not finite, or the NODATA
+    value), e.g. ("N", "W")."""
+    v = np.isfinite(data) & (np.asarray(data) > NODATA + 1)
+    return tuple(e for e, cells in (("N", v[0, :]), ("S", v[-1, :]), ("E", v[:, -1]), ("W", v[:, 0]))
+                 if not cells.any())
+
+
 def write_inputs(workdir, dem, inflow_xy, hydrograph, sim_time_s, manning_n=0.05, arrival_depth_m=0.03048,
                  name="run", inflow_line=None, massint_s=300.0, initial_tstep_s=10.0, cells=None):
     """<name>.dem.asc / .bci / .bdy / .par in local coordinates (lower-left at 0, 0), as the DamSafety Runner
@@ -226,8 +234,14 @@ def write_inputs(workdir, dem, inflow_xy, hydrograph, sim_time_s, manning_n=0.05
         for rr, cc in cells:
             px, py = local.xy(rr, cc)
             f.write("P {:.3f} {:.3f} QVAR breach\n".format(px, py))
+        # 0.41.1: an edge whose every cell is NoData gets no line (a wall). The screening clip is a corridor with
+        # NoData outside it, so whole sides are NoData, and Boann refuses a FREE line that covers no valid edge cell
+        # (bc9.load_boundaries, in DamIT since Runner 0.23.0); no water can cross such an edge anyway. The Runner's
+        # own decks have done this since 0.33.0 (core/lisflood.nodata_edge_letters, DamSafety Runner 3.167.0).
+        skip = nodata_edge_letters(local.data)
         for edge, lo, hi in (("N", xmin, xmax), ("S", xmin, xmax), ("E", ymin, ymax), ("W", ymin, ymax)):
-            f.write("{} {:.3f} {:.3f} FREE\n".format(edge, lo, hi))
+            if edge not in skip:
+                f.write("{} {:.3f} {:.3f} FREE\n".format(edge, lo, hi))
     t, q = hydrograph.resampled(30.0)
     n = len(cells)
     with open(os.path.join(workdir, name + ".bdy"), "w", encoding="utf-8") as f:
