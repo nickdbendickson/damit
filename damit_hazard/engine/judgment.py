@@ -5,10 +5,9 @@ sole-access road (M8b) or a lifeline (M11a) that holds the class still holds it 
 lone 911 points, or on another velocity basis. DamIT has no DamSafety extra_criteria raise;
 those catalog methods are the DamIT equivalent (DWR_Plugins PR #807).
 """
-import copy
-
 from . import core
 from . import tm11 as TM
+from .receptors import copy_receptor
 
 VEL_KEY_P95 = "p95"
 VEL_KEY_DEPTH = "depth"
@@ -18,7 +17,7 @@ def _copy_runs(runs):
     out = []
     for run in runs:
         r = dict(run)
-        r["receptors"] = [copy.deepcopy(x) for x in (run.get("receptors") or [])]
+        r["receptors"] = [copy_receptor(x) for x in (run.get("receptors") or [])]
         out.append(r)
     return out
 
