@@ -414,6 +414,49 @@ class BdyTimesIncrease(unittest.TestCase):
         self.assertIn("3960.0000", printed)
         self.assert_increasing([float(v) for v in printed], "run.bdy")
 
+    def test_an_all_nodata_edge_gets_no_free_line_and_boann_loads_the_deck(self):
+        """0.41.1 (desk test on Boann 17.0.4, 2026-12-30): the screening clip is a corridor with NoData outside it,
+        so whole sides of the grid are NoData. The deck listed all four sides FREE and Boann stopped the screening
+        flood with "run.bci line 3: the N edge line covers no valid edge cell". Such a side now gets no line (a
+        wall); a side that is only partly NoData keeps its line."""
+        import numpy as np
+        from damit_runner.core.metalflood import bc9
+        from damit_runner.flood import lisflood as LF, screen as SC
+        from damit_runner.flood.geom import Grid
+        z = np.full((8, 8), 100.0)
+        z[:2, :] = np.nan                      # the north side: all NoData
+        z[:, 0] = LF.NODATA                    # the west side: all NoData, given as the NoData value
+        z[5:, -1] = np.nan                     # the east side: partly NoData, keeps its line
+        grid = Grid(z, 0.0, 240.0, 30.0)
+        self.assertEqual(LF.nodata_edge_letters(z), ("N", "W"))
+        t_s, q = self.hydro_2801()
+        with tempfile.TemporaryDirectory() as d:
+            LF.write_inputs(d, grid, grid.xy(4, 4), SC._Hydro(t_s, q), 7200.0, cells=[(4, 4)])
+            bci, bdy = os.path.join(d, "run.bci"), os.path.join(d, "run.bdy")
+            with open(bci, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertEqual(sorted(ln.split()[0] for ln in lines if ln.endswith("FREE")), ["E", "S"])
+            valid = np.isfinite(z) & (z > LF.NODATA + 1)
+            g = bc9.Grid(8, 8, 30.0, 0.0, 0.0, valid)
+            bc9.load_boundaries(bci, bdy, g)                         # Boann takes the deck
+            with open(bci, "a", encoding="utf-8") as f:              # the deck as 0.41.0 wrote it
+                f.write("N 0.000 240.000 FREE\n")
+            with self.assertRaises(bc9.DeckError) as err:
+                bc9.load_boundaries(bci, bdy, g)
+            self.assertIn("covers no valid edge cell", str(err.exception))
+
+    def test_a_grid_with_ground_on_every_side_keeps_its_four_free_lines(self):
+        import numpy as np
+        from damit_runner.flood import lisflood as LF, screen as SC
+        from damit_runner.flood.geom import Grid
+        grid = Grid(np.full((8, 8), 100.0), 0.0, 240.0, 30.0)
+        t_s, q = self.hydro_2801()
+        with tempfile.TemporaryDirectory() as d:
+            LF.write_inputs(d, grid, grid.xy(4, 4), SC._Hydro(t_s, q), 7200.0, cells=[(4, 4)])
+            with open(os.path.join(d, "run.bci"), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        self.assertEqual([ln.split()[0] for ln in lines if ln.endswith("FREE")], ["N", "S", "E", "W"])
+
 
 if __name__ == "__main__":
     unittest.main()
