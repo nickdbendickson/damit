@@ -142,9 +142,9 @@
    "from": "DamSafety_Finder/core/water.py"
   },
   "damit_finder/finder.py": {
-   "diff": "c12aef19cb8a0e72037d6df1e3cc62c788f2608108bdb3494ec7221be4c5bdef",
+   "diff": "f38754935f4f3e3c08e2a0bdfa6f4ce0c01e6548eee08e2ce7dc3906808885d1",
    "from": "DamSafety_Finder/finder.py",
-   "note": "XML is read with the stdlib parser; DamIT does not import DamSafety Core's safe_xml. Finder VERSION is 0.8.0 (DamSafety Finder metadata 0.8.0; its finder.py still says 0.7.4)."
+   "note": "XML is read with the stdlib parser; DamIT does not import DamSafety Core's safe_xml. Finder VERSION is 0.9.0 (DamSafety Finder metadata 0.9.0; its finder.py still says 0.7.4)."
   },
   "damit_finder/plugin.py": {
    "diff": "74061eb6c9abb0f89fa8887458f9de0d13188f867f0d0ff5fda8049a55b6d3fb",
@@ -647,7 +647,7 @@
    "note": "douglas_peucker is imported from flood.geom, not flood.terrain."
   },
   "damit_runner/wizard_logic.py": {
-   "diff": "3a93e0c28cbe5a63338ee63a7c533834b11314fac94caaa42d621a7da9c03b82",
+   "diff": "2f86dd5d8ff3cc35375a53ff82e53d8236f22546bab67b546d996f22b9161f3e",
    "from": "DamSafety_Runner/wizard_logic.py",
    "note": "LISFLOOD-FP is the default engine and shock-capturing is index 3; 10 m starting cell; no ND rule or offline pack wording; adds download_cell_m; the model page checks the engine that was chosen, and the Final run sends the FV1 index. build_rundam_params still uses the parameter names of DamSafety's run tool. elev_datum_from_inventory reads compat.vdatum."
   },
@@ -665,5 +665,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "dd725b24bf70720dee09f29a8e8bc15002af403e"
+ "synced_to": "329ce9146f1382ae9880d036ebc635878d0d8a38"
 }

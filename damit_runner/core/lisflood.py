@@ -1438,7 +1438,7 @@ def raise_crest(dem, crest_xy, inflow_xy, top_m, length_m=200.0, width_m=12.0,
     data[raise_mask] = top_m
     return int(np.count_nonzero(raise_mask))
 
-def breaklines_on_grid(st, dem_real):
+def breaklines_on_grid(st, dem_real, cancel=None):
     """3.154.0: the Boann breaklines of st that go into a deck on dem_real's grid: those that
     meet it (boann_breaklines.on_grid, Boann's own test, border included). Boann gives a line
     that misses the grid no crest face; since Boann 14.1.0 it stops a deck none of whose lines
@@ -1455,7 +1455,7 @@ def breaklines_on_grid(st, dem_real):
     from . import boann_breaklines as blmod
     if not blmod.takes(getattr(st, "exe", None)):
         return []
-    on = blmod.on_grid(bls, dem_real.bounds)
+    on = blmod.on_grid(bls, dem_real.bounds, cancel=cancel)
     st.breaklines_written = (len(on), len(bls))
     return on
 
@@ -1483,7 +1483,10 @@ def nodata_edges_message(st):
                 "have" if len(edges) > 1 else "has", "they are" if len(edges) > 1 else "it is"))
 
 
-def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflow_line=None):
+def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflow_line=None,
+                 cancel=None):
+    if cancel is not None and cancel():
+        raise Cancelled("cancelled")
     os.makedirs(workdir, exist_ok=True)
     tb = getattr(st, "terrain_breach", None)
     cells = inflow_cells(dem_real, inflow_xy, inflow_line) if tb is None else []
@@ -1624,10 +1627,13 @@ def write_inputs(workdir, dem_real, inflow_xy, hydrograph, st, name="run", inflo
         write_boann_culvert_file(os.path.join(workdir, name + ".culvert"), cvs,
                                  dem_real.x0, dem_real.yll)
         lines.append("culvertfile {}.culvert".format(name))
-    on = breaklines_on_grid(st, dem_real)              # 3.153.0: Boann breaklines
+    if cancel is not None and cancel():
+        raise Cancelled("cancelled")
+    on = breaklines_on_grid(st, dem_real, cancel=cancel)  # 3.153.0: Boann breaklines
     if on:
         from . import boann_breaklines as blmod
-        blmod.write(os.path.join(workdir, name + ".breakline"), on, dem_real.x0, dem_real.yll)
+        blmod.write(os.path.join(workdir, name + ".breakline"), on, dem_real.x0, dem_real.yll,
+                    cancel=cancel)
         lines.append("breaklinefile {}.breakline".format(name))
     storm = getattr(st, "storm", None)
     if storm:                                          # 3.147.0: rain on the grid + losses
