@@ -283,36 +283,31 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.42.0)
+### Boann in DamIT Runner (0.43.1)
 
-DamIT Runner 0.42.0 includes **Boann 17.0.5**, updated from 17.0.4. The folder `damit_runner/boann/`
+DamIT Runner 0.43.1 includes **Boann 17.0.6**, updated from 17.0.5. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
-**Boann runs to do again.** Only floods on FV1, quadtree FV1, DG2 or sub-grid FV that run down a steep
-valley and out through the edge of the model, if the depths near that edge matter. Where the water was
-still speeding up at a FREE edge, a false spike stood in the cells behind it (8 m of water let go on a
-2 % slope: 12.35 m on FV1 where it is 5.02 m). DG2 could also make water at such an edge at the foot of
-a 20 to 30 % slope. LISFLOOD-FP, ANUGA, ACC, quadtree ACC, NIT and FV2 floods do not move.
+**No flood moves.** ACC, FV1, FV2, DG2, NIT, LISFLOOD-FP and ANUGA floods are as they were.
 
-Runs last made before Runner 0.41.0 (Boann 16.2.0 or older) have a longer list: see 0.41.0 in the
-`changelog` of [`damit_runner/metadata.txt`](../damit_runner/metadata.txt).
+Runs last made before Runner 0.42.0 (Boann 17.0.4 or older) have a longer list: see 0.42.0 and 0.41.0
+in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/metadata.txt).
 
-**Other changes since 17.0.4**
+**Other changes since 17.0.5**
 
-- **Boann's command line:** a slip in `extent_depths`, `arrival_bands` or `arrival_depths`, and a
-  `--stats-json` path that cannot be written, now stop before the solve and not after it. A reservoir
-  with `"tailwater": "grid"` whose tailwater point is on ground as high as the pool stops and says where
-  to put the point; it used to end with no outflow and no warning.
-- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 17.0.4 starts over once,
+- **Boann's command line:** a run whose maps or `run.json` failed used to end with the `--stats-json`
+  error when that file could not be written either. It now ends with the products' error, and names
+  the statistics file on a line of its own before it.
+- **Unfinished runs:** a dam run or Monte Carlo study begun under Boann 17.0.5 starts over once,
   because saved checkpoints and run keys include Boann's version.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
   `DAM_POINT_CHECK` stays `warn`, and `CULVERT_PACK_CROSSINGS` stays hidden. `fv2h` is still only on
   Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`3b64f21d`), and the SHA-256 of every copied file. These files
-match Boann commit `47dba376`. Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`f36eefd0`), and the SHA-256 of every copied file. These files
+match Boann commit `52fb19f9`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash
