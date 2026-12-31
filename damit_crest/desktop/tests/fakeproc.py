@@ -8,7 +8,6 @@ fake is a .cmd that runs the same script with this Python.
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 
