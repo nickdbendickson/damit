@@ -28,7 +28,7 @@ from damit_desktop.algorithms import (  # noqa: E402
     load_config,
 )
 from damit_desktop.handoff import resolved_failure_mode, write_dam_folder  # noqa: E402
-from fakeproc import pin_home, write_exe  # noqa: E402
+from fakeproc import write_exe  # noqa: E402
 
 # The parameter lists of the published DamIT algorithms: damit_screener / damit_runner 0.2.0 (rundam launches the
 # model with the DamSafety Runner's parameters) and damit_hazard's damit:classify. FAKE_STYLE=nd gives rundam an
