@@ -66,7 +66,7 @@ jobs:
           # the image's Python has numpy and GDAL; the Finder engine also needs scipy
           python3 -c "import scipy" 2>/dev/null || python3 -m pip install -q "numpy<2" scipy
           export QGIS_CUSTOM_CONFIG_PATH="$(mktemp -d)"
-          python3 -m unittest -v damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis
+          python3 -m unittest -v damit_finder.tests.test_core damit_finder.tests.test_ponds damit_finder.tests.test_finder damit_finder.tests.test_qgis
 
   qgis-4:
     # The Qt6 / QGIS 4 / numpy 2 leg (metadata.txt allows qgisMaximumVersion=4.99): conda-forge's qgis
@@ -106,7 +106,7 @@ jobs:
                      damit_pmp.tests.test_temporal_zip damit_pmp.tests.test_gis_rain damit_pmp.tests.test_anuga_rain \
                      damit_pmp.tests.test_watershed damit_pmp.tests.test_temporal_storm damit_pmp.tests.test_lisflood_rain \
                      damit_pmp.tests.test_green_ampt damit_core.tests.test_suite_settings \
-                     damit_finder.tests.test_core damit_finder.tests.test_finder damit_finder.tests.test_qgis; do
+                     damit_finder.tests.test_core damit_finder.tests.test_ponds damit_finder.tests.test_finder damit_finder.tests.test_qgis; do
             echo "::group::$mod"
             python -m unittest -v "$mod" || { rc=$?; failed="$failed $mod(exit $rc)"; }
             echo "::endgroup::"
