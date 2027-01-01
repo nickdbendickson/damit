@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_free_edge.py (DWR_Plugins 8581bea1, Boann 17.0.11), run by unittest through
+"""DamIT port of DamSafety Runner tests/test_boann_free_edge.py (DWR_Plugins 4128eb5b, Boann 17.0.11), run by unittest through
 damit_runner/tests/_dwr_registry.py. The test bodies are DamSafety's; only import paths changed."""
 """Boann 14.0.0: a river leaves the grid through a FREE edge at its normal depth on every HLLC solver.
 
