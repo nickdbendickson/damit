@@ -343,9 +343,9 @@
    "note": "Docstring does not name DamSafety Screening's tool id. DamIT asks 3DEP for NoData instead of 0 m where it has no ground, checks the dam point and every tile, stops on a box with no ground, keeps all tiles on one grid, and removes the tiles at the end or on cancel."
   },
   "damit_runner/core/dem_refill.py": {
-   "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
+   "diff": "b310cbd374623816a1a7d8769d161e701cae94909d00738cc18636238a2aae5d",
    "from": "DamSafety_Runner/core/dem_refill.py",
-   "note": "DamIT uses compat.netproxy/gdalsafe; PatchedTerrain.read re-raises Cancelled (3.206.0)."
+   "note": "DamIT uses compat.netproxy/gdalsafe; PatchedTerrain.read re-raises Cancelled (3.206.0). 3.212.0 check_tile looks at valid cells only."
   },
   "damit_runner/core/dem_zunit.py": {
    "diff": "",
@@ -662,5 +662,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "97ebf1e4cea010f980631a2a896fae6316b42f68"
+ "synced_to": "ca94854b279cb8805c20e64a9897ae3078f5caed"
 }

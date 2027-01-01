@@ -92,6 +92,26 @@ class GpuEngineChoice(unittest.TestCase):
                     LF.run(wd, par, "gpu", max_wall_s=600.0)
                 self.assertIn(part, str(cm.exception))
 
+    def test_autocrest_is_not_a_run_tool_option(self):
+        # Boann 17.1.0: autocrest is off unless a hand-written deck names it. DamIT Runner and
+        # Screener do not write the word (same as DWR_Plugins Runner / Screening). Read as text:
+        # algorithms/engine.py imports qgis.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        eng = os.path.join(root, "algorithms", "engine.py")
+        with open(eng, encoding="utf-8") as fh:
+            src = fh.read()
+        i = src.index("FLOOD_ENGINES = ")
+        self.assertIn('"lisflood"', src[i:i + 80])
+        self.assertTrue(src[i:i + 40].startswith('FLOOD_ENGINES = ("lisflood"'))
+        for rel in ("algorithms/engine.py", "core/lisflood.py", "flood/lisflood.py",
+                    "wizard_logic.py",
+                    os.path.join("..", "damit_screener", "core", "steps.py")):
+            path = os.path.normpath(os.path.join(root, rel))
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            self.assertNotIn("autocrest", text, rel)
+            self.assertNotIn("AUTOCREST", text, rel)
+
 
 # The vendored copy's provenance (BOANN.lock) is tests/test_boann_lock.py (DamIT Runner 0.11.0).
 
