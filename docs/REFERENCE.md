@@ -283,9 +283,9 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.44.0)
+### Boann in DamIT Runner (0.45.0)
 
-DamIT Runner 0.44.0 includes **Boann 17.0.11**, updated from 17.0.5. The folder `damit_runner/boann/`
+DamIT Runner 0.45.0 includes **Boann 17.0.11**, updated from 17.0.5. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
