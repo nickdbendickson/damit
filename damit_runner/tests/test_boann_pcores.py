@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_pcores.py (DWR_Plugins c86ba915, Runner 3.93.0 / Boann 6.0.0), run by
+"""DamIT port of DamSafety Runner tests/test_boann_pcores.py (DWR_Plugins ca94854b, Boann 17.1.4), run by
 unittest through damit_runner/tests/_dwr_registry.py. The test bodies are DamSafety's; only import paths
 changed."""
 """Runner 3.89.0 / Boann 5.4.1: on Apple silicon the CPU build uses the performance cores only
@@ -7,8 +7,10 @@ unless DAMSAFETY_MF_THREADS says otherwise (backends.default_threads / threads_w
 - boann_cpu_threads_default_to_the_performance_cores: the choice from the core counts, the
   environment variable over it, and the CPU backend reporting what it got.
 - boann_cpu_build_gives_the_same_answer_on_any_core_count: the reason the default can change
-  freely: every solver's result files are byte-identical on 1, 3 and 4 cores (FV1, FV2, DG2 and
-  sub-grid FV run the static row split; ACC's dry-cell skip is tested in test_boann_dry_skip)."""
+  freely: every solver's result files are byte-identical on 1, 3 and 4 cores. FV1, FV2, fv2h,
+  DG2 and ACC give each core a block of rows and let it take rows from the others (mf_rows,
+  Boann 17.1.3; which threads that calls is test_boann_cpu_rows); the sub-grid solvers run
+  OpenMP's own split of the rows."""
 import filecmp
 import os
 import shutil
@@ -94,7 +96,7 @@ def boann_cpu_build_gives_the_same_answer_on_any_core_count():
     _need_omp_build()
     d = tempfile.mkdtemp(prefix="boann_pcores_")
     try:
-        for solver in ("fv", "fv2", "fv2h", "dg2", "subfv", "subli"):
+        for solver in ("acc", "fv", "fv2", "fv2h", "dg2", "subfv", "subli"):
             runs = []
             for threads in ("1", "3", "4"):
                 f = os.path.join(d, solver, threads)
@@ -107,7 +109,7 @@ def boann_cpu_build_gives_the_same_answer_on_any_core_count():
             (_t1, s1, f1) = runs[0]
             for threads, st, f in runs[1:]:
                 assert st["steps"] == s1["steps"], (solver, threads)
-                for ext in ("max", "maxVc", "inittm", "maxtm", "mxe", "mass"):
+                for ext in ("max", "maxVc", "maxDV", "inittm", "maxtm", "mxe", "mass"):
                     a = os.path.join(f1, "results", "run." + ext)
                     b = os.path.join(f, "results", "run." + ext)
                     assert filecmp.cmp(a, b, shallow=False), \

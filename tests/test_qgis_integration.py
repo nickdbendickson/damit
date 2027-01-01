@@ -229,8 +229,12 @@ class Integration(unittest.TestCase):
             d = a.parameterDefinition("CULVERT_PACK_CROSSINGS")
             self.assertIsNotNone(d, tool)
             self.assertIs(d.defaultValue(), True, tool)
+            soils = a.parameterDefinition("STORM_SOILS")
+            self.assertIsNotNone(soils, tool)
+            self.assertIs(soils.defaultValue(), False, tool)
             hidden = [p.name() for p in a.parameterDefinitions() if bool(p.flags() & QC.FLAG_HIDDEN)]
-            self.assertEqual(hidden, ["CULVERT_PACK_CROSSINGS"], tool)       # this switch and nothing else
+            # pack lookups DamIT does not have: crossings (0.38.1) and storm soils (0.45.0)
+            self.assertEqual(hidden, ["CULVERT_PACK_CROSSINGS", "STORM_SOILS"], tool)
             # the values each tool cannot run without, so that QGIS's own check of a whole dictionary can pass
             need = {"DEM": dem, "DAMS_FOLDER": folder}
             need.update({"DAMS": dams} if a.parameterDefinition("DAMS") is not None else {"DAM_ID": "ND00009"})

@@ -194,8 +194,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "890e3ffa29115a6bf80b8fd03c29d73cf1e5ca322c802366a917c1c847187a48",
-   "from": "DamSafety_Runner/algorithms.py"
+   "diff": "a5f43c33e190b72d9936ff024b43992dfc3af1bf0c840f8c347dc05759a497b4",
+   "from": "DamSafety_Runner/algorithms.py",
+   "note": "DamIT tool ids, hidden CULVERT_PACK_CROSSINGS, hidden STORM_SOILS (no pack_file/nlcd_raster), DAM_POINT_CHECK warn, 10 m starting cell, LISFLOOD-FP default engine."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -342,8 +343,9 @@
    "note": "Docstring does not name DamSafety Screening's tool id. DamIT asks 3DEP for NoData instead of 0 m where it has no ground, checks the dam point and every tile, stops on a box with no ground, keeps all tiles on one grid, and removes the tiles at the end or on cancel."
   },
   "damit_runner/core/dem_refill.py": {
-   "diff": "a1ae2fb8d6385c626a161de9584ebd88c5ef2d1b6900eeb1c52f6bffcdccab43",
-   "from": "DamSafety_Runner/core/dem_refill.py"
+   "diff": "b310cbd374623816a1a7d8769d161e701cae94909d00738cc18636238a2aae5d",
+   "from": "DamSafety_Runner/core/dem_refill.py",
+   "note": "DamIT uses compat.netproxy/gdalsafe; PatchedTerrain.read re-raises Cancelled (3.206.0). 3.212.0 check_tile looks at valid cells only."
   },
   "damit_runner/core/dem_zunit.py": {
    "diff": "",
@@ -368,8 +370,9 @@
    "note": "F21: drop adequacy.py cross-refs after orphan cleanup"
   },
   "damit_runner/core/gdal_io.py": {
-   "diff": "daac726b0a079f12b1e91d4560338b72a492905de6a80717fdb9ec1e7669ab09",
-   "from": "DamSafety_Runner/core/gdal_io.py"
+   "diff": "0141a7d5df07c3f3f2b8a484ef5332fd31717ed8ec7fe1615c540d95473dbd20",
+   "from": "DamSafety_Runner/core/gdal_io.py",
+   "note": "DamIT uses GetProjection and compat.gdalsafe; warp Cancel (3.206-3.211) is ported. pump_gui_events uses qgis.PyQt only (no direct PyQt5/PyQt6)."
   },
   "damit_runner/core/geom2d.py": {
    "diff": "",
@@ -587,8 +590,9 @@
    "from": "DamSafety_Runner/core/stoprule.py"
   },
   "damit_runner/core/storm_grid.py": {
-   "diff": "",
-   "from": "DamSafety_Runner/core/storm_grid.py"
+   "diff": "ec5825fd4ccdc82be975ada91439f051550c2ef8bfd3db75c2d31c744b736152",
+   "from": "DamSafety_Runner/core/storm_grid.py",
+   "note": "DamIT compat.suitedata has no pack_file/nlcd_raster; soils lookup is getattr and a missing layer stops the run."
   },
   "damit_runner/core/structures.py": {
    "diff": "5ee1f6ab80ba8e64d6336cb57ed4355b69dd128c9aeaf6a2250a9347e246ab9e",
@@ -600,7 +604,7 @@
    "from": "DamSafety_Runner/core/td39.py"
   },
   "damit_runner/core/terrain.py": {
-   "diff": "ed459020820f4926b4219fdf4b0ce0a77b3e0d97c4a2c1c5c362241693bf5808",
+   "diff": "",
    "from": "DamSafety_Runner/core/terrain.py"
   },
   "damit_runner/core/terrain_breach.py": {
@@ -631,7 +635,7 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "a662475891a6ebb228733a0725d738c74a26a2896820419db07513d3854f69cc",
+   "diff": "b0fd207e20945c0cf03b06aea4311c87c0a6063e0da61ffca9433cca1678dfe1",
    "from": "DamSafety_Runner/core/workflow.py"
   },
   "damit_runner/flood/breach.py": {
@@ -658,5 +662,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "4128eb5b7735565f21620247aed30485bd7a4f3c"
+ "synced_to": "ca94854b279cb8805c20e64a9897ae3078f5caed"
 }

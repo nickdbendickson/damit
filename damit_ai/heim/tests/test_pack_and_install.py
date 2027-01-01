@@ -145,6 +145,7 @@ class TestAlgorithmHelp(StrictCase):
         gotchas = kb.split("## Processing-provider gotchas", 1)[1]
         self.assertIn("`CULVERT_PACK_CROSSINGS`", gotchas)
         self.assertIn("`CULVERT_INVENTORY`", gotchas)
+        self.assertIn("`STORM_SOILS`", gotchas)
 
     @unittest.skipUnless(HAVE_QGIS, "QGIS Python bindings (the CI qgis job)")
     def test_the_dump_leaves_a_hidden_parameter_out(self):

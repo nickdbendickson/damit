@@ -18,7 +18,7 @@ at install time; **"runtime"** means you install or download it yourself. Each p
 
 | Project | Source | License | How it arrives |
 |---|---|---|---|
-| Boann 17.0.11 (DamIT Runner 0.44.0; pinned by [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock)) | [nickdbendickson/boann](https://github.com/nickdbendickson/boann) (vendored from DamSafety Core in [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins); commit `1ecc594c`) | Proprietary — see [`damit_runner/BOANN_LICENSE.txt`](../damit_runner/BOANN_LICENSE.txt) | in repo (`damit_runner/boann/`; the DamIT Runner zip carries that folder and the license notice) |
+| Boann 17.1.4 (DamIT Runner 0.46.0; pinned by [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock)) | [nickdbendickson/boann](https://github.com/nickdbendickson/boann) (vendored from DamSafety Core in [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins); commit `70a336e5`) | Proprietary — see [`damit_runner/BOANN_LICENSE.txt`](../damit_runner/BOANN_LICENSE.txt) | in repo (`damit_runner/boann/`; the DamIT Runner zip carries that folder and the license notice) |
 | LISFLOOD-FP 8.3 | University of Bristol, [Zenodo 13121119](https://zenodo.org/records/13121119) | GPL-3.0 | installed (binary built from the official source with `scripts/patch_lisflood.py`, the DamSafety `inittm_depth` patch; LICENSE and source shipped beside it) |
 | ANUGA 4.1 | [anuga-community/anuga_core](https://github.com/anuga-community/anuga_core) | Apache-2.0 | installed (conda-forge) |
 | gmsh 4.15 | [gmsh.info](https://gmsh.info) | GPL-2.0-or-later | installed (conda-forge) |
