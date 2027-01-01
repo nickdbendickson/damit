@@ -1,9 +1,10 @@
 """Runner 3.210.0: the storm's curve numbers or soil textures from the soils and land cover layers
 (core/storm_grid.py, storm_losses "soils").
 
-Off by default. On, every cell's value is the one Boann's own tables give for the layers at that
-place, the single value fills the gaps, open water takes no water in, a missing layer stops the
-run at its start, and Boann reads the grids: a uniform layer gives the flood of the single value."""
+Off by default. DamIT hides the Processing checkbox (no pack_file / nlcd_raster). On, every
+cell's value is the one Boann's own tables give for the layers at that place, the single
+value fills the gaps, open water takes no water in, a missing layer stops the run at its
+start, and Boann reads the grids: a uniform layer gives the flood of the single value."""
 import os
 import shutil
 import tempfile
@@ -92,6 +93,20 @@ def runner_storm_soils_off_and_checked():
     st = workflow.RunSettings()
     sg.prepare(st)                                   # no storm: nothing looked for
     assert st.storm_losses == {}
+
+
+@test
+def runner_storm_soils_switch_is_hidden_because_damit_has_no_pack():
+    """The Processing checkbox only sets soils=True (the pack). DamIT has no pack_file /
+    nlcd_raster, so the switch is hidden like CULVERT_PACK_CROSSINGS. A settings table can
+    still name rasters; that path is what soils_paths tests below."""
+    from damit_runner.compat import suitedata as SD
+    assert not hasattr(SD, "pack_file") and not hasattr(SD, "nlcd_raster")
+    path = os.path.join(os.path.dirname(__file__), "..", "algorithms", "engine.py")
+    with open(path, encoding="utf-8") as fh:
+        src = fh.read()
+    i = src.index('self._bool("STORM_SOILS"')
+    assert "hidden=True" in src[i:i + 220]
 
 
 @test

@@ -194,9 +194,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "6fe67dd836c91694904bbc3ab59ada3f5542e00046a6c68b678d5bc47cceaa0e",
+   "diff": "a5f43c33e190b72d9936ff024b43992dfc3af1bf0c840f8c347dc05759a497b4",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT tool ids, hidden CULVERT_PACK_CROSSINGS, DAM_POINT_CHECK warn, 10 m starting cell, LISFLOOD-FP default engine; STORM_SOILS is advanced and off."
+   "note": "DamIT tool ids, hidden CULVERT_PACK_CROSSINGS, hidden STORM_SOILS (no pack_file/nlcd_raster), DAM_POINT_CHECK warn, 10 m starting cell, LISFLOOD-FP default engine."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",

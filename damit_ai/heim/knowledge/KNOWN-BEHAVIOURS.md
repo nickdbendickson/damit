@@ -237,8 +237,11 @@ hand-offs are optional). Keys are the package short names (`ndhazard`, `ndbreach
   `estimate`): DamIT Runner cannot read crossing points from an offline pack (that lookup is
   DamSafety's), so the switch does nothing there, on or off. To use SARP / USGS stream
   crossing points in a DamIT run, name their GeoPackages in `CULVERT_INVENTORY` (separated by
-  `;;`). `damchain` checks option names against `qgis_process help`, so it refuses the hidden
-  name.
+  `;;`). 0.45.0 hides `STORM_SOILS` the same way (`damit_run:rundam` and those four tools):
+  the checkbox only asks the offline pack for USDA soils and NLCD, which DamIT does not
+  have, so turning it on from the dialog would stop the run. A settings table can still
+  name the rasters (`storm_losses.soils` as `hsg` / `texture` / `landcover`). `damchain`
+  checks option names against `qgis_process help`, so it refuses the hidden names.
 - The Runner resolves ANUGA by: `ANUGA_PYTHON` parameter > saved Processing setting
   (`NDBREACH_ANUGA_PYTHON`) > autodetect. Autodetect matches `*anuga*` envs alphabetically,
   so an old `anuga` env without gmsh beats `ndanuga`; pass the parameter or set the

@@ -1262,9 +1262,13 @@ class _Base(_UnitParams, QgsProcessingAlgorithm):
                   "(return flow, 0 = none)", 0.0, minimum=0.0, maximum=1.0, advanced=True)
         self._num("STORM_RETURN_HOURS", "Storm losses: return flow time constant (hours)", 12.0,
                   minimum=0.01, advanced=True)
-        # 3.210.0: the losses of every cell from soils and land cover (off; not hidden)
+        # 3.210.0: the losses of every cell from soils and land cover. DamIT: hidden
+        # (same reason as CULVERT_PACK_CROSSINGS). The checkbox only sets soils=True, which
+        # looks up suitedata.pack_file / nlcd_raster; DamIT has neither, so the run tool
+        # cannot succeed. It stays defined, off, so a script or a settings table that
+        # passes soils as rasters (hsg / texture / landcover) still works.
         self._bool("STORM_SOILS", "Storm losses: from the pack's USDA soils layers",
-                   False, advanced=True, help=(
+                   False, advanced=True, hidden=True, help=(
                        "Each cell gets its own curve number (land cover and soil group) or "
                        "Green-Ampt values (soil texture) from the soils rasters. The single "
                        "curve number or texture above fills cells with no soils value."))
