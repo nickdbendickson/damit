@@ -317,7 +317,7 @@ in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/metadata.txt
   Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`d36ac594`), and the SHA-256 of every copied file. These files
+the DWR_Plugins commit it was copied from (`8581bea1`), and the SHA-256 of every copied file. These files
 match Boann commit `1ecc594c`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 

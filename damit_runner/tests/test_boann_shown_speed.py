@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_shown_speed.py (DWR_Plugins d36ac594, Boann 17.0.11), run by unittest through
+"""DamIT port of DamSafety Runner tests/test_boann_shown_speed.py (DWR_Plugins 8581bea1, Boann 17.0.11), run by unittest through
 damit_runner/tests/_dwr_registry.py. The test bodies are DamSafety's; only import paths changed."""
 """Boann 17.0.7: the speeds ACC, accq and NIT show (.maxVc, .maxDV, point gauges). They carry a discharge,
 which follows late where water thins within a few steps, and q / h read hundreds of m/s there.

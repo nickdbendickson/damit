@@ -24,6 +24,7 @@
   "DamSafety_Runner/core/dashboard_html.py",
   "DamSafety_Runner/core/dwr_lines.py",
   "DamSafety_Runner/core/dwr_slope.py",
+  "DamSafety_Runner/core/geotiff_crs.py",
   "DamSafety_Runner/core/hydrology.py",
   "DamSafety_Runner/core/nd_counties.py",
   "DamSafety_Runner/core/nd_data.py",
@@ -193,9 +194,8 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "cb156e50a2f992e89a527d74b7646c8acb2454deeaa3c7b5a870478090c80ca5",
-   "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT layout and names; FLOOD_ENGINE default 0 is LISFLOOD-FP (DamSafety default is Boann, index 1); retired gpu-sgc stays at index 2 so saved indices keep; CLASS_ALG empty default is damit:classify. Runner 3.168.0 offline-pack dam line is not ported (dwr_lines stays unported): a crest still comes from DAM_LINES, and the one-dam help names LISFLOOD-FP as the default engine. THREADS help names Apple performance cores (#760). damit_run:downloaddem is registered here (#773); DamIT has no DamSafety Screening download and no Qt wizard. Boann 15.0.1 help names the Intel Arc on Windows, DAMSAFETY_MF_BACKEND=cpu, and the report row that says which device ran (#806). Runner 3.192.0 DWR inventory crest for a blank top of dam is not ported (dwr_lines stays unported). CULVERT_PACK_CROSSINGS is hidden (Runner 0.38.1; _bool takes hidden=, qgis_compat.set_hidden): compat.suitedata has no active_pack / pack_file, so pack_crossing_files finds no file and the switch can do nothing here; it stays defined and its code is DamSafety's."
+   "diff": "890e3ffa29115a6bf80b8fd03c29d73cf1e5ca322c802366a917c1c847187a48",
+   "from": "DamSafety_Runner/algorithms.py"
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -309,14 +309,12 @@
    "note": "DamIT imports compat.midcrest, not damsuite.midcrest."
   },
   "damit_runner/core/crestburn.py": {
-   "diff": "b3aac0b4119a0013dadb745b717e9a664d1b101a29807c2ebbb30b4a0f4e37dd",
-   "from": "DamSafety_Runner/core/crestburn.py",
-   "note": "Services, suite data and the terrain cache are imported from compat."
+   "diff": "bb447bae4fc3ee4d6c3daa57967258138b4aff59e34437ca343dda779bb57e87",
+   "from": "DamSafety_Runner/core/crestburn.py"
   },
   "damit_runner/core/culvert_guess.py": {
-   "diff": "d7eeb5a4c680e758e594b81d2fe10e710e9e4727a11dfe1cf0b5bc8b31aec50a",
-   "from": "DamSafety_Runner/core/culvert_guess.py",
-   "note": "compat imports, culvert_text instead of the ND DOT text module, and inventory points are NID rather than DWR. pack_crossing_files takes pack_folder_of from compat.gpkgpack, DamIT's copy of damsuite.gpkgpack (Runner 0.38.1; it named compat.suitegpkg, which has no such function)."
+   "diff": "8533c35134b092e3189cd4c84e9a11e0b63ded3be1145ca69c29952047b4b4f2",
+   "from": "DamSafety_Runner/core/culvert_guess.py"
   },
   "damit_runner/core/culvert_precheck.py": {
    "diff": "d1e4fd82ad2e40fe15572081e03680d89921cc6aba4adf4df253db50817105f4",
@@ -344,9 +342,8 @@
    "note": "Docstring does not name DamSafety Screening's tool id. DamIT asks 3DEP for NoData instead of 0 m where it has no ground, checks the dam point and every tile, stops on a box with no ground, keeps all tiles on one grid, and removes the tiles at the end or on cancel."
   },
   "damit_runner/core/dem_refill.py": {
-   "diff": "c4a5ffcf95e89f7455c320acc3d5a0036a4f0d7d8782ea306438c176e82ba2e7",
-   "from": "DamSafety_Runner/core/dem_refill.py",
-   "note": "Downloads and GeoTIFF opens use compat; the tile and warp handles are closed."
+   "diff": "a1ae2fb8d6385c626a161de9584ebd88c5ef2d1b6900eeb1c52f6bffcdccab43",
+   "from": "DamSafety_Runner/core/dem_refill.py"
   },
   "damit_runner/core/dem_zunit.py": {
    "diff": "",
@@ -371,9 +368,8 @@
    "note": "F21: drop adequacy.py cross-refs after orphan cleanup"
   },
   "damit_runner/core/gdal_io.py": {
-   "diff": "91e13bd862697b6643a4ae8861da0c2e5e2e91716ac25901a188af807535dcae",
-   "from": "DamSafety_Runner/core/gdal_io.py",
-   "note": "DamIT only (2026-12-07 CRS and units review): North Dakota's elevation rules apply only to a dam in North Dakota; the lower 48's ground range elsewhere."
+   "diff": "daac726b0a079f12b1e91d4560338b72a492905de6a80717fdb9ec1e7669ab09",
+   "from": "DamSafety_Runner/core/gdal_io.py"
   },
   "damit_runner/core/geom2d.py": {
    "diff": "",
@@ -470,9 +466,8 @@
    "note": "Docstring names damit_run:hecrasexport. Ported because hecras_package now starts RasProcess through this module for the opt-in terrain pre-build (#798 / #804)."
   },
   "damit_runner/core/impacts.py": {
-   "diff": "7d46888a1c43495690563cddc2e9447823122dcf7c8a19b0ec665f5de7a003cd",
-   "from": "DamSafety_Runner/core/impacts.py",
-   "note": "NoData sampling uses compat and DamIT's true-hole / WSE-minus-ground rule on coarse grids."
+   "diff": "4d358278632ce4ea592e111dba9a0f8d9929d374ba4e30a1ea78e11778b5bdd3",
+   "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
    "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
@@ -542,9 +537,8 @@
    "from": "DamSafety_Runner/core/reservoir_bed.py"
   },
   "damit_runner/core/reservoir_carve.py": {
-   "diff": "4e94de62e2d2dd05ba7220179ea023dfa0096f412d41b01e9300b78d7d4e028d",
-   "from": "DamSafety_Runner/core/reservoir_carve.py",
-   "note": "GeoTIFF opens go through compat.gdalsafe."
+   "diff": "ff2a86e2fb721f4a278498eb3fc36de7f9cf36e4b2187d51eb3c74ccf17d29b0",
+   "from": "DamSafety_Runner/core/reservoir_carve.py"
   },
   "damit_runner/core/review_record.py": {
    "diff": "",
@@ -606,7 +600,7 @@
    "from": "DamSafety_Runner/core/td39.py"
   },
   "damit_runner/core/terrain.py": {
-   "diff": "",
+   "diff": "ed459020820f4926b4219fdf4b0ce0a77b3e0d97c4a2c1c5c362241693bf5808",
    "from": "DamSafety_Runner/core/terrain.py"
   },
   "damit_runner/core/terrain_breach.py": {
@@ -637,9 +631,8 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "11d35109721949f18c8bed4127b77d63a3ba3a3fab67fc97a7c03cbbaf393130",
-   "from": "DamSafety_Runner/core/workflow.py",
-   "note": "DamIT keeps a 10 m starting cell, DAM_POINT_CHECK warn, Bieger 2015, no DWR dam lines, compat imports, DamIT names and atomic writes; the duplicated crossing check now runs once; audit 2026-12-19 #289. Runner 3.192.0 snaps a DAM_LINES line to the crest ridge; DamIT has no dwr_lines pack line."
+   "diff": "a662475891a6ebb228733a0725d738c74a26a2896820419db07513d3854f69cc",
+   "from": "DamSafety_Runner/core/workflow.py"
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",
@@ -665,5 +658,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "d36ac594b4482298a1f5c2ca8d3ef57b5e2a98bc"
+ "synced_to": "8581bea1d043de41a29626980afea9228746728a"
 }
