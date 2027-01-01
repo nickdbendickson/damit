@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_cli.py (DWR_Plugins 01758ea1), run by unittest through
+"""DamIT port of DamSafety Runner tests/test_boann_cli.py (DWR_Plugins ca94854b, Boann 17.1.4), run by unittest through
 damit_runner/tests/_dwr_registry.py. The test bodies are DamSafety's; only import paths and DamIT names
 changed. DamIT difference: boann_version_is_in_the_run_manifest checks the two Boann solvers the
 DamIT Runner offers (ACC, sub-grid channels)."""
@@ -34,7 +34,7 @@ from damit_runner.core.metalflood.cases import valley_deck
 from damit_runner.tests._dwr_registry import Skip, test
 
 MF = os.path.dirname(os.path.abspath(mf.__file__))
-STDLIB_OK = {"argparse", "ast", "codecs", "ctypes", "ctypes.util", "dataclasses", "functools", "glob",
+STDLIB_OK = {"argparse", "ast", "codecs", "ctypes", "ctypes.util", "dataclasses", "functools", "gc", "glob",
              "hashlib", "importlib", "importlib.util", "json", "locale", "math", "os", "platform", "re",
              "shutil", "struct", "subprocess", "sys", "sysconfig", "tempfile", "textwrap",
              "threading", "time", "typing", "warnings", "collections", "itertools", "heapq",

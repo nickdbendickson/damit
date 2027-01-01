@@ -85,6 +85,43 @@ class RefillTileCheck(unittest.TestCase):
         ok = np.array([[190.0, 191.5, 193.0], [189.0, -9999.0, 192.0]])
         dem_refill.check_tile(_tif(os.path.join(d, "ok.tif"), ok, -9999.0))    # ground, with a hole
 
+    def test_refill_flat_valid_cells_are_refused_even_with_nodata(self):
+        # Runner 3.212.0 / #789: the flat-value guard used to require good.all(), so a 0 m (or any
+        # one-value) tile with even one no-data / invalid cell was accepted. Fully valid tiles and
+        # fully invalid tiles stay refused; varied ground stays accepted.
+        try:
+            from osgeo import gdal  # noqa: F401
+        except ImportError:
+            self.skipTest("no GDAL (osgeo) in this Python")
+        d = tempfile.mkdtemp()
+        nd = -9999.0
+        flat0 = np.zeros((4, 5), dtype="float32")
+        for name, arr, nodata, words in (
+                ("flat0", flat0, None, ("flat", "ground")),
+                ("flat0_collar", np.array(flat0, copy=True), nd, ("flat", "ground")),
+                ("flat0_nan", np.array(flat0, copy=True), None, ("flat", "ground")),
+                ("flat", np.full((4, 5), 191.87, dtype="float32"), None, ("flat", "ground")),
+                ("flat_collar", np.full((4, 5), 191.87, dtype="float32"), nd, ("flat", "ground")),
+                ("all_nodata", np.full((4, 5), nd), nd, ("no ground",)),
+                ("all_nodata_untagged", np.full((4, 5), nd), None, ("no ground",)),
+                ("all_nan", np.full((4, 5), np.nan), None, ("no ground",))):
+            a = np.array(arr, copy=True)
+            if name == "flat0_collar":
+                a[0, 0] = nd
+            elif name == "flat0_nan":
+                a[-1, -1] = np.nan
+            elif name == "flat_collar":
+                a[:, 0] = nd
+            path = _tif(os.path.join(d, name + ".tif"), a, nodata)
+            with self.assertRaises(IOError, msg=name) as cm:
+                dem_refill.check_tile(path)
+            self.assertTrue(all(w in str(cm.exception) for w in words), (name, cm.exception))
+        varied = np.array([[190.0, 191.5, 193.0], [189.0, 192.0, 194.5]], dtype="float32")
+        dem_refill.check_tile(_tif(os.path.join(d, "varied.tif"), varied, None))
+        varied_hole = np.array(varied, copy=True)
+        varied_hole[1, 1] = nd
+        dem_refill.check_tile(_tif(os.path.join(d, "varied_hole.tif"), varied_hole, nd))
+
     def test_long_routed_hydrograph_has_increasing_model_file_times(self):
         rng = np.random.default_rng(7)
         t = np.sort(np.concatenate([rng.uniform(0.0, 96 * 3600.0, 6000),
