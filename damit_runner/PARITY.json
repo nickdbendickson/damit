@@ -49,7 +49,7 @@
    "note": "Imports damit_core.lib.display_units. There is no SI CSV copies hook (si_copies_of)."
   },
   "damit_core/tests/qgis_unit_dialog_check.py": {
-   "diff": "267bd4846b44d6f2157093f5558bc7cf53d8ee424c7b85f9c5ec8391627f0fde",
+   "diff": "1b29eff70fd9d5bed516f8dc503f9d9b93b19593891886cfe6a99dd4d9446ceb",
    "from": "DamSafety_Core/tests/qgis_unit_dialog_check.py",
    "note": "DamIT settings (DAMIT_UNITS, DAMIT_SETTINGS) and damit_core.lib imports."
   },
