@@ -73,11 +73,11 @@ Hugging Face fallbacks are checked against a pinned SHA-256. No model weights ar
 [ANUGA 4.1](https://github.com/anuga-community/anuga_core) (Geoscience Australia / ANU, Apache-2.0),
 [gmsh 4.15](https://gmsh.info) (GPL-2.0-or-later), [QGIS 3.34](https://qgis.org) (GPL-2.0-or-later), all from conda-forge.
 
-**Included with DamIT Runner:** DamIT Runner 0.46.0 carries its own copy of **Boann 17.1.4** in
+**Included with DamIT Runner:** DamIT Runner 0.47.0 carries its own copy of **Boann 18.0.0** in
 [`damit_runner/boann/`](damit_runner/boann/). The copy is pinned by
 [`damit_runner/BOANN.lock`](damit_runner/BOANN.lock). Boann is proprietary, not GPL; its notice is
 [`damit_runner/BOANN_LICENSE.txt`](damit_runner/BOANN_LICENSE.txt). See
-[Boann in DamIT Runner](docs/REFERENCE.md#boann-in-damit-runner-0460) for what changed and how the copy is updated.
+[Boann in DamIT Runner](docs/REFERENCE.md#boann-in-damit-runner-0470) for what changed and how the copy is updated.
 
 The **Finder score** is DamIT's own model (bagged boosted trees, written in this repository; no outside model or weights). A starter is shipped in `damit_finder/models/`: learned from North Dakota's dam list on USGS 1 m LiDAR and checked on Iowa pond dams (AUC 0.89). Relearn it from your own state's dam list with the score tool.
 

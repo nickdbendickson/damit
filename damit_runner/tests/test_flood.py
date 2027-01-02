@@ -159,6 +159,16 @@ class ModelRun(unittest.TestCase):
         self.assertTrue(os.path.isdir(os.path.join(out, "model", last["dir"])))
         self.assertFalse(os.path.exists(os.path.join(out, "run_progress.json.tmp")))
 
+    def test_boann_water_over_10_m_deep_is_warned_about(self):
+        from damit_runner.flood import lisflood as LF, model as M
+        from damit_runner.tests import synth
+        for exe, depth, n in (("gpu", 12.0, 1), ("gpu", 9.0, 0), ("builtin", 12.0, 0)):
+            logs = []
+            with mock.patch.object(LF, "run", synth.stub_lisflood(LF, [], depth)):
+                rec = M.run_breach(self.params(lisflood_exe=exe), os.path.join(self.tmp, "deep"), log=logs.append)
+            for lines in (rec["warnings"], logs):
+                self.assertEqual(sum("Deep water check" in x and "damit_run:batch" in x for x in lines), n, (exe, depth))
+
     def test_progress_is_written_per_pass_before_the_run_ends(self):
         from damit_runner.flood import model as M
         out = os.path.join(self.tmp, "midrun")
@@ -319,6 +329,16 @@ class Screening(unittest.TestCase):
         for k in ("depth", "velocity", "dv", "arrival"):
             self.assertTrue(os.path.isfile(files[k]))
         self.assertTrue(g.dx == 20.0)
+
+    def test_boann_water_over_10_m_deep_is_noted(self):
+        class Deep(self.synth.FakeFV):
+            def run(self, *a, **k):
+                r = super().run(*a, **k)
+                self.hmax *= 12.0
+                return dict(r, depth=self.hmax) if r else r
+        for factory, engine, n in ((Deep, "gpu", 1), (Deep, "builtin", 0), (self.synth.FakeFV, "gpu", 0)):
+            _, _, res = self.run_sim(factory, engine=engine)
+            self.assertEqual(sum("Deep water check" in x for x in res["notes"]), n, (factory, engine, res["notes"]))
 
     def test_time_limit_keeps_partial_maxima(self):
         SC, wkt, res = self.run_sim(self.synth.TimeoutFV)

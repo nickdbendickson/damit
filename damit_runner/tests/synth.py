@@ -40,14 +40,14 @@ def make_dem(path, nx=240, ny=360, cell=10.0, x0=600000.0, y0=5210000.0, epsg=26
             "dam_xy": (x0 + nx / 2 * cell, yd), "x0": x0, "y0": y0, "cell": cell, "nx": nx, "ny": ny}
 
 
-def stub_lisflood(LF, calls):
-    """A stand-in for lisflood.run: writes a 0.8 m strip down the valley as the LISFLOOD-FP results."""
+def stub_lisflood(LF, calls, depth_m=0.8):
+    """A stand-in for lisflood.run: writes a strip depth_m deep down the valley as the LISFLOOD-FP results."""
     def fake_run(workdir, par, exe, max_wall_s=0.0, threads=0, cancel=None, log=None):
         calls.append({"workdir": workdir, "exe": exe, "max_wall_s": max_wall_s})
         a = LF.read_asc(os.path.join(workdir, "run.dem.asc"))
         ny, nx = a.shape
         h = np.zeros(a.shape)
-        h[:, nx // 2 - 5:nx // 2 + 5] = 0.8
+        h[:, nx // 2 - 5:nx // 2 + 5] = depth_m
         os.makedirs(os.path.join(workdir, "results"), exist_ok=True)
         for ext, arr in ((".max", h), (".maxVc", h * 2), (".inittm", np.where(h > 0, 1.0, -9999))):
             LF.write_asc(os.path.join(workdir, "results", "run" + ext), arr, 0, 0, 10.0)

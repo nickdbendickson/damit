@@ -653,6 +653,9 @@ def run_breach(p, out_dir, log=print, cancel=None):
         # (ground the spillway flow wetted before the breach gets 0), as the DamSafety Runner reports them
         arr = np.asarray(out["arrival_hr"], float)
         out["arrival_hr"] = np.where(np.isfinite(arr), np.clip(arr - t_ref_hr, 0.0, None), np.nan)
+    deep = LF.deep_water_warning(out["depth"], p["exe"]) if anuga is None else None
+    if deep:
+        warnings.append(deep)
     files = write_outputs(outputs, dem, wkt, out, p, s)
     stats = flood_stats(dem, out["depth"], p["arrival_ft"] * FT)
     record = {"dam_id": p["dam_id"], "engine": final_engine, "extent_engine": g["info"]["engine"],

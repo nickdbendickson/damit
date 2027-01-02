@@ -283,43 +283,50 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.46.0)
+### Boann in DamIT Runner (0.47.0)
 
-DamIT Runner 0.46.0 includes **Boann 17.1.4**, updated from 17.0.11. The folder `damit_runner/boann/`
+DamIT Runner 0.47.0 includes **Boann 18.0.0**, updated from 17.1.4. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
 
-**No existing flood moves.** Automatic crests (`autocrest`, 17.1.0) are off unless a hand-written
-deck names them; DamIT Runner and Screener do not write the word and do not expose it as a run-tool
-option (same as DWR_Plugins). 17.1.1–17.1.4 are memory and CPU speed: sub-grid FV uses less memory;
-FV1, FV2, fv2h, DG2 and ACC on the CPU run faster. Result files of a deck without `autocrest` are
-the same byte for byte. LISFLOOD-FP and ANUGA floods do not move.
+**Run again: Boann ACC and quadtree ACC floods with water over 10 m (33 ft) deep.** ACC used to move such
+water as if it were 10 m deep. The old flood was too deep near the dam, and late and too shallow further
+down. LISFLOOD-FP (the default engine) and the built-in engine still have that limit, so they no longer
+agree with Boann ACC in deeper water. Their floods do not move, and neither do NIT, ANUGA or other Boann
+floods under 10 m deep, but for the two points marked below.
 
-A dam run or Monte Carlo study begun under Boann 17.0.11 starts over once, because saved checkpoints
+**Steep valleys and sudden failures: check with Boann FV1.** Where the valley falls about 1 in 100 or more,
+or a dam lets go at once, ACC and NIT can read a fast front several times too deep, and ACC is now further
+off there than before: a 30 m dam on a made-up 2 % valley gave 87 ft 4 km down on ACC (57 ft before) and
+39 ft on FV1. The Runner's report and log, and the notes of the Screener's `engine2d` step, now say so when
+the water is over 10 m deep. A sensitivity or probabilistic report repeats it from its base run.
+
+A dam run or Monte Carlo study begun under an older Boann starts over once, because saved checkpoints
 and run keys include Boann's version.
 
 Runs last made before Runner 0.44.0 (Boann 17.0.5 or older) have a longer list: see 0.44.0, 0.42.0
 and 0.41.0 in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/metadata.txt).
 
-**Other changes since 17.0.11**
+**Other changes since 17.1.4**
 
-- **Automatic crests (17.1.0):** a road or bank narrower than a cell is read from a finer DEM onto
-  each face as a breakline crest. ACC, FV1, FV2, DG2 and sub-grid FV take it; NIT, quadtree ACC and
-  quadtree FV1 stop on the word. Off unless asked; the Runner does not write it.
-- **Sub-grid FV memory (17.1.1):** about 56 bytes per fine cell in the solver instead of 138, on a
-  large 2 m grid. Result files are the same byte for byte.
-- **Faster CPU builds (17.1.2–17.1.4):** dry cells inside marked tiles cost little; the CPU build
-  shares rows evenly between cores; ACC leaves idle cells out of each step. Result files are the
-  same byte for byte. Metal and OpenCL kernels are unchanged in 17.1.3 and 17.1.4.
-- **3DEP refill (DamSafety Runner 3.212.0):** `check_tile` refuses a tile that is one flat value
-  over its valid cells even when some cells are no-data. No flood result moves.
+- **Culvert guesses (can move a flood):** a road that meets the same channel more than once gets a guess at
+  each crossing, named `(crossing 2)` and so on. An inventory culvert goes to the nearest one, so a culvert
+  can appear or move. Look at `culvert_candidates.csv`.
+- **Sub-grid FV (moves in one case):** it no longer sloshes where a narrow channel runs along the line
+  between two coarse cells. The old flood there was too deep (about 0.1 m at r 4, up to 0.8 m at r 6 to 8)
+  and several times too fast at r 6 to 8: run it again. Runs at r 6 to 8 can take up to about 2.5 times the
+  steps.
+- **Faster on the CPU (17.1.5, 17.1.6):** ACC, FV1, FV2, fv2h and DG2 keep one team of threads for a batch
+  of steps, and Windows builds no longer put the friction's 4/3 power through a slow `powf`. Results are the
+  same byte for byte.
+- **Storm files:** a `.rain` or `.melt` file with more rows than its count stops the run and names the line.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
   `DAM_POINT_CHECK` stays `warn`, `CULVERT_PACK_CROSSINGS` and `STORM_SOILS` stay hidden. `fv2h` and
-  `autocrest` are still only on Boann's command line.
+  `autocrest` (17.1.0) are still only on Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`ca94854b`), and the SHA-256 of every copied file. These files
-match Boann commit `70a336e5`. Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`1d1174a4`), and the SHA-256 of every copied file. These files
+match Boann commit `5279dab8`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash
