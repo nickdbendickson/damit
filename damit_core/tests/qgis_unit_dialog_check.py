@@ -17,7 +17,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
 from qgis.core import (QgsApplication, QgsProcessingAlgorithm, QgsProcessingParameterNumber,
-                       QgsProcessingContext, QgsProcessingFeedback, QgsProcessingProvider)
+                       QgsProcessingContext, QgsProcessingProvider)
 from qgis_processing_path import put_processing_on_path           # noqa: E402
 
 app = QgsApplication([], True)
