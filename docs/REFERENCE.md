@@ -283,11 +283,14 @@ installer bin, PATH, the usual install places, then the built-in engine with its
 North Dakota M1 (catalog plugin 0.1.1): a structure in the TM-11 judgment zone gives **Medium** (still flagged for
 engineer review; R7 can take it higher). Other presets keep `judgment_class` null (flag only).
 
-### Boann in DamIT Runner (0.47.0)
+### Boann in DamIT Runner (0.48.0)
 
-DamIT Runner 0.47.0 includes **Boann 18.0.0**, updated from 17.1.4. The folder `damit_runner/boann/`
+DamIT Runner 0.48.0 includes **Boann 18.0.3**, updated from 18.0.0. The folder `damit_runner/boann/`
 is an exact copy of `DamSafety_Core/boann/` in
 [DWR_Plugins](https://github.com/nickdbendickson/DWR_Plugins).
+
+**No flood moves from 18.0.0 to 18.0.3 (Runner 0.47.0 to 0.48.0):** Boann on the CPU is faster, with the same result
+files. The notes below are for runs made with Boann 17.1.4 or older (Runner 0.46.0 or older).
 
 **Run again: Boann ACC and quadtree ACC floods with water over 10 m (33 ft) deep.** ACC used to move such
 water as if it were 10 m deep. The old flood was too deep near the dam, and late and too shallow further
@@ -319,14 +322,18 @@ and 0.41.0 in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/m
 - **Faster on the CPU (17.1.5, 17.1.6):** ACC, FV1, FV2, fv2h and DG2 keep one team of threads for a batch
   of steps, and Windows builds no longer put the friction's 4/3 power through a slow `powf`. Results are the
   same byte for byte.
+- **Faster on the CPU (18.0.1 to 18.0.3):** NIT, sub-grid FV and the quadtree solvers keep one team of threads
+  too, every solver's loops read less from memory, and NIT leaves dry faces out. On a Windows PC those four took
+  from a fifth to two thirds of the time on two made-up floods; the others gained little or nothing. Results are
+  the same byte for byte.
 - **Storm files:** a `.rain` or `.melt` file with more rows than its count stops the run and names the line.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
   `DAM_POINT_CHECK` stays `warn`, `CULVERT_PACK_CROSSINGS` and `STORM_SOILS` stay hidden. `fv2h` and
   `autocrest` (17.1.0) are still only on Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`1d1174a4`), and the SHA-256 of every copied file. These files
-match Boann commit `5279dab8`. Do not edit the copied folder or the lock file by hand. Make an
+the DWR_Plugins commit it was copied from (`70991638`), and the SHA-256 of every copied file. These files
+match Boann commit `228c3759`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
 ```bash
