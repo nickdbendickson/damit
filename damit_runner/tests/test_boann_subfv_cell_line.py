@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_subfv_cell_line.py (DWR_Plugins 8ddce730, Boann 18.0.0). need_cpu_build is inlined: DamIT does not carry test_boann_first_step.py."""
+"""DamIT port of DamSafety Runner tests/test_boann_subfv_cell_line.py (DWR_Plugins 1d1174a4, Boann 18.0.0). need_cpu_build is inlined: DamIT does not carry test_boann_first_step.py."""
 """Sub-grid FV, a narrow channel along the line between two coarse cells (Boann 18.0.0).
 
 Each cell holds the channel's water on a strip one fine row wide, and the face between them is a whole

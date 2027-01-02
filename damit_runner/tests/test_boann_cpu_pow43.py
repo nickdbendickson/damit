@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_cpu_pow43.py (DWR_Plugins 8ddce730, Boann 18.0.0). The test bodies are DamSafety's; only import paths changed."""
+"""DamIT port of DamSafety Runner tests/test_boann_cpu_pow43.py (DWR_Plugins 1d1174a4, Boann 18.0.0). The test bodies are DamSafety's; only import paths changed."""
 """pow(x, 4.0f / 3.0f) without the C library's powf, where that one is slow (Boann 17.1.6).
 
 The friction of FV1, FV2, fv2h, DG2, the quadtree FV and sub-grid FV divides by the depth to the

@@ -1,4 +1,4 @@
-"""DamIT port of DamSafety Runner tests/test_boann_cpu_team.py (DWR_Plugins 8ddce730, Boann 18.0.0). The test bodies are DamSafety's; only import paths changed."""
+"""DamIT port of DamSafety Runner tests/test_boann_cpu_team.py (DWR_Plugins 1d1174a4, Boann 18.0.0). The test bodies are DamSafety's; only import paths changed."""
 """One team of threads for a batch of steps on the CPU build: mf_batch and mf_team in mf_shim.h
 (Boann 17.1.5).
 

@@ -1,7 +1,7 @@
 {
  "about": "damit_runner/boann/ is a byte-for-byte copy of DWR_Plugins' DamSafety_Core/boann/ at 'commit' (Boann 'boann_version'); 'files' holds the sha256 of every vendored file. Written by scripts/boann_sync.py; do not edit damit_runner/boann/ or this file by hand. DamIT's own choices (LISFLOOD-FP the default engine, Bieger 2015 the default channel curve) live in the Runner around Boann, not in it.",
  "boann_version": "18.0.0",
- "commit": "8ddce730e112df510a653a1e77836c57ce8b15fa",
+ "commit": "1d1174a42daaa898bc23193cbffcd208d546dfeb",
  "files": {
   "FILES.json": "26c2b8b172888485ed8a1b5936bb553a1e905805aa9630b9484c390b1ba8298d",
   "__init__.py": "914d252890bef58dea7e3816e1c94f3912874b7c36cbd998154924fc54811f07",

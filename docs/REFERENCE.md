@@ -325,7 +325,7 @@ and 0.41.0 in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/m
   `autocrest` (17.1.0) are still only on Boann's command line.
 
 **Pinned version.** [`damit_runner/BOANN.lock`](../damit_runner/BOANN.lock) records the Boann version,
-the DWR_Plugins commit it was copied from (`8ddce730`), and the SHA-256 of every copied file. These files
+the DWR_Plugins commit it was copied from (`1d1174a4`), and the SHA-256 of every copied file. These files
 match Boann commit `5279dab8`. Do not edit the copied folder or the lock file by hand. Make an
 engine change in DWR_Plugins, merge it there, then copy it into DamIT in a sync pull request:
 
