@@ -194,9 +194,9 @@
    "note": "Provenance header only (InfoBanner icon alignment from Core 1.17.10 is included)."
   },
   "damit_runner/algorithms/engine.py": {
-   "diff": "a5f43c33e190b72d9936ff024b43992dfc3af1bf0c840f8c347dc05759a497b4",
+   "diff": "854d6c54ee9a8385a71d7e5bfc068bb327523d681813a7b405a0c540341a0076",
    "from": "DamSafety_Runner/algorithms.py",
-   "note": "DamIT tool ids, hidden CULVERT_PACK_CROSSINGS, hidden STORM_SOILS (no pack_file/nlcd_raster), DAM_POINT_CHECK warn, 10 m starting cell, LISFLOOD-FP default engine."
+   "note": "DamIT tool ids, hidden CULVERT_PACK_CROSSINGS, hidden STORM_SOILS (no pack_file/nlcd_raster), DAM_POINT_CHECK warn, 10 m starting cell, LISFLOOD-FP default engine. Ahead of synced_to: the over-10 m deep water texts of DamSafety Runner 3.216.0 (Boann 18.0.0)."
   },
   "damit_runner/compat/nodata_sample.py": {
    "diff": "591019cfca8a4de2df473eb1d17f9de7b135356305d7a314db2216b8fb5c86e8",
@@ -473,9 +473,9 @@
    "from": "DamSafety_Runner/core/impacts.py"
   },
   "damit_runner/core/lisflood.py": {
-   "diff": "94bb84534d63f52507998e03505557c646fae81700abaacbac86b26bf6b70a9c",
+   "diff": "6d117b27297f62409a8d07d2a3d761a28791cf06cf4876ee69924f3e26d5b7f4",
    "from": "DamSafety_Runner/core/lisflood.py",
-   "note": "DamIT names, vendored Boann at damit_runner/boann, compat keep-awake, and the LISFLOOD-FP log is checked against the engine version pin."
+   "note": "DamIT names, vendored Boann at damit_runner/boann, compat keep-awake, and the LISFLOOD-FP log is checked against the engine version pin. Ahead of synced_to: the over-10 m deep water texts of DamSafety Runner 3.216.0 (Boann 18.0.0)."
   },
   "damit_runner/core/model_terrain.py": {
    "diff": "",
@@ -499,9 +499,9 @@
    "note": "DamIT: numpy _label4 instead of metalterrain.audit._label4 and a vendored-from header; same labels up to numbering."
   },
   "damit_runner/core/probabilistic.py": {
-   "diff": "1a097aef10bea53007314c5ff0eb7b597a116e04fa53a81b4e359228f6bc8512",
+   "diff": "f10f13569919c191e8dba62292791edc42ee1a924447ad820aeedd146a66e339",
    "from": "DamSafety_Runner/core/probabilistic.py",
-   "note": "Run-file format ids and the tool name are DamIT, not ndbreach."
+   "note": "Run-file format ids and the tool name are DamIT, not ndbreach. Ahead of synced_to: the over-10 m deep water texts of DamSafety Runner 3.216.0 (Boann 18.0.0)."
   },
   "damit_runner/core/products.py": {
    "diff": "e30962c2e392c65e79345b52ccb2408c2eda1c81fcf3debc317f237b7ac27769",
@@ -571,9 +571,9 @@
    "note": "DamIT names, compat GDAL, and land-cover Manning comes from data_conventions rather than nd_data."
   },
   "damit_runner/core/sensitivity.py": {
-   "diff": "e138ed895aee636a032e1843bd9d26720662359bc7c36acccc2a8493bdb7ef22",
+   "diff": "0e96a080ada8932f13eebd9752c7a8d9a7b5115086024a6a060240c91999dc3d",
    "from": "DamSafety_Runner/core/sensitivity.py",
-   "note": "The preview class uses DamIT Hazard's catalog, not the North Dakota hazard chart."
+   "note": "The preview class uses DamIT Hazard's catalog, not the North Dakota hazard chart. Ahead of synced_to: the over-10 m deep water texts of DamSafety Runner 3.216.0 (Boann 18.0.0)."
   },
   "damit_runner/core/sgc.py": {
    "diff": "c2fddb46c5629f7fd0764032a770630c12817c87390e206cd9d090816840357f",
@@ -635,8 +635,9 @@
    "from": "DamSafety_Runner/core/warp_opts.py"
   },
   "damit_runner/core/workflow.py": {
-   "diff": "b0fd207e20945c0cf03b06aea4311c87c0a6063e0da61ffca9433cca1678dfe1",
-   "from": "DamSafety_Runner/core/workflow.py"
+   "diff": "a68cc4a735e8095c8da6f4af62408c5431f8dc3a383109a416fc425d7928ec5c",
+   "from": "DamSafety_Runner/core/workflow.py",
+   "note": "Ahead of synced_to: the over-10 m deep water texts of DamSafety Runner 3.216.0 (Boann 18.0.0)."
   },
   "damit_runner/flood/breach.py": {
    "diff": "b6d5815aa35db334c1907c7e29e0c6ccd6c52b649f0f464f8627d33adc979f44",

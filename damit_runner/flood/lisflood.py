@@ -41,6 +41,16 @@ def is_gpu(exe):
     return str(exe or "").strip().lower() in GPU_WORDS
 
 
+def deep_water_warning(depth_m, exe):
+    """The Runner's line for Boann ACC water over 10 m deep (core.lisflood.deep_acc_warning), naming a tool that
+    has Boann FV1: LISFLOOD_EXE and engine2d do not take it. None for the other engines."""
+    if not is_gpu(exe):
+        return None
+    from ..core import lisflood as CL
+    w = CL.deep_acc_warning(depth_m, CL.GPU_EXE)
+    return w and w.replace("Boann FV1 (gpu-fv)", "Boann FV1 (damit_run:batch, flood engine 'Boann, shock-capturing')")
+
+
 # Where LISFLOOD-FP is looked for when LISFLOOD_EXE is empty, in this order (the old ND Breach Runner's
 # find_lisflood / nd_data.lisflood_candidates): the DamIT Runner provider setting, the ND Breach Runner / DamSafety
 # Runner provider setting (read only), the NDBREACH_LISFLOOD environment variable, lisflood / lisflood-fp on PATH,
