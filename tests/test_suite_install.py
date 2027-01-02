@@ -843,7 +843,7 @@ class TestMiniforgeFolder(unittest.TestCase):
 
 
 class TestWindowsEnvBuild(unittest.TestCase):
-    """Install test 2026-11-30 (Windows 11 PC, long paths off), runs 3 and 4: mamba unpacked each file:/// package
+    r"""Install test 2026-11-30 (Windows 11 PC, long paths off), runs 3 and 4: mamba unpacked each file:/// package
     into <cache>\file\<the offline folder>\..., files reached 283 characters, and mamba stopped with "Package cache
     error" after 38 minutes. Make-Env returned mamba's output along with its result, so the failed ndqgis never
     stopped the install; it crashed later on ndanuga's missing python.exe."""
