@@ -313,6 +313,9 @@ and 0.41.0 in the `changelog` of [`damit_runner/metadata.txt`](../damit_runner/m
   same byte for byte. Metal and OpenCL kernels are unchanged in 17.1.3 and 17.1.4.
 - **3DEP refill (DamSafety Runner 3.212.0):** `check_tile` refuses a tile that is one flat value
   over its valid cells even when some cells are no-data. No flood result moves.
+- **Headless planning DEM (DamIT Runner 0.46.1 / DamSafety 3.213.1):** `processing.run`,
+  `qgis_process`, CLI, batch and DamIT rundam / Screener read the planning DEM as one
+  multithreaded Warp again. Interactive QGIS still tiles Cancel. No flood result moves.
 - **DamIT defaults:** unchanged. LISFLOOD-FP is still the default engine, the starting cell is 10 m,
   `DAM_POINT_CHECK` stays `warn`, `CULVERT_PACK_CROSSINGS` and `STORM_SOILS` stay hidden. `fv2h` and
   `autocrest` are still only on Boann's command line.

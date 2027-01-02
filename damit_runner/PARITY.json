@@ -370,9 +370,9 @@
    "note": "F21: drop adequacy.py cross-refs after orphan cleanup"
   },
   "damit_runner/core/gdal_io.py": {
-   "diff": "0141a7d5df07c3f3f2b8a484ef5332fd31717ed8ec7fe1615c540d95473dbd20",
+   "diff": "2bc579bf4f6d6620b88de588ed3d46e8c3fa3018d2348312627e8cbcb44463ce",
    "from": "DamSafety_Runner/core/gdal_io.py",
-   "note": "DamIT uses GetProjection and compat.gdalsafe; warp Cancel (3.206-3.211) is ported. pump_gui_events uses qgis.PyQt only (no direct PyQt5/PyQt6)."
+   "note": "DamIT uses GetProjection and compat.gdalsafe; warp Cancel (3.206-3.213.1) is ported. Headless bound-method Cancel is one Warp (3.213.1 / #868). pump_gui_events uses qgis.PyQt only (no direct PyQt5/PyQt6)."
   },
   "damit_runner/core/geom2d.py": {
    "diff": "",
@@ -662,5 +662,5 @@
  "schema": "damit.engine_parity",
  "schema_version": 1,
  "source": "nickdbendickson/DWR_Plugins",
- "synced_to": "ca94854b279cb8805c20e64a9897ae3078f5caed"
+ "synced_to": "3228b0dad4a3ce3bbb01c9b3f662d2884fd8d582"
 }
